@@ -1,0 +1,30 @@
+services:
+  stride-payout-service:
+    image: stridepay/apps:stride-payout-service-${ENV:-development}
+    container_name: stride-payout-service-${ENV:-development}
+    expose:
+      - "8080"  # internal only — reached over the nginx-proxy-manager network, never published to the host
+    env_file:
+      # Portainer appends registered stack variables to this per-environment file at deployment.
+      - stack.${ENV:-development}.env
+    labels:
+      logging: "promtail"
+      service: stride-payout-service-${ENV:-development}
+    environment:
+      # Not carried in stack.env — JVM tuning only.
+      JAVA_OPTS: ${JAVA_OPTS:--Xmx512m -Xms256m}
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    networks:
+      - nginx-proxy-manager
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  nginx-proxy-manager:
+    external: true    # must already exist — created by NPM's own docker-compose

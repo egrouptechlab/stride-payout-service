@@ -1,0 +1,36 @@
+package com.stride.payout.service.callback;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.stride.payout.provider.spi.ProviderCallbackOutcome;
+import com.stride.payout.provider.spi.ProviderCallbackResult;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+
+class PayoutCallbackServiceTest {
+    private final PayoutCallbackPersistenceService persistence = mock(PayoutCallbackPersistenceService.class);
+    private final PayoutCallbackService service = new PayoutCallbackService(persistence);
+    private final ProviderCallbackResult result = new ProviderCallbackResult("C1", ProviderCallbackOutcome.SUCCESS,
+            "R1", "0", null, new java.math.BigDecimal("100.00"));
+
+    @Test
+    void duplicateCallbackStillRetriesMatching() {
+        doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(persistence).persist(1L, "RESULT", "body", result);
+        when(persistence.isDuplicate(1L, "RESULT", "body")).thenReturn(true);
+        service.receive(1L, "body", result);
+        verify(persistence).applyUnmatched(1L, "C1");
+    }
+
+    @Test
+    void unrelatedDatabaseIntegrityFailureIsNotAcknowledged() {
+        doThrow(new DataIntegrityViolationException("other"))
+                .when(persistence).persist(1L, "RESULT", "body", result);
+        assertThatThrownBy(() -> service.receive(1L, "body", result))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+}

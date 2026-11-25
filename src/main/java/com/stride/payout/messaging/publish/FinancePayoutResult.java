@@ -1,0 +1,37 @@
+package com.stride.payout.messaging.publish;
+
+import com.stride.payout.enums.PayoutStatus;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import com.stride.payout.enums.PaidBy;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * Terminal payout result for Finance to reconcile against the original funding decision. The
+ * public payout ID and status form its deduplication key; a failure code records a definite
+ * rejection, whether local validation or the provider produced it.
+ */
+@Getter
+@Setter
+public class FinancePayoutResult {
+    private UUID payoutId;
+    private Long merchantId;
+    private Long organisationId;
+    private Long payoutAccountId;
+    private String originReference;
+    private BigDecimal amount;
+    private BigDecimal recipientAmount;
+    private BigDecimal customerCharges;
+    private BigDecimal merchantCharges;
+    private BigDecimal totalDebit;
+    private String currency;
+    private PayoutStatus status;
+    private String providerTransactionId;
+    private String failureCode;
+    private List<Charge> charges;
+
+    public record Charge(Long chargeTypeId, BigDecimal amount, PaidBy paidBy,
+                         String ledgerAccountCode, String payeeRef) {}
+}

@@ -1,0 +1,82 @@
+package com.stride.payout.provider.safke.callback;
+
+import com.stride.payout.provider.spi.ProviderCallbackOutcome;
+import com.stride.payout.provider.spi.ProviderCallbackResult;
+import java.math.BigDecimal;
+import org.springframework.stereotype.Component;
+
+/**
+ * Converts Safaricom's result envelope into a provider-independent outcome. Success requires a
+ * receipt and ConversationID. Conflicting receipt fields are rejected instead of choosing one.
+ */
+@Component
+public class DarajaB2cCallbackNormalizer {
+    public ProviderCallbackResult normalizeResult(DarajaB2cCallback callback) {
+        DarajaResult result = requireResult(callback);
+        requireCorrelationId(result, "missing ConversationID");
+        if (result.getResultCode() == null) {
+            throw new IllegalArgumentException("B2C result lacks ResultCode");
+        }
+        if (result.getResultCode() == 0) {
+            return new ProviderCallbackResult(result.getConversationId(), ProviderCallbackOutcome.SUCCESS,
+                    receipt(result), "0", result.getResultDescription(), amount(result));
+        }
+        return new ProviderCallbackResult(result.getConversationId(), ProviderCallbackOutcome.FAILURE,
+                null, result.getResultCode().toString(), result.getResultDescription(), null);
+    }
+
+    private BigDecimal amount(DarajaResult result) {
+        DarajaResultParameters parameters = result.getResultParameters();
+        if (parameters != null && parameters.getParameters() != null) {
+            for (DarajaResultParameter parameter : parameters.getParameters()) {
+                if (parameter != null && "TransactionAmount".equals(parameter.getKey())
+                        && parameter.getValue() != null) {
+                    try {
+                        return new BigDecimal(parameter.getValue().toString());
+                    } catch (NumberFormatException exception) {
+                        throw new IllegalArgumentException("invalid TransactionAmount", exception);
+                    }
+                }
+            }
+        }
+        throw new IllegalArgumentException("successful B2C result lacks TransactionAmount");
+    }
+
+    private DarajaResult requireResult(DarajaB2cCallback callback) {
+        if (callback == null || callback.getResult() == null) {
+            throw new IllegalArgumentException("missing B2C result");
+        }
+        return callback.getResult();
+    }
+
+    private void requireCorrelationId(DarajaResult result, String message) {
+        String correlationId = result.getConversationId();
+        if (correlationId == null || correlationId.isBlank() || correlationId.length() > 64) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private String receipt(DarajaResult result) {
+        String receipt = result.getTransactionId();
+        DarajaResultParameters parameters = result.getResultParameters();
+        if (parameters != null && parameters.getParameters() != null) {
+            for (DarajaResultParameter parameter : parameters.getParameters()) {
+                receipt = mergeReceipt(receipt, parameter);
+            }
+        }
+        if (receipt == null || receipt.isBlank() || receipt.length() > 64) {
+            throw new IllegalArgumentException("successful B2C result lacks receipt");
+        }
+        return receipt;
+    }
+
+    private String mergeReceipt(String current, DarajaResultParameter parameter) {
+        if (parameter == null || !"TransactionReceipt".equals(parameter.getKey())
+                || parameter.getValue() == null) return current;
+        String candidate = parameter.getValue().toString();
+        if (current != null && !current.equals(candidate)) {
+            throw new IllegalArgumentException("conflicting B2C receipts");
+        }
+        return candidate;
+    }
+}

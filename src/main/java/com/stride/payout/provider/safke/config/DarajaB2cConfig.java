@@ -1,0 +1,66 @@
+package com.stride.payout.provider.safke.config;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Daraja connection and B2C account settings under app.providers.saf-ke. Account entries are
+ * resolved by shortcode at dispatch; validation rejects incomplete credentials, callback URLs,
+ * or duplicate shortcodes before they can be used for a provider call.
+ */
+@Configuration
+@Getter
+@Setter
+@ConfigurationProperties(prefix = "app.providers.saf-ke")
+public class DarajaB2cConfig {
+    private String baseUrl = "";
+    private String oauthPath = "/oauth/v1/generate?grant_type=client_credentials";
+    private String b2cPaymentPath = "/mpesa/b2c/v1/paymentrequest";
+    private int timeoutMs = 10_000;
+    private boolean b2cEnabled;
+
+    @NestedConfigurationProperty
+    private Map<String, DarajaB2cAccountSettings> b2cAccounts = new HashMap<>();
+
+    public DarajaB2cAccountSettings findByShortcode(String shortcode) {
+        return b2cAccounts.values().stream()
+                .filter(account -> Objects.equals(account.getShortcode(), shortcode))
+                .findFirst().orElse(null);
+    }
+
+    public void validateEnabled() {
+        if (!validConnectionSettings()) {
+            throw new IllegalArgumentException("Daraja B2C configuration incomplete");
+        }
+        Set<String> shortcodes = new HashSet<>();
+        for (DarajaB2cAccountSettings account : b2cAccounts.values()) {
+            if (!validAccount(account) || !shortcodes.add(account.getShortcode())) {
+                throw new IllegalArgumentException("Daraja B2C account configuration incomplete or duplicated");
+            }
+        }
+    }
+
+    private boolean validConnectionSettings() {
+        return !blank(baseUrl) && !blank(oauthPath) && !blank(b2cPaymentPath)
+                && timeoutMs > 0 && !b2cAccounts.isEmpty();
+    }
+
+    private boolean validAccount(DarajaB2cAccountSettings account) {
+        return account != null && !blank(account.getShortcode())
+                && !blank(account.getConsumerKey()) && !blank(account.getConsumerSecret())
+                && !blank(account.getInitiatorName()) && !blank(account.getSecurityCredential())
+                && !blank(account.getResultUrl()) && !blank(account.getTimeoutUrl())
+                && account.getCommandIds() != null
+                && !account.getCommandIds().isEmpty();
+    }
+
+    private boolean blank(String value) { return value == null || value.isBlank(); }
+}

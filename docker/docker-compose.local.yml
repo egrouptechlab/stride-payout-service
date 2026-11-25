@@ -1,0 +1,16 @@
+# Local development only — not used for staging/production (docker-compose.yml is the deployment
+# manifest for those, pulling a published image against an external network; this file stands up
+# dependencies a developer runs this service against on their own machine).
+#
+# Usage: docker compose -f docker/docker-compose.local.yml up -d
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: payout-service-rabbitmq-local
+    ports:
+      - "5672:5672"   # AMQP
+      - "15672:15672" # management UI (http://localhost:15672)
+    environment:
+      RABBITMQ_DEFAULT_USER: payout
+      RABBITMQ_DEFAULT_PASS: payout
+    restart: unless-stopped

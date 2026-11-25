@@ -1,0 +1,130 @@
+package com.stride.payout.messaging.publish;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.Merchant;
+import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.enums.PaidBy;
+import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.PayoutChargeRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+
+class PayoutOutcomePublisherTest {
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final MerchantRepository merchants = mock(MerchantRepository.class);
+    private final PayoutChargeRepository charges = mock(PayoutChargeRepository.class);
+    private final PayoutOutcomePublisher publisher = new PayoutOutcomePublisher(events, merchants, charges);
+
+    @Test
+    void publishesDistinctFinanceAndNotificationPayloadsForFinalResult() {
+        Payout payout = payout();
+        payout.setStatus(PayoutStatus.SUCCESS);
+        payout.setCustomerCharges(new BigDecimal("5.00"));
+        payout.setMerchantCharges(new BigDecimal("2.00"));
+        PayoutCharge charge = new PayoutCharge();
+        charge.setChargeTypeId(1L);
+        charge.setAmount(new BigDecimal("2.00"));
+        charge.setPaidBy(PaidBy.MERCHANT);
+        charge.setLedgerAccountCode("FEE_REVENUE");
+        when(charges.findByPayoutIdOrderByIdAsc(42L)).thenReturn(List.of(charge));
+        publisher.publishFinalResult(payout);
+
+        ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
+                .containsExactly(PayoutOutcomePublisher.FINANCE_EVENT, PayoutOutcomePublisher.NOTIFICATION_EVENT);
+        FinancePayoutResult finance = (FinancePayoutResult) captured.getAllValues().getFirst().getPayload();
+        NotificationPayoutResult notification = (NotificationPayoutResult) captured.getAllValues().get(1).getPayload();
+        assertThat(finance.getCurrency()).isEqualTo("KES");
+        assertThat(finance.getRecipientAmount()).isEqualByComparingTo("95.00");
+        assertThat(finance.getMerchantCharges()).isEqualByComparingTo("2.00");
+        assertThat(finance.getTotalDebit()).isEqualByComparingTo("102.00");
+        assertThat(finance.getOrganisationId()).isEqualTo(99L);
+        assertThat(finance.getPayoutAccountId()).isEqualTo(3L);
+        assertThat(finance.getCharges()).hasSize(1);
+        assertThat(finance.getCharges().getFirst().ledgerAccountCode()).isEqualTo("FEE_REVENUE");
+        assertThat(notification.getRecipientIdentifier()).isEqualTo("+254712345678");
+    }
+
+    @Test
+    void publishesCollectionResultOnlyForSuspenseRefunds() {
+        Payout payout = payout();
+        payout.setMerchantTransactionReference("suspense_case:42");
+        payout.setChannel("SYSTEM");
+        payout.setStatus(PayoutStatus.FAILED);
+
+        publisher.publishFinalResult(payout);
+
+        ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+        verify(events, org.mockito.Mockito.times(3)).publishEvent(captured.capture());
+        assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
+                .contains(PayoutOutcomePublisher.COLLECTION_EVENT);
+        CollectionPayoutResult result = (CollectionPayoutResult) captured.getAllValues().get(2).getPayload();
+        assertThat(result.getOriginReference()).isEqualTo("suspense_case:42");
+        assertThat(result.getStatus()).isEqualTo(PayoutStatus.FAILED);
+    }
+
+    @Test
+    void merchantApiReferenceDoesNotPublishCollectionResult() {
+        Payout payout = payout();
+        payout.setMerchantTransactionReference("suspense_case:42");
+        payout.setChannel("API");
+        payout.setStatus(PayoutStatus.SUCCESS);
+
+        publisher.publishFinalResult(payout);
+
+        ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
+                .doesNotContain(PayoutOutcomePublisher.COLLECTION_EVENT);
+    }
+
+    @Test
+    void doesNotPublishCollectionResultForGeneralPayouts() {
+        Payout payout = payout();
+        payout.setStatus(PayoutStatus.SUCCESS);
+
+        publisher.publishFinalResult(payout);
+
+        ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
+                .doesNotContain(PayoutOutcomePublisher.COLLECTION_EVENT);
+    }
+
+    @Test
+    void doesNotPublishUnresolvedPayout() {
+        Payout payout = payout();
+        payout.setStatus(PayoutStatus.UNKNOWN);
+        publisher.publishFinalResult(payout);
+        verify(events, never()).publishEvent(org.mockito.ArgumentMatchers.any());
+    }
+
+    private Payout payout() {
+        Payout payout = new Payout();
+        payout.setId(42L);
+        payout.setPublicId(UUID.randomUUID());
+        payout.setMerchantId(12L);
+        payout.setPayoutAccountId(3L);
+        payout.setMerchantTransactionReference("merchant-1");
+        payout.setDestinationAccount("+254712345678");
+        payout.setAmount(new BigDecimal("100.00"));
+        payout.setCurrency("KES");
+        Merchant merchant = new Merchant();
+        merchant.setOrganisationId(99L);
+        when(merchants.findById(12L)).thenReturn(Optional.of(merchant));
+        return payout;
+    }
+}

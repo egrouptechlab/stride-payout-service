@@ -1,0 +1,84 @@
+# Local shared defaults for stride-payout-service; application-local.yml supplies local overrides.
+server:
+  servlet:
+    context-path: /api/v1
+
+# Framework, database, and messaging settings.
+spring:
+  # Name used to select this service directory in Config Server.
+  application:
+    name: stride-payout-service
+
+  # Keep the application process alive for background work.
+  main:
+    keep-alive: true
+
+  # Use virtual threads for request processing.
+  threads:
+    virtual:
+      enabled: true
+
+  # Database migrations remain disabled.
+  flyway:
+    enabled: false
+
+  # SQL Server connection and pool settings; secrets come from the environment.
+  datasource:
+    url: ${PAYOUT_DB_URL:jdbc:sqlserver://localhost:1433;databaseName=payout;encrypt=true;trustServerCertificate=true}
+    username: ${PAYOUT_DB_USER:sa}
+    password: ${PAYOUT_DB_PASSWORD:}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    hikari:
+      connection-init-sql: "SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF"
+
+  # Hibernate SQL Server mapping; schema changes remain disabled.
+  jpa:
+    open-in-view: false
+    database-platform: org.hibernate.dialect.SQLServerDialect
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+# Service integrations and processing policy.
+app:
+  # Finance service endpoint and shared API token.
+  finance:
+    base-url: ${FINANCE_BASE_URL:http://localhost:8086}
+    api-token: ${FINANCE_API_TOKEN:}
+  # Exchange, queue, routing, and dead-letter contracts.
+  rabbitmq:
+    exchanges:
+      finance:
+        name: ${PAYOUT_FINANCE_EXCHANGE:finance}
+        queues:
+          payout-results:
+            name: ${PAYOUT_FINANCE_QUEUE:finance.payout-results.v1}
+            routing-key: finance.payout.result.v1
+            event-types: [ finance.payout.result.v1 ]
+            dead-letter-exchange: ${PAYOUT_FINANCE_DLX:finance.payout-results.v1.dlx}
+            dead-letter-queue: ${PAYOUT_FINANCE_DLQ:finance.payout-results.v1.dlq}
+            dead-letter-routing-key: finance.payout-results.v1.dlx-key
+      notification:
+        name: ${PAYOUT_NOTIFICATION_EXCHANGE:notification}
+        queues:
+          payout-results:
+            name: ${PAYOUT_NOTIFICATION_QUEUE:notification.payout-results.v1}
+            routing-key: notification.payout.result.v1
+            event-types: [ notification.payout.result.v1 ]
+            dead-letter-exchange: ${PAYOUT_NOTIFICATION_DLX:notification.payout-results.v1.dlx}
+            dead-letter-queue: ${PAYOUT_NOTIFICATION_DLQ:notification.payout-results.v1.dlq}
+            dead-letter-routing-key: notification.payout-results.v1.dlx-key
+      payout:
+        name: ${PAYOUT_EXCHANGE:payout}
+        queues:
+          collection-results:
+            name: ${PAYOUT_COLLECTION_RESULTS_QUEUE:psp.payout.payouts.v1}
+            routing-key: ${PAYOUT_COLLECTION_RESULTS_ROUTING_KEY:payout.result_reported}
+            event-types: [ payout.result_reported ]
+            dead-letter-exchange: ${PAYOUT_COLLECTION_RESULTS_DLX:psp.payout.payouts.v1.dlx}
+            dead-letter-queue: ${PAYOUT_COLLECTION_RESULTS_DLQ:psp.payout.payouts.v1.dlq}
+            dead-letter-routing-key: ${PAYOUT_COLLECTION_RESULTS_DLX_ROUTING_KEY:psp.payout.payouts.v1.dlx-key}
+

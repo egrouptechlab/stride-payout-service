@@ -1,0 +1,57 @@
+package com.stride.payout.controller;
+
+import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.shared.dto.TokenClaims;
+import com.stride.payout.service.PayoutRequestService;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Exposes B2C submission and status reads for merchants authenticated through the trusted proxy.
+ * Both routes derive merchant ownership from the organization claim, as Collection's request API
+ * does; a caller cannot choose another merchant in the request body.
+ */
+@RestController
+@RequestMapping("/payouts")
+@RequiredArgsConstructor
+public class PayoutRequestController {
+    private final PayoutRequestService requests;
+
+    /**
+     * Submits a merchant request using the organization ID from trusted authentication details.
+     * HTTP 202 reports an accepted workflow, not provider settlement.
+     */
+    @PostMapping
+    public ResponseEntity<PayoutRequestResponse> create(@Valid @RequestBody CreatePayoutRequest request,
+                                                        Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(requests.create(organisationId(authentication), request));
+    }
+
+    /**
+     * Reads a payout by public ID after the request service verifies merchant ownership. A valid
+     * ID belonging to another merchant is returned as not found.
+     */
+    @GetMapping("/{payoutId}")
+    public PayoutRequestResponse get(@PathVariable UUID payoutId, Authentication authentication) {
+        return requests.get(organisationId(authentication), payoutId);
+    }
+
+    private Long organisationId(Authentication authentication) {
+        if (authentication == null || !(authentication.getDetails() instanceof TokenClaims claims) || claims.getOrganisationId() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required");
+        }
+        return claims.getOrganisationId();
+    }
+}

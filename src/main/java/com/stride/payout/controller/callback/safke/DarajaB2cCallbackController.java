@@ -1,0 +1,34 @@
+package com.stride.payout.controller.callback.safke;
+
+import com.stride.payout.provider.safke.callback.DarajaB2cCallbackAdapter;
+import com.stride.payout.provider.safke.callback.DarajaCallbackAck;
+import com.stride.payout.service.callback.PayoutCallbackService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Receives Daraja B2C ResultURL confirmations. The adapter translates the provider payload and
+ * the callback service stores it before this controller acknowledges delivery.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/callbacks/safke/b2c/{accountId}")
+public class DarajaB2cCallbackController {
+    private final DarajaB2cCallbackAdapter adapter;
+    private final PayoutCallbackService callbacks;
+
+    /**
+     * Accepts only a ResultURL JSON body for the configured account. The response is returned
+     * after the callback service stores or recognizes the result as a committed duplicate.
+     */
+    @PostMapping(value = "/confirmation", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public DarajaCallbackAck confirm(@PathVariable long accountId, @RequestBody String body) {
+        callbacks.receive(accountId, body, adapter.result(body));
+        return new DarajaCallbackAck(0, "Accepted");
+    }
+}
