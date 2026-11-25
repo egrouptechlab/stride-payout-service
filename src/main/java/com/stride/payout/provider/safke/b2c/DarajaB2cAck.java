@@ -1,5 +1,7 @@
 package com.stride.payout.provider.safke.b2c;
 
+import lombok.Builder;
+import lombok.AccessLevel;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
@@ -14,7 +16,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DarajaB2cAck {
     @JsonProperty("ResponseCode") private String responseCode;

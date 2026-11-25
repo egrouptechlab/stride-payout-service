@@ -46,6 +46,12 @@ public class Payout extends BaseEntity {
     private String destinationAccount;
     @Column(name = "recipient_name")
     private String recipientName;
+    @Column(name = "destination_reference")
+    private String destinationReference;
+    @Column(name = "bank_id")
+    private Long bankId;
+    @Column(name = "verified_name")
+    private String verifiedName;
     @Column(nullable = false)
     private BigDecimal amount;
     @Column(name = "customer_charges", nullable = false)

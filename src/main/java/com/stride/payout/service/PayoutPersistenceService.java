@@ -34,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class PayoutPersistenceService {
+    static final String STALE_CALL = "STALE_CALL";
+
     private final PayoutRepository payouts;
     private final PayoutAttemptRepository attempts;
     private final PayoutChargeRepository payoutCharges;
@@ -65,6 +67,8 @@ public class PayoutPersistenceService {
         payout.setDestinationType(command.getDestination().getDestinationType());
         payout.setDestinationAccount(command.getDestination().getRecipientIdentifier());
         payout.setRecipientName(event.getRecipientName());
+        payout.setDestinationReference(command.getDestination().getDestinationReference());
+        payout.setBankId(command.getDestination().getBankId());
         payout.setAmount(event.getAmount());
         payout.setCustomerCharges(chargeResult.getCustomerCharges());
         payout.setMerchantCharges(chargeResult.getMerchantCharges());
@@ -104,6 +108,9 @@ public class PayoutPersistenceService {
         attempt.setProviderCode(command.getRoute().getProviderCode());
         attempt.setSourceAccountId(command.getEvent().getPayoutAccountId());
         attempt.setState(PayoutAttemptState.PREPARED);
+        if ("API".equals(command.getEvent().getChannel())) {
+            attempt.setNextAttemptAt(LocalDateTime.now(clock));
+        }
         return attempts.saveAndFlush(attempt);
     }
 
@@ -122,6 +129,34 @@ public class PayoutPersistenceService {
     public boolean claim(Long attemptId) {
         return attempts.claim(attemptId, PayoutAttemptState.PREPARED, PayoutAttemptState.CALLING,
                 LocalDateTime.now(clock)) == 1;
+    }
+
+    /** The worker's claim on a due row it owns; false means another worker has it. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean claimDue(Long attemptId) {
+        return attempts.claimDue(attemptId, PayoutAttemptState.PREPARED, PayoutAttemptState.CALLING,
+                LocalDateTime.now(clock)) == 1;
+    }
+
+    /** Marks a worker call abandoned since before the cutoff as unknown. It is never resent. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markStale(Long attemptId, LocalDateTime cutoff) {
+        PayoutAttempt attempt = findAttemptForUpdate(attemptId);
+        if (attempt.getState() != PayoutAttemptState.CALLING || !attempt.getStartedAt().isBefore(cutoff)) return;
+        Payout payout = findPayoutForUpdate(attempt.getPayoutId());
+        attempt.setState(PayoutAttemptState.UNKNOWN);
+        attempt.setResponseCode(STALE_CALL);
+        attempt.setResponseDescription("No reply was recorded for this call");
+        setStatus(payout, PayoutStatus.UNKNOWN);
+        ManualIntervention.report(payout.getId(), attempt.getProviderCode(),
+                attempt.getProviderCorrelationId(), "STALE_CALL");
+    }
+
+    /** Saves a service-chosen provider reference while the claimed attempt is still unsent. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void assignReference(Long payoutId, Long attemptId, String reference) {
+        findAttemptForUpdate(attemptId).setProviderCorrelationId(reference);
+        findPayoutForUpdate(payoutId).setProviderRequestId(reference);
     }
 
     /**
@@ -147,7 +182,7 @@ public class PayoutPersistenceService {
     public void record(Long payoutId, Long attemptId, ProviderDispatchResult result) {
         PayoutAttempt attempt = findAttemptForUpdate(attemptId);
         Payout payout = findPayoutForUpdate(payoutId);
-        if (!isCallingAttempt(payoutId, attemptId, attempt)) {
+        if (!isCallingAttempt(payoutId, attemptId, attempt) && !acceptsLateResult(payout, attempt, result)) {
             return;
         }
         attempt.setRespondedAt(LocalDateTime.now(clock));
@@ -163,9 +198,22 @@ public class PayoutPersistenceService {
         return payouts.findByIdForUpdate(payoutId).orElseThrow();
     }
 
+    /**
+     * A reply that arrives after the crash sweep is still real evidence. It is recorded unless a
+     * callback has since quarantined the payout.
+     */
+    private boolean acceptsLateResult(Payout payout, PayoutAttempt attempt, ProviderDispatchResult result) {
+        return attempt.getState() == PayoutAttemptState.UNKNOWN
+                && STALE_CALL.equals(attempt.getResponseCode())
+                && !"AMOUNT_MISMATCH".equals(payout.getResultCode())
+                && !(result instanceof UncertainPayout);
+    }
+
     private boolean isCallingAttempt(Long payoutId, Long attemptId, PayoutAttempt attempt) {
         if (attempt.getState() == PayoutAttemptState.CALLING) return true;
-        log.warn("[Payout][StaleResult] dispatch result ignored: payoutId={}, attemptId={}, state={}",
+        log.warn("[Payout][StaleResult] Provider reply discarded because the attempt is no longer waiting "
+                + "for one (a callback or recovery got there first). Check the payout status if this is "
+                + "unexpected. payoutId={}, attemptId={}, attemptState={}",
                 payoutId, attemptId, attempt.getState());
         return false;
     }
@@ -188,7 +236,9 @@ public class PayoutPersistenceService {
         payout.setProviderRequestId(accepted.getProviderCorrelationId());
         payout.setSubmittedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.SUBMITTED);
-        log.info("[Payout][Accepted] awaiting callback: payoutId={}, attemptId={}", payout.getId(), attempt.getId());
+        log.info("[Payout][Accepted] Provider accepted the request; money is not confirmed yet, waiting for "
+                + "the callback. payoutId={}, attemptId={}, reference={}",
+                payout.getId(), attempt.getId(), accepted.getProviderCorrelationId());
     }
 
     private void recordSettled(Payout payout, PayoutAttempt attempt, SettledPayout settled) {
@@ -197,7 +247,8 @@ public class PayoutPersistenceService {
         payout.setProviderTransactionId(settled.getProviderTransactionId());
         payout.setCompletedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.SUCCESS);
-        log.info("[Payout][Success] provider settled: payoutId={}, attemptId={}", payout.getId(), attempt.getId());
+        log.info("[Payout][Success] Provider confirmed payment; payout is SUCCESS. payoutId={}, attemptId={}",
+                payout.getId(), attempt.getId());
     }
 
     private void recordRejected(Payout payout, PayoutAttempt attempt, RejectedPayout rejected) {
@@ -208,16 +259,20 @@ public class PayoutPersistenceService {
         payout.setResultDescription(rejected.getDescription());
         payout.setCompletedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.FAILED);
-        log.warn("[Payout][Rejected] provider rejected: payoutId={}, attemptId={}, code={}",
-                payout.getId(), attempt.getId(), rejected.getCode());
+        log.warn("[Payout][Rejected] Payout is FAILED: the payment request was refused. Look up the code; the "
+                + "description is in payout.result_description. payoutId={}, attemptId={}, providerCode={}, code={}",
+                payout.getId(), attempt.getId(), attempt.getProviderCode(), rejected.getCode());
     }
 
     private void recordUnknown(Payout payout, PayoutAttempt attempt, UncertainPayout uncertain) {
         attempt.setState(PayoutAttemptState.UNKNOWN);
         attempt.setResponseDescription(uncertain.getReason());
         setStatus(payout, PayoutStatus.UNKNOWN);
-        log.warn("[Payout][Unknown] reconciliation required: payoutId={}, attemptId={}",
-                payout.getId(), attempt.getId());
+        log.warn("[Payout][Unknown] Outcome unclear; payout is UNKNOWN and will not be resent until "
+                + "confirmed with the provider. payoutId={}, attemptId={}, providerCode={}, reason={}",
+                payout.getId(), attempt.getId(), attempt.getProviderCode(), uncertain.getReason());
+        ManualIntervention.report(payout.getId(), attempt.getProviderCode(),
+                attempt.getProviderCorrelationId(), "OUTCOME_UNKNOWN");
     }
 
     private void setStatus(Payout payout, PayoutStatus status) {

@@ -17,17 +17,17 @@ class DarajaB2cProviderTest {
 
     @Test
     void acceptedAckIsNotMistakenForSettlement() {
-        var provider = provider((request, settings) -> new DarajaB2cAck("0", "Queued", "conversation-1", "origin-1"));
+        var provider = provider((request, settings) -> DarajaB2cAck.builder().responseCode("0").responseDescription("Queued").conversationId("conversation-1").originatorConversationId("origin-1").build());
         assertThat(provider.dispatch(command)).isEqualTo(new AcceptedPayout("conversation-1"));
     }
 
     @Test
     void definiteRejectionAndTransportTimeoutRemainDifferent() {
-        var rejected = provider((request, settings) -> new DarajaB2cAck("1", "Rejected", null, null));
+        var rejected = provider((request, settings) -> DarajaB2cAck.builder().responseCode("1").responseDescription("Rejected").build());
         assertThat(rejected.dispatch(command)).isInstanceOf(RejectedPayout.class);
         var uncertain = provider((request, settings) -> { throw new DarajaTransportException(new java.net.SocketTimeoutException()); });
         assertThat(uncertain.dispatch(command)).isInstanceOf(UncertainPayout.class);
-        assertThat(provider((request, settings) -> new DarajaB2cAck(null, null, null, null)).dispatch(command))
+        assertThat(provider((request, settings) -> DarajaB2cAck.builder().build()).dispatch(command))
                 .isInstanceOf(UncertainPayout.class);
     }
 

@@ -1,5 +1,6 @@
 package com.stride.payout.messaging.consume;
 
+import lombok.extern.slf4j.Slf4j;
 import com.stride.payout.service.PayoutDispatchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class PayoutRequestedListener {
     private final PayoutDispatchService dispatch;
 
@@ -19,6 +21,9 @@ public class PayoutRequestedListener {
             containerFactory = "payoutRabbitListenerContainerFactory")
     public void onRequested(PayoutRequestedEvent event) {
         event.setChannel("SYSTEM");
+        log.info("[PayoutRequested][Received] Payout request received from Collection. merchantId={}, "
+                + "originReference={}, payoutAccountId={}",
+                event.getMerchantId(), event.getOriginReference(), event.getPayoutAccountId());
         dispatch.handle(event);
     }
 }

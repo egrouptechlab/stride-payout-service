@@ -76,7 +76,8 @@ class PayoutPersistenceServiceTest {
                 .build();
 
         PreparedPayout prepared = service.create(new PayoutCreationCommand(
-                event, new PayoutDestination("recipient-123", "BANK_ACCOUNT", "BANK_TRANSFER", "SALARY"),
+                event, PayoutDestination.builder().recipientIdentifier("recipient-123").destinationType("BANK_ACCOUNT")
+                        .deliveryMethod("BANK_TRANSFER").purpose("SALARY").build(),
                 new byte[32], new PayoutRoute("600000", "SAF_KE", "B2C_SHORTCODE"), chargeResult));
 
         assertThat(prepared.getPayoutId()).isEqualTo(5L);

@@ -68,10 +68,15 @@ public class MerchantSyncService {
         merchant.setCountryId(country.getId());
         merchant.setIdentityStatus(payload.getIdentityStatus());
         merchantRepository.save(merchant);
+        log.info("[MerchantSync][Saved] Merchant details updated from Identity; only ACTIVE merchants can "
+                + "pay out. organisationId={}, identityStatus={}",
+                payload.getOrganisationId(), payload.getIdentityStatus());
     }
 
     private UnknownReferenceDataException unknownReferenceData(String kind, String code, Long organisationId) {
-        log.error("Rejecting merchant.feature.changed for organisation {}: unknown or disabled {} '{}'",
+        log.error("[MerchantSync][Rejected] Merchant update not applied and will be dead-lettered: unknown or "
+                + "disabled reference data. Enable it in /v1/config, then replay the message. "
+                + "organisationId={}, kind={}, code={}",
                 organisationId, kind, code);
         return new UnknownReferenceDataException(
                 UNKNOWN_REFERENCE_MESSAGE_TEMPLATE.formatted(kind, code, organisationId));

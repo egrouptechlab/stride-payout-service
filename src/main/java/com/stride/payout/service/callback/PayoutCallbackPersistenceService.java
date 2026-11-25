@@ -1,6 +1,8 @@
 package com.stride.payout.service.callback;
 
+import com.stride.payout.service.ManualIntervention;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.messaging.publish.PayoutOutcomePublisher;
@@ -8,6 +10,7 @@ import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.provider.spi.ProviderCallbackOutcome;
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -72,7 +75,10 @@ public class PayoutCallbackPersistenceService {
     public void applyUnmatched(Long accountId, String correlationId) {
         var candidate = attempts.findBySourceAccountIdAndProviderCorrelationId(accountId, correlationId);
         if (candidate.isEmpty()) {
-            log.info("[PayoutCallback][Unmatched] awaiting acknowledgement: accountId={}", accountId);
+            log.info("[PayoutCallback][Unmatched] No payout has this reference yet; callback kept and applied "
+                    + "once it does. If it never matches, check the reference with the provider. accountId={}, "
+                    + "reference={}",
+                    accountId, correlationId);
             return;
         }
         PayoutAttempt attempt = attempts.findByIdForUpdate(candidate.get().getId()).orElseThrow();
@@ -83,7 +89,14 @@ public class PayoutCallbackPersistenceService {
             callback.setPayoutId(payout.getId());
             boolean applied = applyResult(payout, attempt, callback);
             callback.setDecision(applied ? "APPLIED" : "IGNORED");
-            if (applied) outcomes.publishFinalResult(payout);
+            if (applied) {
+                outcomes.publishFinalResult(payout);
+            } else {
+                log.warn("[PayoutCallback][Ignored] Callback did not change the payout (already final, quarantined, "
+                        + "or not a definite result). If it contradicts the payout status, reconcile with the "
+                        + "provider. payoutId={}, reference={}, attemptState={}, code={}",
+                        payout.getId(), correlationId, attempt.getState(), callback.getResultCode());
+            }
         }
     }
 
@@ -92,24 +105,37 @@ public class PayoutCallbackPersistenceService {
         if (!attempt.getState().canApplyResult()) return false;
         if ("AMOUNT_MISMATCH".equals(payout.getResultCode())) {
             callback.setReasonCode("AMOUNT_MISMATCH");
-            log.warn("[PayoutCallback][Quarantined] reconciliation required: payoutId={}", payout.getId());
+            log.warn("[PayoutCallback][Quarantined] Payout had an earlier amount mismatch, so this callback is "
+                    + "not applied; reconcile by hand. payoutId={}",
+                    payout.getId());
             return false;
         }
-        if ("0".equals(callback.getResultCode())) {
+        ProviderCallbackOutcome outcome = outcomeOf(callback);
+        if (outcome == ProviderCallbackOutcome.SUCCESS) {
             applySuccess(payout, attempt, callback);
-        } else {
+        } else if (outcome == ProviderCallbackOutcome.FAILURE) {
             applyFailure(payout, attempt, callback);
         }
-        return true;
+        return outcome != ProviderCallbackOutcome.UNKNOWN;
+    }
+
+    /** Rows stored without an outcome are Daraja results, where only code zero is success. */
+    private ProviderCallbackOutcome outcomeOf(ProviderPayoutCallback callback) {
+        JsonNode outcome = summary(callback).get("outcome");
+        if (outcome != null) return ProviderCallbackOutcome.valueOf(outcome.asText());
+        return "0".equals(callback.getResultCode())
+                ? ProviderCallbackOutcome.SUCCESS : ProviderCallbackOutcome.FAILURE;
     }
 
     private void applySuccess(Payout payout, PayoutAttempt attempt, ProviderPayoutCallback callback) {
         BigDecimal expectedAmount = recipientAmount(payout);
         BigDecimal reportedAmount = callbackAmount(callback);
-        if (reportedAmount == null || reportedAmount.compareTo(expectedAmount) != 0) {
+        if (amountReported(callback)
+                && (reportedAmount == null || reportedAmount.compareTo(expectedAmount) != 0)) {
             retainUnknownAmountMismatch(payout, attempt, callback, expectedAmount, reportedAmount);
             return;
         }
+        payout.setVerifiedName(beneficiaryName(callback));
 
         attempt.setState(PayoutAttemptState.SETTLED);
         attempt.setProviderTransactionId(callback.getProviderTransactionId());
@@ -118,7 +144,8 @@ public class PayoutCallbackPersistenceService {
         payout.setResultDescription(null);
         payout.setCompletedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.SUCCESS);
-        log.info("[PayoutCallback][Success] payout settled: payoutId={}", payout.getId());
+        log.info("[PayoutCallback][Success] Callback confirmed payment; payout is SUCCESS. payoutId={}",
+                payout.getId());
     }
 
     private BigDecimal recipientAmount(Payout payout) {
@@ -135,8 +162,11 @@ public class PayoutCallbackPersistenceService {
         payout.setResultCode("AMOUNT_MISMATCH");
         payout.setResultDescription("Provider success amount requires manual reconciliation");
         setStatus(payout, PayoutStatus.UNKNOWN);
-        log.error("[PayoutCallback][AmountMismatch] provider amount differs: payoutId={}, expected={}, reported={}",
+        log.error("[PayoutCallback][AmountMismatch] Provider reports success but the amount is missing or "
+                + "differs from what we sent; payout is UNKNOWN. payoutId={}, expected={}, reported={}",
                 payout.getId(), expectedAmount, reportedAmount);
+        ManualIntervention.report(payout.getId(), attempt.getProviderCode(),
+                attempt.getProviderCorrelationId(), "AMOUNT_MISMATCH");
     }
 
     private void applyFailure(Payout payout, PayoutAttempt attempt, ProviderPayoutCallback callback) {
@@ -145,7 +175,8 @@ public class PayoutCallbackPersistenceService {
         payout.setResultCode(callback.getResultCode());
         payout.setCompletedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.FAILED);
-        log.warn("[PayoutCallback][Failed] provider result: payoutId={}, code={}",
+        log.warn("[PayoutCallback][Failed] Callback says the payment did not happen; payout is FAILED. "
+                + "payoutId={}, code={}",
                 payout.getId(), callback.getResultCode());
     }
 
@@ -160,6 +191,8 @@ public class PayoutCallbackPersistenceService {
             summary.put("outcome", result.getOutcome().name());
             summary.put("correlationId", result.getProviderCorrelationId());
             summary.put("amount", result.getAmount());
+            summary.put("amountReported", result.isAmountReported());
+            summary.put("beneficiaryName", result.getBeneficiaryName());
             return json.writeValueAsString(summary);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("callback summary could not be serialized", exception);
@@ -167,9 +200,23 @@ public class PayoutCallbackPersistenceService {
     }
 
     private BigDecimal callbackAmount(ProviderPayoutCallback callback) {
+        JsonNode amount = summary(callback).get("amount");
+        return amount == null || amount.isNull() ? null : amount.decimalValue();
+    }
+
+    private boolean amountReported(ProviderPayoutCallback callback) {
+        JsonNode reported = summary(callback).get("amountReported");
+        return reported == null || reported.asBoolean();
+    }
+
+    private String beneficiaryName(ProviderPayoutCallback callback) {
+        JsonNode name = summary(callback).get("beneficiaryName");
+        return name == null || name.isNull() ? null : name.asText();
+    }
+
+    private JsonNode summary(ProviderPayoutCallback callback) {
         try {
-            var amount = json.readTree(callback.getPayload()).get("amount");
-            return amount == null || amount.isNull() ? null : amount.decimalValue();
+            return json.readTree(callback.getPayload());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("stored callback summary could not be parsed", exception);
         }

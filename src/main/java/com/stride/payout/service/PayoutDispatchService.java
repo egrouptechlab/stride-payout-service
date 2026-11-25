@@ -1,20 +1,17 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.ChargeCalculationResult;
-import com.stride.payout.finance.FinanceReservationClient;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Payout;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutMethodRegistry;
 import com.stride.payout.provider.spi.PayoutMethodRequest;
-import com.stride.payout.provider.spi.AcceptedPayout;
+import com.stride.payout.provider.spi.PayoutProvider;
+import com.stride.payout.provider.spi.PreDispatchException;
 import com.stride.payout.provider.spi.PayoutProviderRegistry;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
-import com.stride.payout.provider.spi.PreDispatchException;
-import com.stride.payout.provider.spi.ProviderDispatchResult;
-import com.stride.payout.provider.spi.RejectedPayout;
+import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.provider.spi.PayoutRoute;
-import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -47,7 +44,7 @@ public class PayoutDispatchService {
     private final PayoutAccountRepository accounts;
     private final PayoutProviderRegistry providers;
     private final PayoutMethodRegistry methods;
-    private final FinanceReservationClient reservation;
+    private final PayoutSender sender;
 
     /**
      * Processes a Collection message or merchant API request through the same deduplication path.
@@ -55,30 +52,70 @@ public class PayoutDispatchService {
      *
      * @throws IllegalArgumentException if the request is invalid or conflicts with an earlier one
      * @throws PreDispatchException if the provider call was not sent and the attempt can be retried
+     * @throws ProviderDisabledException if a new or unsent payout's provider is switched off
      */
     public void handle(PayoutRequestedEvent event) {
+        PayoutDispatchPlan plan = prepare(event);
+        dispatch(plan.getPrepared(), event, plan.getDestination());
+    }
+
+    /** Validates and then creates the payout, or reuses the one already saved for this request. */
+    private PayoutDispatchPlan prepare(PayoutRequestedEvent event) {
         try {
             validator.validate(event);
             PayoutReplay replay = loadReplay(event);
             PayoutRoute route = replay == null ? eligibility.resolve(event) : routeForReplay(replay);
+            if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()));
             PayoutDestination destination = destinationFor(event, route);
-            byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination.getRecipientIdentifier());
-            PayoutDispatchPlan plan = replay == null
+            byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
+            return replay == null
                     ? create(event, destination, fingerprint, route)
                     : new PayoutDispatchPlan(preparedForReplay(replay, fingerprint), destination);
-            dispatch(plan.getPrepared(), event, plan.getDestination());
         } catch (IllegalArgumentException invalid) {
-            log.warn("[Payout][Invalid] request rejected: merchantId={}, reason={}",
+            log.warn("[Payout][Invalid] Request refused before anything was saved or sent; the caller must "
+                    + "correct it. merchantId={}, originReference={}, reason={}",
                     event == null ? null : event.getMerchantId(),
-                    invalid.getMessage());
+                    event == null ? null : event.getOriginReference(), invalid.getMessage());
             throw invalid;
         }
     }
 
+    /** Stops a new payout before anything is saved. */
+    private void requireSendingEnabled(PayoutProvider provider) {
+        if (provider.sendingDisabled()) {
+            log.warn("[Payout][ProviderDisabled] New payout refused and not saved because its provider is "
+                    + "switched off; enable the provider and submit again. providerCode={}",
+                    provider.code());
+            throw new ProviderDisabledException(provider.code());
+        }
+    }
+
+    /**
+     * Accepts a merchant API request without any Finance or provider call. A new payout is saved
+     * for the dispatch worker; a replay only verifies that the request is unchanged.
+     *
+     * @throws IllegalArgumentException if the request is invalid or conflicts with an earlier one
+     * @throws ProviderDisabledException if a new payout's provider is switched off
+     */
+    public void accept(PayoutRequestedEvent event) {
+        prepare(event);
+    }
+
     private PayoutDestination destinationFor(PayoutRequestedEvent event, PayoutRoute route) {
         return methods.require(route.getProviderCode(), event.getMethod())
-                .prepare(new PayoutMethodRequest(event.getRecipientIdentifier(), event.getAmount(),
-                        event.getCurrency()), route);
+                .prepare(methodRequest(event), route);
+    }
+
+    private PayoutMethodRequest methodRequest(PayoutRequestedEvent event) {
+        return PayoutMethodRequest.builder()
+                .recipientIdentifier(event.getRecipientIdentifier())
+                .amount(event.getAmount())
+                .currency(event.getCurrency())
+                .method(event.getMethod())
+                .recipientName(event.getRecipientName())
+                .bankCode(event.getBankCode())
+                .accountReference(event.getAccountReference())
+                .build();
     }
 
     private PayoutDispatchPlan create(PayoutRequestedEvent event, PayoutDestination destination,
@@ -99,16 +136,19 @@ public class PayoutDispatchService {
         PayoutRequestedEvent event = command.getEvent();
         try {
             var created = persistence.create(command);
-            log.info("[Payout][Created] request committed: payoutId={}, merchantId={}",
-                    created.getPayoutId(), event.getMerchantId());
+            log.info("[Payout][Created] Payout saved, not yet sent. payoutId={}, merchantId={}, "
+                    + "originReference={}",
+                    created.getPayoutId(), event.getMerchantId(), event.getOriginReference());
             return new PayoutDispatchPlan(created, command.getDestination());
         } catch (DataIntegrityViolationException collision) {
             PayoutReplay existing = loadReplay(event);
             if (existing == null) throw collision;
             PayoutDestination destination = destinationFor(event, routeForReplay(existing));
-            byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination.getRecipientIdentifier());
+            byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
             PreparedPayout prepared = preparedForReplay(existing, fingerprint);
-            log.info("[Payout][Replay] concurrent request already committed: payoutId={}", prepared.getPayoutId());
+            log.info("[Payout][Replay] The same request arrived twice at once; reusing the saved payout, no "
+                    + "second payout created. payoutId={}",
+                    prepared.getPayoutId());
             return new PayoutDispatchPlan(prepared, destination);
         }
     }
@@ -149,21 +189,18 @@ public class PayoutDispatchService {
                           PayoutDestination destination) {
         var provider = providers.require(prepared.getProviderCode());
         if (!persistence.claim(prepared.getAttemptId())) {
-            log.info("[Payout][Duplicate] attempt already claimed: payoutId={}", prepared.getPayoutId());
+            log.info("[Payout][Duplicate] Repeat request ignored for sending: this attempt was already picked "
+                    + "up, so it is not paid again. payoutId={}, attemptId={}",
+                    prepared.getPayoutId(), prepared.getAttemptId());
             reconcileAcceptedAttempt(prepared);
             return;
         }
         try {
-            reservation.reserve(prepared.getPayoutId());
-        } catch (RuntimeException reserveFailure) {
+            sender.send(provider, prepared, providerRequest(prepared, event, destination),
+                    event.getPayoutAccountId());
+        } catch (PayoutNotSentException unsent) {
             persistence.releaseUnsent(prepared.getAttemptId());
-            throw reserveFailure;
-        }
-        var command = providerRequest(prepared, event, destination);
-        ProviderDispatchResult outcome = submit(provider, command, prepared.getAttemptId());
-        persistence.record(prepared.getPayoutId(), prepared.getAttemptId(), outcome);
-        if (outcome instanceof AcceptedPayout accepted) {
-            callbacks.applyUnmatched(event.getPayoutAccountId(), accepted.getProviderCorrelationId());
+            throw unsent.getCause();
         }
     }
 
@@ -186,29 +223,10 @@ public class PayoutDispatchService {
         request.setCurrency(event.getCurrency());
         request.setPurpose(destination.getPurpose());
         request.setReference(event.getReference());
+        request.setDestinationType(destination.getDestinationType());
+        request.setBankCode(destination.getBankCode());
+        request.setAccountReference(destination.getDestinationReference());
+        request.setRecipientName(event.getRecipientName());
         return request;
-    }
-
-    /**
-     * Converts provider outcomes into retry-safe states. Only a proven pre-dispatch failure
-     * releases the claim; a transport exception after contact may have moved funds already.
-     */
-    private ProviderDispatchResult submit(com.stride.payout.provider.spi.PayoutProvider provider, PayoutProviderRequest command,
-                                      Long attemptId) {
-        try {
-            return provider.dispatch(command);
-        } catch (PreDispatchException unsent) {
-            persistence.releaseUnsent(attemptId);
-            log.warn("[Payout][Retryable] provider request not sent: payoutId={}", command.getPayoutId());
-            throw unsent;
-        } catch (IllegalArgumentException invalid) {
-            log.warn("[Payout][Rejected] local provider validation failed: payoutId={}, reason={}",
-                    command.getPayoutId(), invalid.getMessage());
-            return new RejectedPayout("LOCAL_VALIDATION", "Invalid payout request or configuration");
-        } catch (RuntimeException unknown) {
-            log.error("[Payout][Unknown] provider call outcome unavailable: payoutId={}, errorType={}",
-                    command.getPayoutId(), unknown.getClass().getSimpleName());
-            return new UncertainPayout("provider call outcome unavailable");
-        }
     }
 }

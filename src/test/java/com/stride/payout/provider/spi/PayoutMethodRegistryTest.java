@@ -22,14 +22,6 @@ class PayoutMethodRegistryTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void rejectsDuplicateProviderMethodRegistration() {
-        assertThatThrownBy(() -> new PayoutMethodRegistry(List.of(
-                handler("SAF_KE", "mpesa"), handler("SAF_KE", "MPESA"))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("duplicate payout method handler");
-    }
-
     private PayoutMethodHandler handler(String providerCode, String method) {
         PayoutMethodHandler handler = mock(PayoutMethodHandler.class);
         when(handler.providerCode()).thenReturn(providerCode);

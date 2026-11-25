@@ -40,6 +40,11 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
         }
         String recipient = MsisdnNormalizer.normalize(request.getRecipientIdentifier(), "254", 9)
                 .orElseThrow(() -> new IllegalArgumentException("invalid Kenyan payout recipient"));
-        return new PayoutDestination(recipient, "MOBILE_MONEY", "MOBILE_MONEY", "BUSINESS");
+        return PayoutDestination.builder()
+                .recipientIdentifier(recipient)
+                .destinationType("MOBILE_MONEY")
+                .deliveryMethod("MOBILE_MONEY")
+                .purpose("BUSINESS")
+                .build();
     }
 }

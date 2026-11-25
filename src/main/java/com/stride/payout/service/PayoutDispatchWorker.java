@@ -1,0 +1,169 @@
+package com.stride.payout.service;
+
+import com.stride.payout.config.PayoutDispatchSettings;
+import com.stride.payout.model.Bank;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAccount;
+import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.provider.spi.PayoutProviderRegistry;
+import com.stride.payout.provider.spi.PayoutProviderRequest;
+import com.stride.payout.repository.BankRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
+import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutRepository;
+import com.stride.shared.util.FailureSummary;
+import jakarta.annotation.PreDestroy;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+
+/**
+ * Sends the API payouts saved for it, one virtual thread each, up to a fixed number in flight. The
+ * attempt table is the queue, so nothing is lost on restart, and the guarded claim lets several
+ * instances poll safely. The provider request is rebuilt from stored data.
+ */
+@Component
+@Slf4j
+public class PayoutDispatchWorker {
+    private final PayoutAttemptRepository attempts;
+    private final PayoutRepository payouts;
+    private final PayoutAccountRepository accounts;
+    private final BankRepository banks;
+    private final PayoutProviderRegistry providers;
+    private final PayoutPersistenceService persistence;
+    private final PayoutSender sender;
+    private final PayoutDeferralService deferral;
+    private final Clock clock;
+    private final PayoutDispatchSettings settings;
+    private final ExecutorService executor;
+    private final Semaphore permits;
+    private volatile boolean stopping;
+
+    @Autowired
+    public PayoutDispatchWorker(PayoutAttemptRepository attempts, PayoutRepository payouts,
+            PayoutAccountRepository accounts, BankRepository banks, PayoutProviderRegistry providers,
+            PayoutPersistenceService persistence, PayoutSender sender, PayoutDeferralService deferral,
+            Clock clock, PayoutDispatchSettings settings) {
+        this(attempts, payouts, accounts, banks, providers, persistence, sender, deferral, clock, settings,
+                Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("payout-dispatch-", 0).factory()));
+    }
+
+    PayoutDispatchWorker(PayoutAttemptRepository attempts, PayoutRepository payouts,
+            PayoutAccountRepository accounts, BankRepository banks, PayoutProviderRegistry providers,
+            PayoutPersistenceService persistence, PayoutSender sender, PayoutDeferralService deferral,
+            Clock clock, PayoutDispatchSettings settings, ExecutorService executor) {
+        this.attempts = attempts;
+        this.payouts = payouts;
+        this.accounts = accounts;
+        this.banks = banks;
+        this.providers = providers;
+        this.persistence = persistence;
+        this.sender = sender;
+        this.deferral = deferral;
+        this.clock = clock;
+        this.settings = settings;
+        this.executor = executor;
+        this.permits = new Semaphore(settings.getMaxInFlight());
+    }
+
+    /** Takes no more due payouts than there is room to send. Makes no remote call itself. */
+    public void poll() {
+        int free = permits.availablePermits();
+        if (stopping || free == 0) return;
+        for (Long attemptId : attempts.findDueIds(PayoutAttemptState.PREPARED, LocalDateTime.now(clock),
+                PageRequest.of(0, free))) {
+            if (stopping || !permits.tryAcquire()) return;
+            executor.execute(() -> {
+                try {
+                    send(attemptId);
+                } finally {
+                    permits.release();
+                }
+            });
+        }
+    }
+
+    void send(Long attemptId) {
+        if (stopping || !persistence.claimDue(attemptId)) return;
+        try {
+            submit(attemptId);
+        } catch (PayoutNotSentException unsent) {
+            deferral.defer(attemptId, unsent.getCause());
+        } catch (RuntimeException unexpected) {
+            // The provider may have been called, so the claim stays for the crash sweep or a callback.
+            log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
+                    + "have been called, so the attempt stays CALLING until a callback or the stale-call sweep. "
+                    + "attemptId={}, failure={}",
+                    attemptId, FailureSummary.of(unexpected));
+        }
+    }
+
+    private void submit(Long attemptId) {
+        PayoutAttempt attempt;
+        PayoutProviderRequest request;
+        PreparedPayout prepared;
+        try {
+            attempt = attempts.findById(attemptId).orElseThrow();
+            Payout payout = payouts.findById(attempt.getPayoutId()).orElseThrow();
+            PayoutAccount account = accounts.findById(attempt.getSourceAccountId()).orElseThrow();
+            request = request(payout, account);
+            prepared = new PreparedPayout(payout.getId(), attemptId, attempt.getProviderCode(),
+                    account.getIdentifier(), request.getAmount());
+            providers.require(attempt.getProviderCode());
+        } catch (RuntimeException unsent) {
+            throw new PayoutNotSentException(unsent);
+        }
+        sender.send(providers.require(prepared.getProviderCode()), prepared, request,
+                attempt.getSourceAccountId());
+    }
+
+    private PayoutProviderRequest request(Payout payout, PayoutAccount account) {
+        PayoutProviderRequest request = new PayoutProviderRequest();
+        request.setPayoutId(payout.getId());
+        request.setOriginReference(payout.getMerchantTransactionReference());
+        request.setSourceIdentifier(account.getIdentifier());
+        request.setRecipientIdentifier(payout.getDestinationAccount());
+        request.setRecipientName(payout.getRecipientName());
+        request.setAmount(recipientAmount(payout));
+        request.setCurrency(payout.getCurrency());
+        request.setPurpose(payout.getPaymentPurpose());
+        request.setReference(payout.getDescription());
+        request.setDestinationType(payout.getDestinationType());
+        request.setAccountReference(payout.getDestinationReference());
+        if (payout.getBankId() != null) {
+            request.setBankCode(banks.findById(payout.getBankId()).map(Bank::getBankCode).orElseThrow());
+        }
+        return request;
+    }
+
+    private BigDecimal recipientAmount(Payout payout) {
+        BigDecimal charges = payout.getCustomerCharges() == null ? BigDecimal.ZERO : payout.getCustomerCharges();
+        return payout.getAmount().subtract(charges);
+    }
+
+    /** Stops claiming and gives sends already under way time to record their outcome. */
+    @PreDestroy
+    public void stop() {
+        stopping = true;
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(settings.getShutdownWait().toMillis(), TimeUnit.MILLISECONDS)) {
+                log.error("[PayoutDispatch][Shutdown] Stopping while payouts are still being sent; any left "
+                        + "unrecorded will be marked UNKNOWN by the stale-call sweep and need checking with the "
+                        + "provider. waitedSeconds={}",
+                        settings.getShutdownWait().toSeconds());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

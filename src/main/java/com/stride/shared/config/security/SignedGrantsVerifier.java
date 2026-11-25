@@ -50,7 +50,8 @@ public class SignedGrantsVerifier {
 
     public Optional<TokenClaims> verify(String signedGrants) {
         if (decoder == null) {
-            log.error("[AUTH][SignedClaims] X-User-Grants-Signed present but no public key is configured");
+            log.error("[AUTH][SignedClaims] Signed grants received but app.auth.signed-claims.public-key is not "
+                    + "set, so the request is refused.");
             return Optional.empty();
         }
 
@@ -58,7 +59,9 @@ public class SignedGrantsVerifier {
             Jwt jwt = decoder.decode(signedGrants);
             return JsonUtils.convertValue(jwt.getClaims(), TokenClaims.class);
         } catch (JwtException e) {
-            log.error("[AUTH][SignedClaims] signature or claim verification failed", e);
+            log.error("[AUTH][SignedClaims] Signed grants failed verification (signature, expiry or audience), so "
+                    + "the request is refused.",
+                    e);
             return Optional.empty();
         }
     }

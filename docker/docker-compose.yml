@@ -16,6 +16,8 @@ services:
     stdin_open: true
     tty: true
     restart: unless-stopped
+    # A payout send can take about two minutes; do not cut it off on redeploy.
+    stop_grace_period: 160s
     networks:
       - nginx-proxy-manager
     healthcheck:

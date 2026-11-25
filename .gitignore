@@ -60,3 +60,6 @@ docker/stack.*.env
 *.jks
 *.keystore
 application-*.properties
+
+### local test credentials: never commit ###
+src/main/resources/creds

@@ -25,6 +25,7 @@ public class DarajaB2cConfig {
     private String oauthPath = "/oauth/v1/generate?grant_type=client_credentials";
     private String b2cPaymentPath = "/mpesa/b2c/v1/paymentrequest";
     private int timeoutMs = 10_000;
+    /** Off unless switched on. While off nothing is sent; callbacks are still processed. */
     private boolean b2cEnabled;
 
     @NestedConfigurationProperty

@@ -14,8 +14,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 class PayoutCallbackServiceTest {
     private final PayoutCallbackPersistenceService persistence = mock(PayoutCallbackPersistenceService.class);
     private final PayoutCallbackService service = new PayoutCallbackService(persistence);
-    private final ProviderCallbackResult result = new ProviderCallbackResult("C1", ProviderCallbackOutcome.SUCCESS,
-            "R1", "0", null, new java.math.BigDecimal("100.00"));
+    private final ProviderCallbackResult result = ProviderCallbackResult.builder()
+            .providerCorrelationId("C1").outcome(ProviderCallbackOutcome.SUCCESS)
+            .providerTransactionId("R1").resultCode("0").build();
 
     @Test
     void duplicateCallbackStillRetriesMatching() {

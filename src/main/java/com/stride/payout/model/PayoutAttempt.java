@@ -46,4 +46,12 @@ public class PayoutAttempt extends BaseEntity {
     private LocalDateTime startedAt;
     @Column(name = "responded_at")
     private LocalDateTime respondedAt;
+    /** Set only for payouts the dispatch worker owns; the time it may next try to send. */
+    @Column(name = "next_attempt_at")
+    private LocalDateTime nextAttemptAt;
+    /** Start of the current run of failures to send, used to give up after the retry window. */
+    @Column(name = "first_failed_at")
+    private LocalDateTime firstFailedAt;
+    @Column(name = "try_count", nullable = false)
+    private int tryCount;
 }

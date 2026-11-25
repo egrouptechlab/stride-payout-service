@@ -124,13 +124,15 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
     }
 
     private void logMissingRequiredHeaders(HttpServletRequest request, ProxyHeaders headers) {
-        log.error("[AUTH][HeaderClaims] missing required Nginx headers: method={}, uri={}, hasUserId={}, hasRoles={}, hasGrants={}",
+        log.error("[AUTH][HeaderClaims] Request refused with 401: the proxy did not send all identity "
+                + "headers. method={}, uri={}, hasUserId={}, hasRoles={}, hasGrants={}",
                 request.getMethod(), request.getRequestURI(),
                 headers.userId() != null, headers.roles() != null, headers.grantsJson() != null);
     }
 
     private void logInvalidGrants(HttpServletRequest request, ProxyHeaders headers) {
-        log.error("[AUTH][HeaderClaims] failed to parse {}: method={}, uri={}",
+        log.error("[AUTH][HeaderClaims] Request refused with 401: could not read or verify the {} header. "
+                + "method={}, uri={}",
                 headers.signedGrants() != null ? SIGNED_GRANTS_HEADER : "X-User-Grants",
                 request.getMethod(), request.getRequestURI());
     }
@@ -147,7 +149,9 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
      */
     private void setSecurityContext(TokenClaims claims) {
         if (claims.getRoles() == null || claims.getRoles().isEmpty()) {
-            log.error("[AUTH][SecurityContext] user has no assigned roles: userId={}, memberId={}", claims.getUserId(), claims.getMemberId());
+            log.error("[AUTH][SecurityContext] Caller has no roles, so they are not signed in; check the roles "
+                    + "sent by the proxy. userId={}, memberId={}",
+                    claims.getUserId(), claims.getMemberId());
             return;
         }
 

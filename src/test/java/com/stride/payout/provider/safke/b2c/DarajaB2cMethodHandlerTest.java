@@ -30,11 +30,13 @@ class DarajaB2cMethodHandlerTest {
         assertThatThrownBy(() -> handler.prepare(request("0712345678", "USD"), route))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("KES");
         assertThatThrownBy(() -> handler.prepare(
-                new PayoutMethodRequest("0712345678", new BigDecimal("100.01"), "KES"), route))
+                PayoutMethodRequest.builder().recipientIdentifier("0712345678")
+                        .amount(new BigDecimal("100.01")).currency("KES").build(), route))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole-unit");
     }
 
     private PayoutMethodRequest request(String recipient, String currency) {
-        return new PayoutMethodRequest(recipient, new BigDecimal("100.00"), currency);
+        return PayoutMethodRequest.builder().recipientIdentifier(recipient)
+                .amount(new BigDecimal("100.00")).currency(currency).build();
     }
 }

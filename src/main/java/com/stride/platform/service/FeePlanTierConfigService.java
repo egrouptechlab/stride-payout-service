@@ -1,5 +1,6 @@
 package com.stride.platform.service;
 
+import java.util.function.Predicate;
 import com.stride.platform.mapper.FeePlanTierMapper;
 import com.stride.platform.dto.FeePlanTierDto;
 import com.stride.platform.dto.FeePlanTierRequest;
@@ -51,7 +52,7 @@ public class FeePlanTierConfigService {
     @Transactional
     public FeePlanTierDto create(Long feePlanId, FeePlanTierRequest request) {
         validate(request);
-        requireNoOverlappingTier(feePlanId, null, request);
+        requireNoOverlappingTier(feePlanId, existing -> true, request);
 
         FeePlanTier tier = new FeePlanTier();
         tier.setFeePlanId(feePlanId);
@@ -71,7 +72,7 @@ public class FeePlanTierConfigService {
 
         FeePlanTier tier = feePlanTierRepository.findById(tierId)
                 .orElseThrow(() -> new MissingRecordException(NOT_FOUND_MESSAGE_PREFIX + tierId));
-        requireNoOverlappingTier(tier.getFeePlanId(), tierId, request);
+        requireNoOverlappingTier(tier.getFeePlanId(), existing -> !Objects.equals(existing.getId(), tierId), request);
         applyRequest(tier, request);
         return feePlanTierMapper.toDto(feePlanTierRepository.save(tier));
     }
@@ -99,9 +100,10 @@ public class FeePlanTierConfigService {
         tier.setMaxFee(request.getMaxFee());
     }
 
-    private void requireNoOverlappingTier(Long feePlanId, Long tierId, FeePlanTierRequest request) {
+    private void requireNoOverlappingTier(Long feePlanId, Predicate<FeePlanTier> comparable,
+                                          FeePlanTierRequest request) {
         boolean overlaps = feePlanTierRepository.findByFeePlanId(feePlanId).stream()
-                .filter(existing -> tierId == null || !Objects.equals(existing.getId(), tierId))
+                .filter(comparable)
                 .anyMatch(existing -> overlaps(existing, request));
         if (overlaps) {
             throw new IllegalArgumentException("fee plan tiers must not overlap");

@@ -32,7 +32,8 @@ public class DarajaB2cCallbackAdapter {
         try {
             return json.readValue(body, DarajaB2cCallback.class);
         } catch (JsonProcessingException exception) {
-            log.warn("[DarajaB2cCallback] invalid JSON payload");
+            log.warn("[DarajaB2cCallback][InvalidJson] Callback body is not valid Daraja result JSON; rejected "
+                    + "with 400 and no payout updated.");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid callback body", exception);
         }
     }

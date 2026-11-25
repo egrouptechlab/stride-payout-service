@@ -1,561 +1,2647 @@
 {
   "info": {
-    "name": "Stride Payout Service Local Smoke",
-    "description": "Safe local-profile smoke checks. Enable payout processing for controller checks; provider dispatch stays disabled. No real payout or broker event is sent.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "name": "Stride Payout Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Merchant payout API, Daraja B2C result callbacks and dashboard configuration. Set dashboardApiKey before running the dashboard folder."
   },
   "item": [
     {
-      "name": "Health is UP",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/actuator/health",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "actuator",
-            "health"
-          ]
-        }
-      },
-      "event": [
+      "name": "Health",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-              "pm.test(\"Service is UP\", function () { pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
-            ]
+          "name": "Health is UP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('status UP', function () { pm.expect(pm.response.json().status).to.eql('UP'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "Dashboard rejects missing key",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/currencies",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "currencies"
-          ]
-        }
-      },
-      "event": [
+      "name": "Payouts (merchant, proxy claims)",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
-            ]
+          "name": "Create payout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('merchantTransactionId', 'pm-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code < 300) { const j = pm.response.json();",
+                  "  { const v = j.payoutId; if (v !== undefined && v !== null) pm.collectionVariables.set('payoutId', String(v)); }",
+                  "}",
+                  "pm.test('SUBMITTED or PENDING', function () { pm.expect(['SUBMITTED','PENDING']).to.include(pm.response.json().status); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Generates a new merchantTransactionId, stores payoutId. 202 means accepted for processing, not paid."
+          }
+        },
+        {
+          "name": "Retry same merchantTransactionId (idempotent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "pm.test('same payout returned', function () { pm.expect(pm.response.json().payoutId).to.eql(pm.collectionVariables.get('payoutId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reuse id with different amount (rejected)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400/409', function () { pm.expect(pm.response.code).to.be.oneOf([400, 409]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get payout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts/{{payoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts",
+                "{{payoutId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get payout as another organisation (not visible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403/404', function () { pm.expect(pm.response.code).to.be.oneOf([403, 404]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{otherOrganisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts/{{payoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts",
+                "{{payoutId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create payout - empty body (validation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create payout - amount outside service limits",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"pm-over-limit\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 99999999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"pm-over-limit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create payout - missing proxy claims",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get payout - missing proxy claims",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payouts/00000000-0000-0000-0000-000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts",
+                "00000000-0000-0000-0000-000000000001"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Needs LOCAL_PAYOUT_PROCESSING_ENABLED=true. Real submission also needs the Daraja gateway enabled (or a stub)."
+    },
+    {
+      "name": "Daraja B2C callbacks",
+      "item": [
+        {
+          "name": "Result - success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('acknowledged', function () { pm.expect(pm.response.json().ResultCode).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/b2c/{{payoutAccountId}}/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "b2c",
+                "{{payoutAccountId}}",
+                "confirmation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultType\": 0,\n    \"ResultCode\": 0,\n    \"ResultDesc\": \"The service request is processed successfully.\",\n    \"OriginatorConversationID\": \"pm-orig\",\n    \"ConversationID\": \"{{conversationId}}\",\n    \"TransactionID\": \"{{transactionReceipt}}\",\n    \"ResultParameters\": {\n      \"ResultParameter\": [\n        {\n          \"Key\": \"TransactionReceipt\",\n          \"Value\": \"{{transactionReceipt}}\"\n        },\n        {\n          \"Key\": \"TransactionAmount\",\n          \"Value\": {{amount}}\n        }\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Set conversationId to the ConversationID returned by the B2C request. A success result must include TransactionAmount."
+          }
+        },
+        {
+          "name": "Result - success replay (duplicate is acknowledged)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/b2c/{{payoutAccountId}}/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "b2c",
+                "{{payoutAccountId}}",
+                "confirmation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultType\": 0,\n    \"ResultCode\": 0,\n    \"ResultDesc\": \"The service request is processed successfully.\",\n    \"OriginatorConversationID\": \"pm-orig\",\n    \"ConversationID\": \"{{conversationId}}\",\n    \"TransactionID\": \"{{transactionReceipt}}\",\n    \"ResultParameters\": {\n      \"ResultParameter\": [\n        {\n          \"Key\": \"TransactionReceipt\",\n          \"Value\": \"{{transactionReceipt}}\"\n        },\n        {\n          \"Key\": \"TransactionAmount\",\n          \"Value\": {{amount}}\n        }\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Result - failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/b2c/{{payoutAccountId}}/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "b2c",
+                "{{payoutAccountId}}",
+                "confirmation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultType\": 0,\n    \"ResultCode\": 2001,\n    \"ResultDesc\": \"The initiator information is invalid.\",\n    \"OriginatorConversationID\": \"pm-orig\",\n    \"ConversationID\": \"{{conversationId}}\",\n    \"TransactionID\": \"{{transactionReceipt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Result - success without TransactionAmount (rejected)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/b2c/{{payoutAccountId}}/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "b2c",
+                "{{payoutAccountId}}",
+                "confirmation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultCode\": 0,\n    \"ResultDesc\": \"ok\",\n    \"ConversationID\": \"{{conversationId}}\",\n    \"TransactionID\": \"X\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Result - malformed body (rejected)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/b2c/{{payoutAccountId}}/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "b2c",
+                "{{payoutAccountId}}",
+                "confirmation"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "not-json",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "No credentials are checked on these routes in the current code (permitAll). Do not expose them publicly without a check."
+    },
+    {
+      "name": "I&M Bank (IM_KE)",
+      "description": "Needs IMBANK_* configuration and database/imbank_seed_mssql.sql.",
+      "item": [
+        {
+          "name": "M-PESA phone",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code === 202) { pm.collectionVariables.set('imPayoutId', pm.response.json().payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa\",\n  \"recipientIdentifier\": \"254712345678\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "M-PESA till",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code === 202) { pm.collectionVariables.set('imPayoutId', pm.response.json().payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa_till\",\n  \"recipientIdentifier\": \"123456\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "M-PESA paybill",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code === 202) { pm.collectionVariables.set('imPayoutId', pm.response.json().payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa_paybill\",\n  \"recipientIdentifier\": \"4116125\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"accountReference\": \"ACC-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "I&M account",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code === 202) { pm.collectionVariables.set('imPayoutId', pm.response.json().payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"im_account\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PesaLink",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', function () { pm.expect(pm.response.code).to.be.oneOf([202]); });",
+                  "if (pm.response.code === 202) { pm.collectionVariables.set('imPayoutId', pm.response.json().payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PesaLink to I&M is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"57\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get I&M payout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payouts/{{imPayoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payouts",
+                "{{imPayoutId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Callback PROCESSED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/{{imCallbackSecret}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "imbank",
+                "{{imPayoutAccountId}}",
+                "{{imCallbackSecret}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bankReferenceId\": \"{{imReference}}\",\n  \"bankStatus\": \"PROCESSED\",\n  \"additions\": { \"transactionID\": \"FT{{imReference}}\", \"beneficiaryName\": \"JANE DOE\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Set imReference to the payout's provider_request_id (requestRefNum)."
+          }
+        },
+        {
+          "name": "Callback FAILED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/{{imCallbackSecret}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "imbank",
+                "{{imPayoutAccountId}}",
+                "{{imCallbackSecret}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bankReferenceId\": \"{{imReference}}\",\n  \"bankStatus\": \"FAILED\",\n  \"additions\": { \"transactionID\": \"FT{{imReference}}\", \"beneficiaryName\": \"JANE DOE\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Callback wrong secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.expect(pm.response.code).to.be.oneOf([404]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/wrong",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "imbank",
+                "{{imPayoutAccountId}}",
+                "wrong"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bankReferenceId\": \"{{imReference}}\",\n  \"bankStatus\": \"PROCESSED\",\n  \"additions\": { \"transactionID\": \"FT{{imReference}}\", \"beneficiaryName\": \"JANE DOE\" }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]
     },
     {
-      "name": "Dashboard reads currencies",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/currencies",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "currencies"
-          ]
-        }
-      },
-      "event": [
+      "name": "Dashboard config (X-Dashboard-Api-Key)",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads countries",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/countries",
-          "host": [
-            "{{baseUrl}}"
+          "name": "Reject missing API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
+                ]
+              }
+            }
           ],
-          "path": [
-            "v1",
-            "config",
-            "countries"
-          ]
-        }
-      },
-      "event": [
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/config/currencies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "config",
+                "currencies"
+              ]
+            }
+          }
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads fee plans",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/fee-plans",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "fee-plans"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads charge types",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/charge-types",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "charge-types"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads fee plan tiers",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/fee-plans/0/tiers",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "fee-plans",
-            "0",
-            "tiers"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads merchant service charges",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/merchant-services/0/charges",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "merchant-services",
-            "0",
-            "charges"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Dashboard reads webhook endpoints",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-Dashboard-Api-Key",
-            "value": "{{dashboardApiKey}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/v1/config/merchants/0/webhook-endpoints",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "v1",
-            "config",
-            "merchants",
-            "0",
-            "webhook-endpoints"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Payout GET rejects missing proxy claims",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/payouts/00000000-0000-0000-0000-000000000001",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "payouts",
-            "00000000-0000-0000-0000-000000000001"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Payout GET requires merchant organisation",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "X-User-Id",
-            "value": "1",
-            "type": "text"
-          },
-          {
-            "key": "X-User-Roles",
-            "value": "ROLE_MERCHANT",
-            "type": "text"
-          },
-          {
-            "key": "X-User-Grants",
-            "value": "{\"roleGrants\":[]}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/payouts/00000000-0000-0000-0000-000000000001",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "payouts",
-            "00000000-0000-0000-0000-000000000001"
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Payout POST rejects missing proxy claims",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/payouts",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "payouts"
+          "name": "Currencies",
+          "item": [
+            {
+              "name": "List currencies",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload[0].id; if (v !== undefined && v !== null) pm.collectionVariables.set('currencyId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/currencies",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "currencies"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get currency",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/currencies/{{currencyId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "currencies",
+                    "{{currencyId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Set currency deleted flag (false = active)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/currencies/{{currencyId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "currencies",
+                    "{{currencyId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"deleted\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{}"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Payout POST validates body",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "X-User-Id",
-            "value": "1",
-            "type": "text"
-          },
-          {
-            "key": "X-User-Roles",
-            "value": "ROLE_MERCHANT",
-            "type": "text"
-          },
-          {
-            "key": "X-User-Grants",
-            "value": "{\"organisationId\":1,\"roleGrants\":[]}",
-            "type": "text"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/payouts",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "payouts"
+          "name": "Countries",
+          "item": [
+            {
+              "name": "List countries",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload[0].id; if (v !== undefined && v !== null) pm.collectionVariables.set('countryId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/countries",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "countries"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get country",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/countries/{{countryId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "countries",
+                    "{{countryId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Set country enabled",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/countries/{{countryId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "countries",
+                    "{{countryId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"enabled\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{}"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Daraja confirmation rejects malformed JSON",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/callbacks/safke/b2c/0/confirmation",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "callbacks",
-            "safke",
-            "b2c",
-            "0",
-            "confirmation"
+          "name": "Fee plans",
+          "item": [
+            {
+              "name": "List fee plans",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create fee plan",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('suffix', String(Date.now()).slice(-8));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('feePlanId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PM_{{suffix}}\",\n  \"name\": \"Postman plan {{suffix}}\",\n  \"currencyId\": {{currencyId}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Get fee plan",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update fee plan",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman plan renamed\",\n  \"currencyId\": {{currencyId}},\n  \"status\": \"ACTIVE\",\n  \"statusDescription\": \"updated from Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{invalid"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Daraja timeout rejects malformed JSON",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/callbacks/safke/b2c/0/timeout",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "callbacks",
-            "safke",
-            "b2c",
-            "0",
-            "timeout"
+          "name": "Fee plan tiers",
+          "item": [
+            {
+              "name": "List tiers",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}/tiers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}",
+                    "tiers"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create tier",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('tierId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}/tiers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}",
+                    "tiers"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"feeType\": \"FLAT_BANDS\",\n  \"minAmount\": 1,\n  \"maxAmount\": 1000,\n  \"fixedFee\": 10,\n  \"feePercent\": 0,\n  \"minFee\": 0,\n  \"maxFee\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Update tier",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}/tiers/{{tierId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}",
+                    "tiers",
+                    "{{tierId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"feeType\": \"FLAT_BANDS\",\n  \"minAmount\": 1,\n  \"maxAmount\": 1000,\n  \"fixedFee\": 15,\n  \"feePercent\": 0,\n  \"minFee\": 0,\n  \"maxFee\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Reject tier with negative fee",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}/tiers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}",
+                    "tiers"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"feeType\": \"FLAT_BANDS\",\n  \"minAmount\": 2000,\n  \"maxAmount\": 3000,\n  \"fixedFee\": -1,\n  \"feePercent\": 0,\n  \"minFee\": 0,\n  \"maxFee\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Delete tier",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/204', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/fee-plans/{{feePlanId}}/tiers/{{tierId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "fee-plans",
+                    "{{feePlanId}}",
+                    "tiers",
+                    "{{tierId}}"
+                  ]
+                }
+              }
+            }
           ]
         },
-        "body": {
-          "mode": "raw",
-          "raw": "{invalid"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
-            ]
-          }
+          "name": "Charge types",
+          "item": [
+            {
+              "name": "List charge types",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/charge-types",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "charge-types"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create charge type",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('suffix', String(Date.now()).slice(-8));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('createdChargeTypeId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/charge-types",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "charge-types"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PM_{{suffix}}\",\n  \"name\": \"Postman charge {{suffix}}\",\n  \"category\": \"REVENUE\",\n  \"ledgerAccountCode\": \"4000\",\n  \"calculationBase\": \"AMOUNT\",\n  \"baseChargeTypeId\": null,\n  \"mandatory\": false,\n  \"defaultFeePlanId\": null,\n  \"defaultPaidBy\": \"CUSTOMER\",\n  \"sortOrder\": 50\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Get charge type",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/charge-types/{{createdChargeTypeId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "charge-types",
+                    "{{createdChargeTypeId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update charge type",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/charge-types/{{createdChargeTypeId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "charge-types",
+                    "{{createdChargeTypeId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman charge renamed\",\n  \"category\": \"REVENUE\",\n  \"ledgerAccountCode\": \"4000\",\n  \"calculationBase\": \"AMOUNT\",\n  \"baseChargeTypeId\": null,\n  \"mandatory\": false,\n  \"defaultFeePlanId\": null,\n  \"defaultPaidBy\": \"MERCHANT\",\n  \"sortOrder\": 51\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Merchant service charges",
+          "item": [
+            {
+              "name": "List currently effective charges",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchant-services/{{merchantServiceId}}/charges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchant-services",
+                    "{{merchantServiceId}}",
+                    "charges"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Assign charge to merchant service",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchant-services/{{merchantServiceId}}/charges",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchant-services",
+                    "{{merchantServiceId}}",
+                    "charges"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"chargeTypeId\": {{createdChargeTypeId}},\n  \"feePlanId\": {{feePlanId}},\n  \"paidBy\": \"CUSTOMER\",\n  \"payeeRef\": null,\n  \"effectiveFrom\": \"2026-01-01T00:00:00\",\n  \"effectiveTo\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Merchant webhook endpoints",
+          "item": [
+            {
+              "name": "List endpoints",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}/webhook-endpoints",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}",
+                    "webhook-endpoints"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create endpoint",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('suffix', String(Date.now()).slice(-8));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('webhookEndpointId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}/webhook-endpoints",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}",
+                    "webhook-endpoints"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"eventGroup\": \"PAYOUT_{{suffix}}\",\n  \"url\": \"https://example.com/hooks/payout\",\n  \"signingSecretRef\": \"vault://payout/webhooks/pm\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Update endpoint",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}/webhook-endpoints/{{webhookEndpointId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}",
+                    "webhook-endpoints",
+                    "{{webhookEndpointId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"url\": \"https://example.com/hooks/payout-v2\",\n  \"signingSecretRef\": \"vault://payout/webhooks/pm\",\n  \"status\": \"ACTIVE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Reject non-https URL",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}/webhook-endpoints",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}",
+                    "webhook-endpoints"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"eventGroup\": \"PAYOUT_BAD\",\n  \"url\": \"http://example.com/hook\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Merchant settings",
+          "item": [
+            {
+              "name": "Update merchant settings",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"merchantCode\": \"ACME\",\n  \"industryMcc\": \"8931\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Reject bad merchant code",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/config/merchants/{{merchantId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "config",
+                    "merchants",
+                    "{{merchantId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"merchantCode\": \"bad code\",\n  \"industryMcc\": \"8931\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
-      ]
+      ],
+      "description": "Create/update/delete requests change local data. Run Fee plans before Fee plan tiers, and Charge types before Merchant service charges."
     }
   ],
   "variable": [
@@ -565,6 +2651,106 @@
     },
     {
       "key": "dashboardApiKey",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": "1"
+    },
+    {
+      "key": "organisationId",
+      "value": "1001"
+    },
+    {
+      "key": "otherOrganisationId",
+      "value": "1002"
+    },
+    {
+      "key": "merchantId",
+      "value": "1"
+    },
+    {
+      "key": "merchantServiceId",
+      "value": "1"
+    },
+    {
+      "key": "serviceCode",
+      "value": "MOBILE_MONEY"
+    },
+    {
+      "key": "payoutAccountId",
+      "value": "1"
+    },
+    {
+      "key": "phone",
+      "value": "254700000001"
+    },
+    {
+      "key": "amount",
+      "value": "100.00"
+    },
+    {
+      "key": "conversationId",
+      "value": "AG_LOCAL_0001"
+    },
+    {
+      "key": "transactionReceipt",
+      "value": "LOCAL0001"
+    },
+    {
+      "key": "merchantTransactionId",
+      "value": ""
+    },
+    {
+      "key": "payoutId",
+      "value": ""
+    },
+    {
+      "key": "suffix",
+      "value": ""
+    },
+    {
+      "key": "currencyId",
+      "value": "1"
+    },
+    {
+      "key": "countryId",
+      "value": "1"
+    },
+    {
+      "key": "createdChargeTypeId",
+      "value": ""
+    },
+    {
+      "key": "feePlanId",
+      "value": ""
+    },
+    {
+      "key": "tierId",
+      "value": ""
+    },
+    {
+      "key": "webhookEndpointId",
+      "value": ""
+    },
+    {
+      "key": "imPayoutAccountId",
+      "value": ""
+    },
+    {
+      "key": "imCallbackSecret",
+      "value": ""
+    },
+    {
+      "key": "imReference",
+      "value": ""
+    },
+    {
+      "key": "imTransactionId",
+      "value": ""
+    },
+    {
+      "key": "imPayoutId",
       "value": ""
     }
   ]

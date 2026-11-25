@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.messaging.queues.EventQueueFinder;
 import com.stride.payout.messaging.queues.RabbitDestination;
+import com.stride.shared.util.FailureSummary;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -11,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -50,7 +50,6 @@ public class PayoutMessagePublisher {
         outbox.save(row);
     }
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-delay-ms:1000}")
     public void publishPending() {
         for (PayoutOutboxEvent row : outbox.findTop100ByPublishedAtIsNullOrderByIdAsc()) {
             try {
@@ -58,13 +57,21 @@ public class PayoutMessagePublisher {
                         .orElseThrow(() -> new IllegalStateException("no configured event destination"));
                 if (!sendAndAwaitConfirmation(row, destination)) {
                     state.failed(row.getId(), "broker confirm unavailable");
+                    log.warn("[PayoutOutbox] RabbitMQ did not confirm the result event; it stays queued and will be "
+                            + "retried. eventType={}, eventId={}, businessKey={}",
+                            row.getEventType(), row.getEventId(), row.getBusinessKey());
                     continue;
                 }
                 state.confirmed(row.getId());
+                log.info("[PayoutOutbox] Result event delivered. eventType={}, eventId={}, businessKey={}",
+                        row.getEventType(), row.getEventId(), row.getBusinessKey());
             } catch (Exception error) {
                 state.failed(row.getId(), error.getClass().getSimpleName());
-                log.error("[PayoutOutbox] delivery failed: eventType={}, eventId={}, errorType={}",
-                        row.getEventType(), row.getEventId(), error.getClass().getSimpleName());
+                log.error("[PayoutOutbox] Result event could not be published; consumers have not been told yet. It "
+                        + "will be retried; check the broker and event destinations. eventType={}, eventId={}, "
+                        + "businessKey={}, failure={}",
+                        row.getEventType(), row.getEventId(), row.getBusinessKey(),
+                        FailureSummary.of(error));
             }
         }
     }

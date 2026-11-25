@@ -37,55 +37,55 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PersistenceException.class)
     public ResponseEntity<ErrorResponseDto> handlePersistenceException(PersistenceException exception) {
         logException("handlePersistenceException", exception);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to process request.", null);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to process request.");
     }
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<ErrorResponseDto> handleDataAccessException(DataAccessException exception) {
         logException("handleDataAccessException", exception);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to process request.", null);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to process request.");
     }
 
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponseDto> handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
         logException("handleDataIntegrityViolationException", exception);
-        return buildResponse(HttpStatus.CONFLICT, "Data conflict occurred.", null);
+        return buildResponse(HttpStatus.CONFLICT, "Data conflict occurred.");
     }
 
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponseDto> handleConstraintViolationException(ConstraintViolationException exception) {
         logException("handleConstraintViolationException", exception);
-        return buildResponse(HttpStatus.CONFLICT, "Invalid or missing fields.", null);
+        return buildResponse(HttpStatus.CONFLICT, "Invalid or missing fields.");
     }
 
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ErrorResponseDto> handleDuplicateKeyException(DuplicateKeyException exception) {
         logException("handleDuplicateKeyException", exception);
-        return buildResponse(HttpStatus.CONFLICT, "Duplicate value detected.", null);
+        return buildResponse(HttpStatus.CONFLICT, "Duplicate value detected.");
     }
 
 
     @ExceptionHandler(NoResultException.class)
     public ResponseEntity<ErrorResponseDto> handleNoResultException(NoResultException exception) {
         logException("handleNoResultException", exception);
-        return buildResponse(HttpStatus.NOT_FOUND, "No result found.", null);
+        return buildResponse(HttpStatus.NOT_FOUND, "No result found.");
     }
 
 
     @ExceptionHandler(HttpServerErrorException.InternalServerError.class)
     public ResponseEntity<ErrorResponseDto> handleInternalServerErrorException(HttpServerErrorException.InternalServerError exception) {
         logException("handleInternalServerErrorException", exception);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Server error occurred.", null);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Server error occurred.");
     }
 
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponseDto> handleIllegalStateException(IllegalStateException exception) {
         logException("handleIllegalStateException", exception);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid operation state.", null);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid operation state.");
     }
 
 
@@ -164,20 +164,34 @@ public class GlobalExceptionHandler {
                 exception);
     }
 
+    private ResponseEntity<ErrorResponseDto> buildResponse(HttpStatus status, String message) {
+        return respond(errorBody(status, message));
+    }
+
     private ResponseEntity<ErrorResponseDto> buildResponse(HttpStatus status, String message, Object payload) {
-        return buildResponse(status, message, payload, null);
+        ErrorResponseDto body = errorBody(status, message);
+        body.setErrors(payload);
+        return respond(body);
     }
 
     private ResponseEntity<ErrorResponseDto> buildResponse(HttpStatus status, String message,
                                                              Object payload, ErrorCode errorCode) {
-        ErrorResponseDto responseDto = ErrorResponseDto.builder()
+        ErrorResponseDto body = errorBody(status, message);
+        body.setErrors(payload);
+        body.setErrorCode(errorCode);
+        return respond(body);
+    }
+
+    private ErrorResponseDto errorBody(HttpStatus status, String message) {
+        return ErrorResponseDto.builder()
                 .httpStatus(status)
                 .resultCode(status.value())
                 .success(false)
                 .message(message)
-                .errors(payload)
-                .errorCode(errorCode)
                 .build();
-        return new ResponseEntity<>(responseDto, status);
+    }
+
+    private ResponseEntity<ErrorResponseDto> respond(ErrorResponseDto body) {
+        return new ResponseEntity<>(body, body.getHttpStatus());
     }
 }

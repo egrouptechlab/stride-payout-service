@@ -46,7 +46,7 @@ public class PayoutRequestService {
         Merchant merchant = merchant(organisationId);
         var service = services.findByMerchantIdAndServiceCode(merchant.getId(), request.getServiceCode())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown payout service"));
-        dispatch.handle(toEvent(merchant, service.getId(), request));
+        dispatch.accept(toEvent(merchant, service.getId(), request));
         Payout payout = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId()).orElseThrow();
         return response(payout);
@@ -80,6 +80,8 @@ public class PayoutRequestService {
         event.setAmount(request.getAmount());
         event.setCurrency(request.getCurrency());
         event.setReference(request.getReference());
+        event.setBankCode(request.getBankCode());
+        event.setAccountReference(request.getAccountReference());
         event.setChannel("API");
         return event;
     }

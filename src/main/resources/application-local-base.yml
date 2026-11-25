@@ -48,6 +48,21 @@ app:
   finance:
     base-url: ${FINANCE_BASE_URL:http://localhost:8086}
     api-token: ${FINANCE_API_TOKEN:}
+  # I&M Payment Gateway. Disabled by default; credentials come only from the environment.
+  providers:
+    im-ke:
+      enabled: ${IMBANK_ENABLED:false}
+      base-url: ${IMBANK_BASE_URL:https://dev-api.ds.imbank.com:2284}
+      accounts:
+        main:
+          account-number: ${IMBANK_SOURCE_ACCOUNT:}
+          consumer-key: ${IMBANK_CONSUMER_KEY:}
+          consumer-secret: ${IMBANK_CONSUMER_SECRET:}
+          channel-id: ${IMBANK_CHANNEL_ID:}
+          public-key: ${IMBANK_PUBLIC_KEY:}
+          sender-name: ${IMBANK_SOURCE_NAME:Stride}
+          callback-secret: ${IMBANK_CALLBACK_SECRET:}
+          reference-offset: ${IMBANK_REFERENCE_OFFSET:0}
   # Exchange, queue, routing, and dead-letter contracts.
   rabbitmq:
     exchanges:

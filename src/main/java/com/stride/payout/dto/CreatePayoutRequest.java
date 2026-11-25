@@ -24,4 +24,6 @@ public class CreatePayoutRequest {
     @NotNull private BigDecimal amount;
     @NotBlank private String currency;
     @NotBlank private String reference;
+    private String bankCode;
+    private String accountReference;
 }

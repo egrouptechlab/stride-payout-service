@@ -5,5 +5,7 @@ package com.stride.payout.provider.spi;
  * amount; failure records the provider code without treating an acknowledgement as settlement.
  */
 public enum ProviderCallbackOutcome {
-    SUCCESS, FAILURE
+    SUCCESS, FAILURE,
+    /** The provider reported a state that is not final; settlement is left unchanged. */
+    UNKNOWN
 }

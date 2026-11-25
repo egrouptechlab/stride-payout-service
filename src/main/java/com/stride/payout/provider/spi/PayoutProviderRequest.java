@@ -20,6 +20,10 @@ public class PayoutProviderRequest {
     private String currency;
     private String purpose;
     private String reference;
+    private String destinationType;
+    private String bankCode;
+    private String accountReference;
+    private String recipientName;
 
     /**
      * Rejects incomplete commands before a provider network call. The amount is the net amount

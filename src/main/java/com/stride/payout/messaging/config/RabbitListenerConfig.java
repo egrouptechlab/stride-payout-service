@@ -1,8 +1,12 @@
 package com.stride.payout.messaging.config;
 
+import org.springframework.amqp.rabbit.retry.MessageRecoverer;
+import org.springframework.core.NestedExceptionUtils;
+import lombok.extern.slf4j.Slf4j;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.stride.payout.exception.UnknownReferenceDataException;
+import com.stride.shared.util.FailureSummary;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -26,6 +30,7 @@ import org.springframework.retry.policy.SimpleRetryPolicy;
  * exponential-backoff retry, then dead-letter once exhausted.
  */
 @Configuration
+@Slf4j
 public class RabbitListenerConfig {
 
     private static final int MAX_ATTEMPTS = 5;
@@ -76,7 +81,21 @@ public class RabbitListenerConfig {
         return RetryInterceptorBuilder.stateless()
                 .retryPolicy(retryPolicy)
                 .backOffPolicy(backOffPolicy)
-                .recoverer(new RejectAndDontRequeueRecoverer())
+                .recoverer(deadLetterRecoverer())
                 .build();
+    }
+
+    /** Names the queue and failure when a message is given up on and routed to the dead-letter queue. */
+    private MessageRecoverer deadLetterRecoverer() {
+        RejectAndDontRequeueRecoverer reject = new RejectAndDontRequeueRecoverer();
+        return (message, cause) -> {
+            Throwable root = NestedExceptionUtils.getMostSpecificCause(cause);
+            log.error("[RabbitMQ][DeadLetter] Message could not be processed and goes to the dead-letter queue. A "
+                    + "payout request refused before saving sends no result, so reconcile it by hand. queue={}, "
+                    + "messageId={}, failure={}",
+                    message.getMessageProperties().getConsumerQueue(),
+                    message.getMessageProperties().getMessageId(), FailureSummary.of(root));
+            reject.recover(message, cause);
+        };
     }
 }

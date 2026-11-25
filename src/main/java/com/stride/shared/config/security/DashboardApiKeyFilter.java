@@ -1,5 +1,6 @@
 package com.stride.shared.config.security;
 
+import lombok.extern.slf4j.Slf4j;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * {@code ROLE_DASHBOARD}; these requests have no per-user identity.
  */
 @Component
+@Slf4j
 public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
     private static final String DASHBOARD_PATH_PATTERN = "/v1/config/**";
@@ -46,6 +48,9 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
         String providedKey = request.getHeader(API_KEY_HEADER);
 
         if (providedKey == null || !constantTimeEquals(providedKey, expectedApiKey)) {
+            log.warn("[AUTH][Dashboard] Request refused with 401: missing or wrong X-Dashboard-Api-Key. "
+                    + "method={}, uri={}, keyPresent={}",
+                    request.getMethod(), request.getRequestURI(), providedKey != null);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
@@ -54,6 +59,15 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
                 "dashboard", null, List.of(new SimpleGrantedAuthority("ROLE_DASHBOARD"))));
 
         filterChain.doFilter(request, response);
+        logChange(request, response);
+    }
+
+    /** Records every configuration change attempt with its result; reads are not logged. */
+    private void logChange(HttpServletRequest request, HttpServletResponse response) {
+        if (!"GET".equals(request.getMethod())) {
+            log.info("[Dashboard][Change] method={}, uri={}, status={}",
+                    request.getMethod(), request.getRequestURI(), response.getStatus());
+        }
     }
 
     private boolean constantTimeEquals(String provided, String expected) {

@@ -26,7 +26,7 @@ Terminal events are written to `payout_outbox_event` in the payout transaction a
 
 ## Configuration and schema
 
-Production settings come from Spring Cloud Config. Local settings are in ignored `src/main/resources/application-local.yml`. Set `app.payout.processing.enabled=true` to enable request processing and `app.providers.saf-ke.b2c-enabled=true` for Daraja. Daraja uses Collection's `app.providers.saf-ke` property shape. `payout_account.identifier` must match its configured shortcode and `payment_provider.code` must be `SAF_KE`. Local credentials are placeholders.
+Production settings come from Spring Cloud Config. Local settings are in ignored `src/main/resources/application-local.yml`. Merchant API payouts need `app.payout.merchant-creation.enabled=true`, and Daraja needs `app.providers.saf-ke.b2c-enabled=true`. Daraja uses Collection's `app.providers.saf-ke` property shape. `payout_account.identifier` must match its configured shortcode and `payment_provider.code` must be `SAF_KE`. Local credentials are placeholders.
 
 Daraja sends its B2C settlement result to the configured `ResultURL`: `/api/v1/callbacks/safke/b2c/{accountId}/confirmation`. This controller accepts only definitive result payloads; the old `/result`, token, and `/timeout` paths are no longer served. Daraja still requires a separate `QueueTimeOutURL` in the outbound request. Configure that URL to an operational handler outside this controller; a queue timeout is not settlement evidence. Recipient identifiers remain plain text in `payout.destination_account` and are omitted from normal logs.
 
@@ -36,6 +36,49 @@ The converted SQL Server schema is loaded separately. Its snapshot predates the 
 
 Bank/PesaLink providers, balance and status inquiries, batch approval, and merchant webhook sending remain future work.
 
+
+## Asynchronous API payouts
+
+**Apply `database/payout_async_mssql.sql` before deploying**: the service reads its columns.
+
+`POST /payouts` validates, saves and answers `202` with `PENDING`; it calls neither Finance nor a
+provider. A worker (virtual threads, `app.payout.dispatch.max-in-flight`, default 20) sends it.
+Read the outcome from `GET /payouts/{id}` or the result events. Collection requests are unchanged.
+
+A payout that provably was not sent is retried for `app.payout.dispatch.retry-window` (default 5
+minutes) and then fails with `NOT_SENT`. A disabled provider never fails one. If the last try was a
+Finance timeout it stays `PENDING`, because a hold may still appear. That alert repeats every
+`app.payout.dispatch.reminder-delay` (default 1h). Other timings: `poll-delay` (500ms) and
+`sweep-delay` (60s), under the same prefix. Result events are published every
+`app.outbox.poll-delay` (1s). Alert on
+`[Payout][ManualIntervention]`; its reasons are `NOT_SENT`, `FINANCE_TIMEOUT`, `OUTCOME_UNKNOWN`,
+`STALE_CALL` (abandoned by a crash, never resent), `PROVIDER_DISABLED`, `LEGACY_UNSENT` (left
+unsent before this change, never sent automatically) and `AMOUNT_MISMATCH`.
+
+## Safaricom (Daraja) switch
+
+`app.providers.saf-ke.b2c-enabled` defaults to `false`. Set it to `true` wherever M-PESA B2C payouts
+must be sent, including central configuration. While it is off nothing is sent to Safaricom, the
+merchant API answers 503 for new or unsent payouts, queued requests are tried five times and then
+dead-lettered, and callbacks for payouts already sent are still processed. Daraja settings are
+validated at startup only when it is on. It does not affect M-PESA payouts sent through I&M.
+
+## I&M Bank payouts
+
+Payout accounts whose provider is `IM_KE` are paid through the I&M Payment Gateway. `method` selects
+the destination: `mpesa` (phone), `mpesa_till`, `mpesa_paybill` (with `accountReference`),
+`im_account` (with `recipientName`) or `pesalink` (with `recipientName` and `bankCode`, below
+1,000,000). Results arrive at `/callbacks/imbank/{payoutAccountId}/{secret}`; the secret is the only
+authentication, so keep it long, random and out of logs, including proxy access logs.
+
+Configure `app.providers.im-ke` through the `IMBANK_*` variables in the `.env.example` templates.
+`IMBANK_ENABLED=false` stops every send, and the merchant API answers 503 for a new or unsent I&M
+payout. Unsent ones stay `PENDING`: a queued request is tried five times and then dead-lettered, so
+replay it after enabling I&M again. Callbacks for payouts already sent are still processed.
+Run `database/imbank_seed_mssql.sql` to add the provider and its payout account. Only an explicit
+failure, or HTTP 400, 401 or 403 without a response code, fails a payout. Anything else unclear stays
+`UNKNOWN` and is never resent: I&M has no status query, so reconcile those by hand. Non-local
+profiles need the same `app.providers.im-ke` block in the central configuration repository.
 
 ## Central configuration (dev and prod)
 

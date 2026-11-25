@@ -23,6 +23,8 @@ public class PayoutRequestedEvent {
     private BigDecimal amount;
     private String currency;
     private String reference;
+    private String bankCode;
+    private String accountReference;
     private String channel = "SYSTEM";
 
     @Override public String toString() {

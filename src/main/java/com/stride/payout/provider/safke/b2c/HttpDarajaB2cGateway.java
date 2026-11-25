@@ -1,17 +1,15 @@
 package com.stride.payout.provider.safke.b2c;
 
+import com.stride.payout.provider.http.AccessToken;
+import com.stride.payout.provider.http.AccessTokenCache;
+import com.stride.payout.provider.http.ProviderHttpClients;
 import com.stride.payout.provider.safke.config.DarajaB2cAccountSettings;
 import com.stride.payout.provider.safke.config.DarajaB2cConfig;
 import com.stride.payout.provider.spi.PreDispatchException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.Map;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
@@ -22,27 +20,21 @@ import org.springframework.web.client.RestClientException;
  * Calls Daraja OAuth and B2C using credentials configured for the source shortcode. OAuth failure
  * happens before payout submission and can be retried; a B2C transport failure may have occurred
  * after Safaricom received the request and is reported as uncertain to the provider adapter.
- * Access tokens remain in memory until shortly before expiry.
+ * Access tokens are cached until shortly before expiry and dropped when a submission returns 401.
  */
 final class HttpDarajaB2cGateway implements DarajaB2cGateway {
     private final DarajaB2cConfig properties;
-    private final Clock clock;
     private final RestClient http;
-    private final Map<String, DarajaCachedToken> tokens = new HashMap<>();
+    private final AccessTokenCache tokens;
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock) {
-        this(properties, clock, RestClient.builder()
-                .baseUrl(properties.getBaseUrl())
-                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(
-                        ClientHttpRequestFactorySettings.defaults()
-                                .withConnectTimeout(Duration.ofMillis(properties.getTimeoutMs()))
-                                .withReadTimeout(Duration.ofMillis(properties.getTimeoutMs()))))
-                .build());
+        this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
+                Duration.ofMillis(properties.getTimeoutMs())));
     }
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {
         this.properties = properties;
-        this.clock = clock;
+        this.tokens = new AccessTokenCache(clock);
         this.http = http;
     }
 
@@ -51,8 +43,8 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
         var configured = properties.findByShortcode(account.getShortcode());
         if (configured == null) throw new IllegalArgumentException("no Daraja account configured for source");
         validateConnectionSettings(configured);
-        String accessToken = token(account.getShortcode(), configured);
-        return submitRequest(request, accessToken);
+        String accessToken = tokens.get(account.getShortcode(), () -> requestToken(configured));
+        return submitRequest(request, account.getShortcode(), accessToken);
     }
 
     private void validateConnectionSettings(DarajaB2cAccountSettings account) {
@@ -63,7 +55,7 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
         }
     }
 
-    private DarajaB2cAck submitRequest(DarajaB2cRequest request, String accessToken) {
+    private DarajaB2cAck submitRequest(DarajaB2cRequest request, String shortcode, String accessToken) {
         try {
             return http.post().uri(properties.getB2cPaymentPath())
                     .contentType(MediaType.APPLICATION_JSON)
@@ -75,45 +67,25 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
                     })
                     .body(DarajaB2cAck.class);
         } catch (HttpClientErrorException e) {
-            return new DarajaB2cAck("HTTP_" + e.getStatusCode().value(), "provider rejected request", null, null);
+            if (e.getStatusCode().value() == 401) tokens.evict(shortcode);
+            return DarajaB2cAck.builder()
+                    .responseCode("HTTP_" + e.getStatusCode().value())
+                    .responseDescription("provider rejected request")
+                    .build();
         } catch (RestClientException e) {
             throw new DarajaTransportException(e);
         }
     }
 
-    private synchronized String token(String source, DarajaB2cAccountSettings account) {
-        DarajaCachedToken cached = tokens.get(source);
-        Instant now = clock.instant();
-        if (cached != null && cached.getExpiresAt().isAfter(now.plusSeconds(60))) return cached.getValue();
-
-        DarajaOAuthResponse response = requestOAuthToken(account);
-        DarajaCachedToken token = requireToken(response, now);
-        tokens.put(source, token);
-        return token.getValue();
-    }
-
-    private DarajaOAuthResponse requestOAuthToken(DarajaB2cAccountSettings account) {
+    private AccessToken requestToken(DarajaB2cAccountSettings account) {
         String credentials = account.getConsumerKey() + ":" + account.getConsumerSecret();
         String basic = Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-        try {
-            return http.get().uri(properties.getOauthPath())
-                    .headers(headers -> headers.setBasicAuth(basic))
-                    .retrieve().body(DarajaOAuthResponse.class);
-        } catch (RestClientException e) {
-            throw new PreDispatchException(e);
-        }
-    }
-
-    private DarajaCachedToken requireToken(DarajaOAuthResponse response, Instant now) {
-        if (response == null || response.getAccessToken() == null || response.getAccessToken().isBlank()) {
-            throw new PreDispatchException(new IllegalStateException("Daraja OAuth response lacks access token"));
-        }
-        try {
-            return new DarajaCachedToken(response.getAccessToken(),
-                    now.plusSeconds(Long.parseLong(response.getExpiresIn())));
-        } catch (NumberFormatException e) {
-            throw new PreDispatchException(e);
-        }
+        DarajaOAuthResponse response = http.get().uri(properties.getOauthPath())
+                .headers(headers -> headers.setBasicAuth(basic))
+                .retrieve().body(DarajaOAuthResponse.class);
+        if (response == null) throw new IllegalStateException("Daraja OAuth response is empty");
+        return new AccessToken(response.getAccessToken(),
+                Duration.ofSeconds(Long.parseLong(response.getExpiresIn())));
     }
 
     private boolean blank(String value) {

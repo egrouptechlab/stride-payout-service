@@ -1,7 +1,10 @@
 package com.stride.payout.util;
 
+import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import java.math.RoundingMode;
+import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Locale;
 import lombok.experimental.UtilityClass;
 
@@ -29,6 +32,21 @@ public class PayoutRequestFingerprint {
         add(canonical, event.getCurrency());
         add(canonical, event.getReference());
         return DigestUtils.sha256(canonical.toString());
+    }
+
+    /**
+     * Adds the bank code and account reference only when the destination has them, so requests
+     * without them keep the fingerprint already stored.
+     */
+    public byte[] fingerprint(PayoutRequestedEvent event, PayoutDestination destination) {
+        byte[] base = fingerprint(event, destination.getRecipientIdentifier());
+        if (destination.getBankCode() == null && destination.getDestinationReference() == null) {
+            return base;
+        }
+        StringBuilder extended = new StringBuilder(HexFormat.of().formatHex(base));
+        add(extended, Objects.toString(destination.getBankCode(), ""));
+        add(extended, Objects.toString(destination.getDestinationReference(), ""));
+        return DigestUtils.sha256(extended.toString());
     }
 
     private void add(StringBuilder target, String value) {

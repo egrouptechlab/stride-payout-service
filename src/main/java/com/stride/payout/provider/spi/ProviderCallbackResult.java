@@ -1,6 +1,7 @@
 package com.stride.payout.provider.spi;
 
-import lombok.AllArgsConstructor;
+import lombok.NonNull;
+import lombok.Builder;
 import lombok.Getter;
 import java.math.BigDecimal;
 
@@ -10,14 +11,18 @@ import java.math.BigDecimal;
  * amount mismatch before marking the payout settled. Failure results need only a result code.
  */
 @Getter
-@AllArgsConstructor
+@Builder
 public class ProviderCallbackResult {
     private final String providerCorrelationId;
-    private final ProviderCallbackOutcome outcome;
+    @NonNull private final ProviderCallbackOutcome outcome;
     private final String providerTransactionId;
     private final String resultCode;
     private final String description;
     private final BigDecimal amount;
+    private final String beneficiaryName;
+    /** False when the provider's success callbacks never state an amount to verify. */
+    @Builder.Default
+    private final boolean amountReported = true;
 
     @Override public String toString() { return "ProviderCallbackResult[outcome=" + outcome + ", redacted]"; }
 }

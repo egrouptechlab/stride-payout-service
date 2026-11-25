@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,7 +23,9 @@ import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.PayoutRoute;
 import com.stride.payout.provider.safke.b2c.DarajaB2cMethodHandler;
 import com.stride.payout.provider.spi.PreDispatchException;
+import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
+import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -53,7 +56,8 @@ class PayoutDispatchServiceTest {
         return new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
                 charges, persistence, callbacks, payouts, attempts, accounts,
                 new PayoutProviderRegistry(List.of(provider)),
-                new PayoutMethodRegistry(List.of(new DarajaB2cMethodHandler())), reservation);
+                new PayoutMethodRegistry(List.of(new DarajaB2cMethodHandler())),
+                new PayoutSender(persistence, callbacks, reservation));
     }
 
     private void prepareNewRequest() {
@@ -173,6 +177,97 @@ class PayoutDispatchServiceTest {
         assertThatThrownBy(() -> service().handle(invalid))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole-unit");
         verifyNoInteractions(persistence);
+    }
+
+    @Test
+    void ownReferenceIsSavedBeforeDispatchAndCallbacksApplyAfterAnUncertainOutcome() {
+        prepareNewRequest();
+        when(persistence.claim(7L)).thenReturn(true);
+        when(provider.reference(5L, "600000")).thenReturn(Optional.of("900000000005"));
+        when(provider.dispatch(any(PayoutProviderRequest.class))).thenReturn(new UncertainPayout("timeout"));
+        service().handle(event);
+        var order = inOrder(persistence, provider, callbacks);
+        order.verify(persistence).assignReference(5L, 7L, "900000000005");
+        order.verify(provider).dispatch(any(PayoutProviderRequest.class));
+        order.verify(callbacks).applyUnmatched(3L, "900000000005");
+    }
+
+    @Test
+    void disabledProviderNeitherReservesNorSendsAnUnsentAttempt() {
+        existingPayout();
+        when(persistence.claim(7L)).thenReturn(true);
+        when(provider.sendingDisabled()).thenReturn(true);
+        assertThatThrownBy(() -> service().handle(event)).isInstanceOf(ProviderDisabledException.class);
+        verify(persistence).releaseUnsent(7L);
+        verify(persistence, never()).assignReference(any(), any(), any());
+        verify(provider, never()).dispatch(any());
+        verifyNoInteractions(reservation);
+    }
+
+    @Test
+    void disabledProviderStillAcceptsAReplayOfAnAlreadyClaimedPayout() {
+        existingPayout();
+        when(persistence.claim(7L)).thenReturn(false);
+        when(provider.sendingDisabled()).thenReturn(true);
+        service().handle(event);
+        verify(persistence, never()).releaseUnsent(7L);
+        verifyNoInteractions(reservation);
+    }
+
+    private void existingPayout() {
+        Payout payout = new Payout();
+        payout.setId(5L);
+        payout.setAmount(new BigDecimal("100.00"));
+        payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+        PayoutAttempt attempt = new PayoutAttempt();
+        attempt.setId(7L);
+        attempt.setSourceAccountId(3L);
+        attempt.setProviderCode("SAF_KE");
+        PayoutAccount account = new PayoutAccount();
+        account.setIdentifier("600000");
+        account.setAccountType("B2C_SHORTCODE");
+        when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
+                .thenReturn(Optional.of(payout));
+        when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
+        when(accounts.findById(3L)).thenReturn(Optional.of(account));
+    }
+
+    @Test
+    void disabledProviderCreatesNothing() {
+        prepareNewRequest();
+        when(provider.sendingDisabled()).thenReturn(true);
+        assertThatThrownBy(() -> service().handle(event)).isInstanceOf(ProviderDisabledException.class);
+        verifyNoInteractions(persistence);
+    }
+
+    @Test
+    void acceptSavesANewPayoutWithoutAnyDownstreamCall() {
+        prepareNewRequest();
+        service().accept(event);
+        verify(persistence).create(any());
+        verify(persistence, never()).claim(any());
+        verify(provider, never()).dispatch(any());
+        verifyNoInteractions(reservation, callbacks);
+    }
+
+    @Test
+    void acceptOnAReplayNeitherSendsNorReportsADisabledProvider() {
+        existingPayout();
+        when(provider.sendingDisabled()).thenReturn(true);
+        service().accept(event);
+        verify(persistence, never()).create(any());
+        verify(persistence, never()).claim(any());
+        verifyNoInteractions(reservation);
+    }
+
+    @Test
+    void aFailureAfterTheProviderCallNeverReleasesTheAttempt() {
+        prepareNewRequest();
+        when(persistence.claim(7L)).thenReturn(true);
+        when(provider.dispatch(any(PayoutProviderRequest.class))).thenReturn(new AcceptedPayout("C1"));
+        doThrow(new IllegalStateException("db down")).when(persistence).record(any(), any(), any());
+        assertThatThrownBy(() -> service().handle(event)).isInstanceOf(IllegalStateException.class);
+        verify(persistence, never()).releaseUnsent(any());
     }
 
     private PayoutRequestedEvent request(String originReference, String amount) {

@@ -1,18 +1,23 @@
 package com.stride.payout.provider.spi;
 
+import lombok.NonNull;
+import lombok.Builder;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 
 /**
  * Provider-specific destination prepared before persistence. The normalized recipient is used
  * both for the replay fingerprint and provider request; type, method, and purpose are stored on
- * the payout instead of being chosen by the shared dispatch service.
+ * the payout instead of being chosen by the shared dispatch service. Bank and account reference
+ * values are set only for destinations that have them.
  */
 @Getter
-@RequiredArgsConstructor
+@Builder
 public class PayoutDestination {
-    private final String recipientIdentifier;
-    private final String destinationType;
+    @NonNull private final String recipientIdentifier;
+    @NonNull private final String destinationType;
     private final String deliveryMethod;
-    private final String purpose;
+    @NonNull private final String purpose;
+    private final String destinationReference;
+    private final Long bankId;
+    private final String bankCode;
 }

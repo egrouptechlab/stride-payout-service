@@ -18,11 +18,21 @@ public class DarajaB2cCallbackNormalizer {
             throw new IllegalArgumentException("B2C result lacks ResultCode");
         }
         if (result.getResultCode() == 0) {
-            return new ProviderCallbackResult(result.getConversationId(), ProviderCallbackOutcome.SUCCESS,
-                    receipt(result), "0", result.getResultDescription(), amount(result));
+            return ProviderCallbackResult.builder()
+                    .providerCorrelationId(result.getConversationId())
+                    .outcome(ProviderCallbackOutcome.SUCCESS)
+                    .providerTransactionId(receipt(result))
+                    .resultCode("0")
+                    .description(result.getResultDescription())
+                    .amount(amount(result))
+                    .build();
         }
-        return new ProviderCallbackResult(result.getConversationId(), ProviderCallbackOutcome.FAILURE,
-                null, result.getResultCode().toString(), result.getResultDescription(), null);
+        return ProviderCallbackResult.builder()
+                .providerCorrelationId(result.getConversationId())
+                .outcome(ProviderCallbackOutcome.FAILURE)
+                .resultCode(result.getResultCode().toString())
+                .description(result.getResultDescription())
+                .build();
     }
 
     private BigDecimal amount(DarajaResult result) {

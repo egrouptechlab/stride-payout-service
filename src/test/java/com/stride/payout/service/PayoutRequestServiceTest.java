@@ -57,7 +57,7 @@ class PayoutRequestServiceTest {
         var result = service.create(12L, request());
 
         ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
-        verify(dispatch).handle(captured.capture());
+        verify(dispatch).accept(captured.capture());
         assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
         assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(7L);
         assertThat(captured.getValue().getChannel()).isEqualTo("API");
