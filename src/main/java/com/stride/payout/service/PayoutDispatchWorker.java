@@ -17,19 +17,22 @@ import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
- * Sends the API payouts saved for it, one virtual thread each, up to a fixed number in flight. The
- * attempt table is the queue, so nothing is lost on restart, and the guarded claim lets several
- * instances poll safely. The provider request is rebuilt from stored data.
+ * Sends API payouts, one virtual thread each, up to a fixed number in flight. A new payout is sent as
+ * soon as it is saved; polling picks up retries and anything left behind by a full worker or a
+ * restart. The attempt table is the queue and the guarded claim stops a payout being sent twice.
  */
 @Component
 @Slf4j
@@ -46,6 +49,7 @@ public class PayoutDispatchWorker {
     private final PayoutDispatchSettings settings;
     private final ExecutorService executor;
     private final Semaphore permits;
+    private final AtomicBoolean backlog = new AtomicBoolean();
     private volatile boolean stopping;
 
     @Autowired
@@ -75,20 +79,46 @@ public class PayoutDispatchWorker {
         this.permits = new Semaphore(settings.getMaxInFlight());
     }
 
+    /**
+     * Sends a just-saved payout without waiting for the next poll. Never blocks the caller; when the
+     * worker is full the payout stays due and is picked up as soon as a send finishes.
+     */
+    public void dispatchNow(Long attemptId) {
+        if (!stopping && !startSend(attemptId)) backlog.set(true);
+    }
+
     /** Takes no more due payouts than there is room to send. Makes no remote call itself. */
     public void poll() {
+        if (stopping) return;
         int free = permits.availablePermits();
-        if (stopping || free == 0) return;
-        for (Long attemptId : attempts.findDueIds(PayoutAttemptState.PREPARED, LocalDateTime.now(clock),
-                PageRequest.of(0, free))) {
-            if (stopping || !permits.tryAcquire()) return;
+        if (free == 0) {
+            backlog.set(true);
+            return;
+        }
+        List<Long> due = attempts.findDueIds(PayoutAttemptState.PREPARED, LocalDateTime.now(clock),
+                PageRequest.of(0, free));
+        if (due.size() == free) backlog.set(true);
+        for (Long attemptId : due) {
+            if (stopping || !startSend(attemptId)) return;
+        }
+    }
+
+    private boolean startSend(Long attemptId) {
+        if (!permits.tryAcquire()) return false;
+        try {
             executor.execute(() -> {
                 try {
                     send(attemptId);
                 } finally {
                     permits.release();
                 }
+                // Skipped when send throws, so a failing database is left to the next timed poll.
+                if (backlog.compareAndSet(true, false)) poll();
             });
+            return true;
+        } catch (RejectedExecutionException shuttingDown) {
+            permits.release();
+            return false;
         }
     }
 

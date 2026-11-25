@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name = "payout")
+@Table(name = "payout_request")
 public class Payout extends BaseEntity {
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "public_id", nullable = false, columnDefinition = "binary(16)")

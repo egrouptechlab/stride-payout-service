@@ -40,6 +40,10 @@ public class PayoutOutboxEvent {
     @Column(name = "attempt_count", nullable = false)
     private int attemptCount;
 
+    /** Earliest time the backup run may try this row; null once there is nothing left to try. */
+    @Column(name = "next_attempt_at")
+    private LocalDateTime nextAttemptAt;
+
     @Column(name = "last_error", length = 500)
     private String lastError;
 }

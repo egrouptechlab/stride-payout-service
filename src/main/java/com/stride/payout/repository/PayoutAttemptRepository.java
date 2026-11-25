@@ -49,11 +49,6 @@ public interface PayoutAttemptRepository extends JpaRepository<PayoutAttempt, Lo
             + "AND a.startedAt < :cutoff")
     List<Long> findStaleIds(PayoutAttemptState calling, LocalDateTime cutoff);
 
-    /** Only a Finance timeout leaves an unsent row with a failure time but no next try. */
-    @Query("SELECT a FROM PayoutAttempt a WHERE a.state = :prepared AND a.nextAttemptAt IS NULL "
-            + "AND a.firstFailedAt IS NOT NULL")
-    List<PayoutAttempt> findHeldOnFinanceTimeout(PayoutAttemptState prepared);
-
     /** API payouts left unsent from before the worker existed; they are never sent automatically. */
     @Query("SELECT a FROM PayoutAttempt a, Payout p WHERE p.id = a.payoutId AND p.channel = 'API' "
             + "AND a.state = :prepared AND a.nextAttemptAt IS NULL AND a.firstFailedAt IS NULL")

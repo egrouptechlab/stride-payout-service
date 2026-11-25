@@ -14,15 +14,15 @@ class PayoutOutboxSchedulingTest {
     @Test
     void publishesPendingEventsAtTheConfiguredInterval() {
         var settings = new PayoutOutboxSettings();
-        assertThat(settings.getPollDelay()).isEqualTo(Duration.ofSeconds(1));
-        settings.setPollDelay(Duration.ofSeconds(5));
+        assertThat(settings.getPollDelay()).isEqualTo(Duration.ofSeconds(5));
+        settings.setPollDelay(Duration.ofSeconds(7));
         var publisher = mock(PayoutMessagePublisher.class);
         var registrar = new ScheduledTaskRegistrar();
 
         new PayoutOutboxScheduling(settings, publisher).configureTasks(registrar);
 
         var tasks = registrar.getFixedDelayTaskList();
-        assertThat(tasks).extracting(IntervalTask::getIntervalDuration).containsExactly(Duration.ofSeconds(5));
+        assertThat(tasks).extracting(IntervalTask::getIntervalDuration).containsExactly(Duration.ofSeconds(7));
         tasks.getFirst().getRunnable().run();
         verify(publisher).publishPending();
     }

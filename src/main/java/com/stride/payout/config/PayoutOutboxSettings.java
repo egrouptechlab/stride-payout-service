@@ -12,6 +12,10 @@ import org.springframework.context.annotation.Configuration;
 @Setter
 @ConfigurationProperties(prefix = "app.outbox")
 public class PayoutOutboxSettings {
-    /** Pause between attempts to publish pending events. */
-    private Duration pollDelay = Duration.ofSeconds(1);
+    /** Pause between backup runs that look for events due a retry. */
+    private Duration pollDelay = Duration.ofSeconds(5);
+    /** Wait before the first retry; each later wait doubles, up to an hour. */
+    private Duration retryDelay = Duration.ofSeconds(30);
+    /** Failed deliveries after which an event is given up on and reported. */
+    private int maxAttempts = 10;
 }

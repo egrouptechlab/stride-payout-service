@@ -50,6 +50,7 @@ class PayoutDispatchServiceTest {
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
     private final PayoutProvider provider = mock(PayoutProvider.class);
     private final FinanceReservationClient reservation = mock(FinanceReservationClient.class);
+    private final PayoutDispatchWorker worker = mock(PayoutDispatchWorker.class);
 
     private PayoutDispatchService service() {
         when(provider.code()).thenReturn("SAF_KE");
@@ -57,7 +58,7 @@ class PayoutDispatchServiceTest {
                 charges, persistence, callbacks, payouts, attempts, accounts,
                 new PayoutProviderRegistry(List.of(provider)),
                 new PayoutMethodRegistry(List.of(new DarajaB2cMethodHandler())),
-                new PayoutSender(persistence, callbacks, reservation));
+                new PayoutSender(persistence, callbacks, reservation), worker);
     }
 
     private void prepareNewRequest() {
@@ -241,13 +242,14 @@ class PayoutDispatchServiceTest {
     }
 
     @Test
-    void acceptSavesANewPayoutWithoutAnyDownstreamCall() {
+    void acceptSavesANewPayoutAndHandsItToTheWorkerWithoutCallingDownstream() {
         prepareNewRequest();
         service().accept(event);
         verify(persistence).create(any());
         verify(persistence, never()).claim(any());
         verify(provider, never()).dispatch(any());
         verifyNoInteractions(reservation, callbacks);
+        verify(worker).dispatchNow(any());
     }
 
     @Test

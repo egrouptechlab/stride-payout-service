@@ -13,11 +13,10 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
 class PayoutDispatchSchedulingTest {
     @Test
-    void runsPollingSweepAndReminderAtTheConfiguredIntervals() {
+    void runsOnlyPollingAndTheStaleSweepAtTheConfiguredIntervals() {
         var settings = new PayoutDispatchSettings();
         settings.setPollDelay(Duration.ofMillis(250));
         settings.setSweepDelay(Duration.ofSeconds(30));
-        settings.setReminderDelay(Duration.ofMinutes(15));
         var worker = mock(PayoutDispatchWorker.class);
         var recovery = mock(PayoutRecoveryService.class);
         var registrar = new ScheduledTaskRegistrar();
@@ -26,10 +25,10 @@ class PayoutDispatchSchedulingTest {
 
         var tasks = registrar.getFixedDelayTaskList();
         assertThat(tasks).extracting(IntervalTask::getIntervalDuration)
-                .containsExactly(Duration.ofMillis(250), Duration.ofSeconds(30), Duration.ofMinutes(15));
+                .containsExactly(Duration.ofMillis(250), Duration.ofSeconds(30));
         tasks.forEach(task -> task.getRunnable().run());
         verify(worker).poll();
         verify(recovery).sweepStaleCalls();
-        verify(recovery).remindHeldOnFinanceTimeout();
+        assertThat(registrar.getCronTaskList()).isEmpty();
     }
 }

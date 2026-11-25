@@ -13,6 +13,15 @@ public class ManualIntervention {
                 guidance.happened(), guidance.nextStep(), payoutId, providerCode, reference, reason);
     }
 
+    /** A result event ran out of delivery attempts. The payout itself is not changed. */
+    public void reportUndelivered(String eventType, String eventId, String businessKey) {
+        log.error("[Payout][ManualIntervention] A result event could not be delivered and will not be retried; "
+                        + "consumers have not been told. The payout status is unaffected. Next step: fix the broker "
+                        + "or destination, then reset the outbox row to resend. eventType={}, eventId={}, "
+                        + "businessKey={}, reason=EVENT_UNDELIVERED",
+                eventType, eventId, businessKey);
+    }
+
     private Guidance guidance(String reason) {
         return switch (reason) {
             case "NOT_SENT" -> new Guidance(
@@ -21,7 +30,7 @@ public class ManualIntervention {
                             + "released any hold, then ask for a new payout with a new reference.");
             case "FINANCE_TIMEOUT" -> new Guidance(
                     "Payout is held as PENDING and was not sent: Finance did not answer, so a hold may or may not exist.",
-                    "check the hold in Finance and resolve through operations; this alert repeats until then.");
+                    "check the hold in Finance and resolve through operations; this alert is raised only once.");
             case "OUTCOME_UNKNOWN" -> new Guidance(
                     "The provider gave no clear answer, so money may have moved.",
                     "confirm with the provider using the reference before doing anything; do not resend.");

@@ -45,6 +45,7 @@ public class PayoutDispatchService {
     private final PayoutProviderRegistry providers;
     private final PayoutMethodRegistry methods;
     private final PayoutSender sender;
+    private final PayoutDispatchWorker worker;
 
     /**
      * Processes a Collection message or merchant API request through the same deduplication path.
@@ -91,14 +92,15 @@ public class PayoutDispatchService {
     }
 
     /**
-     * Accepts a merchant API request without any Finance or provider call. A new payout is saved
-     * for the dispatch worker; a replay only verifies that the request is unchanged.
+     * Accepts a merchant API request without waiting for Finance or the provider. A new payout is
+     * saved and handed to the dispatch worker; a replay only verifies that the request is unchanged.
+     * Handing over a replay is harmless because the worker claims only attempts that are due.
      *
      * @throws IllegalArgumentException if the request is invalid or conflicts with an earlier one
      * @throws ProviderDisabledException if a new payout's provider is switched off
      */
     public void accept(PayoutRequestedEvent event) {
-        prepare(event);
+        worker.dispatchNow(prepare(event).getPrepared().getAttemptId());
     }
 
     private PayoutDestination destinationFor(PayoutRequestedEvent event, PayoutRoute route) {

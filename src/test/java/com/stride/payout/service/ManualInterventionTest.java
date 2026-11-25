@@ -11,6 +11,24 @@ import org.slf4j.LoggerFactory;
 
 class ManualInterventionTest {
 
+    @org.junit.jupiter.api.Test
+    void anUndeliveredEventSaysThePayoutIsUnaffectedAndHowToResend() {
+        Logger logger = (Logger) LoggerFactory.getLogger(ManualIntervention.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            ManualIntervention.reportUndelivered("finance.payout.result.v1", "event-7", "payout-7:SUCCESS");
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list.getFirst().getFormattedMessage())
+                .startsWith("[Payout][ManualIntervention]")
+                .contains("payout status is unaffected", "Next step:", "eventType=finance.payout.result.v1",
+                        "eventId=event-7", "businessKey=payout-7:SUCCESS", "reason=EVENT_UNDELIVERED");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "NOT_SENT, nothing reached the provider",

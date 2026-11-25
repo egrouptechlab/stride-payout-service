@@ -19,6 +19,7 @@ import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.util.UuidV7Generator;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -109,7 +110,8 @@ public class PayoutPersistenceService {
         attempt.setSourceAccountId(command.getEvent().getPayoutAccountId());
         attempt.setState(PayoutAttemptState.PREPARED);
         if ("API".equals(command.getEvent().getChannel())) {
-            attempt.setNextAttemptAt(LocalDateTime.now(clock));
+            // Truncated so the column cannot round it past "now" and delay the immediate send.
+            attempt.setNextAttemptAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS));
         }
         return attempts.saveAndFlush(attempt);
     }
@@ -260,7 +262,7 @@ public class PayoutPersistenceService {
         payout.setCompletedAt(LocalDateTime.now(clock));
         setStatus(payout, PayoutStatus.FAILED);
         log.warn("[Payout][Rejected] Payout is FAILED: the payment request was refused. Look up the code; the "
-                + "description is in payout.result_description. payoutId={}, attemptId={}, providerCode={}, code={}",
+                + "description is in payout_request.result_description. payoutId={}, attemptId={}, providerCode={}, code={}",
                 payout.getId(), attempt.getId(), attempt.getProviderCode(), rejected.getCode());
     }
 

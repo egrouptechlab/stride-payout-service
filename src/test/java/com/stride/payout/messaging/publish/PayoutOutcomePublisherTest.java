@@ -19,13 +19,12 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.context.ApplicationEventPublisher;
 
 class PayoutOutcomePublisherTest {
-    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PayoutOutboxWriter outbox = mock(PayoutOutboxWriter.class);
     private final MerchantRepository merchants = mock(MerchantRepository.class);
     private final PayoutChargeRepository charges = mock(PayoutChargeRepository.class);
-    private final PayoutOutcomePublisher publisher = new PayoutOutcomePublisher(events, merchants, charges);
+    private final PayoutOutcomePublisher publisher = new PayoutOutcomePublisher(outbox, merchants, charges);
 
     @Test
     void publishesDistinctFinanceAndNotificationPayloadsForFinalResult() {
@@ -42,7 +41,7 @@ class PayoutOutcomePublisherTest {
         publisher.publishFinalResult(payout);
 
         ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        verify(outbox, org.mockito.Mockito.times(2)).write(captured.capture());
         assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
                 .containsExactly(PayoutOutcomePublisher.FINANCE_EVENT, PayoutOutcomePublisher.NOTIFICATION_EVENT);
         FinancePayoutResult finance = (FinancePayoutResult) captured.getAllValues().getFirst().getPayload();
@@ -68,7 +67,7 @@ class PayoutOutcomePublisherTest {
         publisher.publishFinalResult(payout);
 
         ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
-        verify(events, org.mockito.Mockito.times(3)).publishEvent(captured.capture());
+        verify(outbox, org.mockito.Mockito.times(3)).write(captured.capture());
         assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
                 .contains(PayoutOutcomePublisher.COLLECTION_EVENT);
         CollectionPayoutResult result = (CollectionPayoutResult) captured.getAllValues().get(2).getPayload();
@@ -86,7 +85,7 @@ class PayoutOutcomePublisherTest {
         publisher.publishFinalResult(payout);
 
         ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        verify(outbox, org.mockito.Mockito.times(2)).write(captured.capture());
         assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
                 .doesNotContain(PayoutOutcomePublisher.COLLECTION_EVENT);
     }
@@ -99,7 +98,7 @@ class PayoutOutcomePublisherTest {
         publisher.publishFinalResult(payout);
 
         ArgumentCaptor<PayoutMessageEvent> captured = ArgumentCaptor.forClass(PayoutMessageEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captured.capture());
+        verify(outbox, org.mockito.Mockito.times(2)).write(captured.capture());
         assertThat(captured.getAllValues()).extracting(PayoutMessageEvent::getEventType)
                 .doesNotContain(PayoutOutcomePublisher.COLLECTION_EVENT);
     }
@@ -109,7 +108,7 @@ class PayoutOutcomePublisherTest {
         Payout payout = payout();
         payout.setStatus(PayoutStatus.UNKNOWN);
         publisher.publishFinalResult(payout);
-        verify(events, never()).publishEvent(org.mockito.ArgumentMatchers.any());
+        verify(outbox, never()).write(org.mockito.ArgumentMatchers.any());
     }
 
     private Payout payout() {

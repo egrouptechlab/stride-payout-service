@@ -2,26 +2,28 @@ package com.stride.payout.messaging.publish;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stride.payout.config.PayoutOutboxSettings;
 import com.stride.payout.messaging.queues.EventQueueFinder;
 import com.stride.payout.messaging.queues.RabbitDestination;
 import com.stride.shared.util.FailureSummary;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Stores events with the payout transaction, then relays confirmed messages from durable rows. */
+/** Publishes saved outbox rows to RabbitMQ and marks those the broker confirms. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class PayoutMessagePublisher {
     private static final long CONFIRM_TIMEOUT_MS = 5_000L;
+    private static final int BATCH_SIZE = 100;
     private static final String EVENT_TYPE_HEADER = "event_type";
     private static final String EVENT_ID_HEADER = "event_id";
 
@@ -31,48 +33,48 @@ public class PayoutMessagePublisher {
     private final PayoutOutboxState state;
     private final ObjectMapper json;
     private final Clock clock;
+    private final PayoutOutboxSettings settings;
+    private final AtomicBoolean sweeping = new AtomicBoolean();
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPayoutMessage(PayoutMessageEvent event) {
-        if (event.getBusinessKey() == null || event.getBusinessKey().isBlank()) {
-            throw new IllegalArgumentException("payout outbox event requires a stable business key");
-        }
-        PayoutOutboxEvent row = new PayoutOutboxEvent();
-        row.setEventId(UUID.randomUUID().toString());
-        row.setEventType(event.getEventType());
-        row.setBusinessKey(event.getBusinessKey());
-        row.setCreatedAt(LocalDateTime.now(clock));
-        try {
-            row.setPayload(json.writeValueAsString(event.getPayload()));
-        } catch (JsonProcessingException error) {
-            throw new IllegalStateException("payout event cannot be serialized", error);
-        }
-        outbox.save(row);
+    /** Publishes one just-saved row without holding up the caller. */
+    @Async
+    public void publish(PayoutOutboxEvent row) {
+        deliver(row);
     }
 
+    /** Retries rows that were not delivered straight away and are due. One run at a time. */
+    @Async
     public void publishPending() {
-        for (PayoutOutboxEvent row : outbox.findTop100ByPublishedAtIsNullOrderByIdAsc()) {
-            try {
-                RabbitDestination destination = eventQueueFinder.findQueueFor(row.getEventType())
-                        .orElseThrow(() -> new IllegalStateException("no configured event destination"));
-                if (!sendAndAwaitConfirmation(row, destination)) {
-                    state.failed(row.getId(), "broker confirm unavailable");
-                    log.warn("[PayoutOutbox] RabbitMQ did not confirm the result event; it stays queued and will be "
-                            + "retried. eventType={}, eventId={}, businessKey={}",
-                            row.getEventType(), row.getEventId(), row.getBusinessKey());
-                    continue;
-                }
-                state.confirmed(row.getId());
-                log.info("[PayoutOutbox] Result event delivered. eventType={}, eventId={}, businessKey={}",
+        if (!sweeping.compareAndSet(false, true)) return;
+        try {
+            outbox.findDue(settings.getMaxAttempts(), LocalDateTime.now(clock), PageRequest.of(0, BATCH_SIZE))
+                    .forEach(this::deliver);
+        } finally {
+            sweeping.set(false);
+        }
+    }
+
+    private void deliver(PayoutOutboxEvent row) {
+        try {
+            RabbitDestination destination = eventQueueFinder.findQueueFor(row.getEventType())
+                    .orElseThrow(() -> new IllegalStateException("no configured event destination"));
+            if (!sendAndAwaitConfirmation(row, destination)) {
+                state.failed(row.getId(), "broker confirm unavailable");
+                log.warn("[PayoutOutbox] RabbitMQ did not confirm the result event; it stays queued and will be "
+                        + "retried. eventType={}, eventId={}, businessKey={}",
                         row.getEventType(), row.getEventId(), row.getBusinessKey());
-            } catch (Exception error) {
-                state.failed(row.getId(), error.getClass().getSimpleName());
-                log.error("[PayoutOutbox] Result event could not be published; consumers have not been told yet. It "
-                        + "will be retried; check the broker and event destinations. eventType={}, eventId={}, "
-                        + "businessKey={}, failure={}",
-                        row.getEventType(), row.getEventId(), row.getBusinessKey(),
-                        FailureSummary.of(error));
+                return;
             }
+            state.confirmed(row.getId());
+            log.info("[PayoutOutbox] Result event delivered. eventType={}, eventId={}, businessKey={}",
+                    row.getEventType(), row.getEventId(), row.getBusinessKey());
+        } catch (Exception error) {
+            state.failed(row.getId(), error.getClass().getSimpleName());
+            log.error("[PayoutOutbox] Result event could not be published; consumers have not been told yet. It "
+                    + "will be retried; check the broker and event destinations. eventType={}, eventId={}, "
+                    + "businessKey={}, failure={}",
+                    row.getEventType(), row.getEventId(), row.getBusinessKey(),
+                    FailureSummary.of(error));
         }
     }
 

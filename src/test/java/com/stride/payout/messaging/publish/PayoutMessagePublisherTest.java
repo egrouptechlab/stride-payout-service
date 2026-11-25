@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stride.payout.config.PayoutOutboxSettings;
 import com.stride.payout.messaging.queues.EventQueueFinder;
 import com.stride.payout.messaging.queues.RabbitDestination;
 import java.time.Clock;
@@ -29,11 +30,13 @@ class PayoutMessagePublisherTest {
     private final PayoutOutboxRepository outbox = mock(PayoutOutboxRepository.class);
     private final PayoutOutboxState state = mock(PayoutOutboxState.class);
     private final PayoutMessagePublisher publisher = new PayoutMessagePublisher(
-            rabbit, routes, outbox, state, new ObjectMapper(), Clock.systemUTC());
+            rabbit, routes, outbox, state, new ObjectMapper(), Clock.systemUTC(), new PayoutOutboxSettings());
+    private final PayoutOutboxWriter writer = new PayoutOutboxWriter(
+            outbox, publisher, new ObjectMapper(), Clock.systemUTC(), new PayoutOutboxSettings());
 
     @Test
     void eventIsSerializedToTheTransactionalOutbox() {
-        publisher.onPayoutMessage(PayoutMessageEvent.builder().eventType("payout.test")
+        writer.write(PayoutMessageEvent.builder().eventType("payout.test")
                 .businessKey("payout-42:SUCCESS").payload(Map.of("amount", 100)).build());
 
         ArgumentCaptor<PayoutOutboxEvent> saved = ArgumentCaptor.forClass(PayoutOutboxEvent.class);
@@ -41,12 +44,14 @@ class PayoutMessagePublisherTest {
         assertThat(saved.getValue().getBusinessKey()).isEqualTo("payout-42:SUCCESS");
         assertThat(saved.getValue().getPayload()).isEqualTo("{\"amount\":100}");
         assertThat(saved.getValue().getEventId()).isNotBlank();
+        assertThat(saved.getValue().getNextAttemptAt())
+                .isEqualTo(saved.getValue().getCreatedAt().plusSeconds(30));
     }
 
     @Test
     void confirmedDeliveryUsesTheStableEventIdAndMarksTheRowSent() {
         PayoutOutboxEvent row = row();
-        when(outbox.findTop100ByPublishedAtIsNullOrderByIdAsc()).thenReturn(List.of(row));
+        when(outbox.findDue(eq(10), any(), any())).thenReturn(List.of(row));
         when(routes.findQueueFor("payout.test")).thenReturn(Optional.of(
                 RabbitDestination.builder().exchange("payout").routingKey("payout.test").build()));
         when(rabbit.invoke(any())).thenAnswer(invocation -> {
@@ -67,7 +72,7 @@ class PayoutMessagePublisherTest {
     @Test
     void missingRouteKeepsTheRowPendingForRetry() {
         PayoutOutboxEvent row = row();
-        when(outbox.findTop100ByPublishedAtIsNullOrderByIdAsc()).thenReturn(List.of(row));
+        when(outbox.findDue(eq(10), any(), any())).thenReturn(List.of(row));
         when(routes.findQueueFor("payout.test")).thenReturn(Optional.empty());
 
         publisher.publishPending();

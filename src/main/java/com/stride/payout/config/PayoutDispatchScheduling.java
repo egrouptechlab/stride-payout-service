@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
-/** Schedules the dispatch worker and its recovery tasks at the intervals in the settings. */
+/** Schedules the dispatch worker, and the stale-call sweep from the settings. */
 @Configuration
 @RequiredArgsConstructor
 public class PayoutDispatchScheduling implements SchedulingConfigurer {
@@ -19,6 +19,5 @@ public class PayoutDispatchScheduling implements SchedulingConfigurer {
     public void configureTasks(ScheduledTaskRegistrar registrar) {
         registrar.addFixedDelayTask(worker::poll, settings.getPollDelay());
         registrar.addFixedDelayTask(recovery::sweepStaleCalls, settings.getSweepDelay());
-        registrar.addFixedDelayTask(recovery::remindHeldOnFinanceTimeout, settings.getReminderDelay());
     }
 }

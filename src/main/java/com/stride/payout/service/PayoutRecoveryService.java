@@ -11,9 +11,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /**
- * Surfaces payouts the worker cannot finish by itself: calls abandoned by a crash, payouts held
- * after a Finance timeout, and API payouts left unsent from before the worker existed. None of
- * them is resent.
+ * Surfaces payouts the worker cannot finish by itself: calls abandoned by a crash, and API payouts
+ * left unsent from before the worker existed. Neither is resent.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,13 +26,6 @@ public class PayoutRecoveryService {
         LocalDateTime cutoff = LocalDateTime.now(clock).minus(settings.getStaleAfter());
         attempts.findStaleIds(PayoutAttemptState.CALLING, cutoff)
                 .forEach(attemptId -> persistence.markStale(attemptId, cutoff));
-    }
-
-    /** Repeats the alert until a person resolves each payout, so one missed log line is not the end. */
-    public void remindHeldOnFinanceTimeout() {
-        attempts.findHeldOnFinanceTimeout(PayoutAttemptState.PREPARED).forEach(attempt -> ManualIntervention.report(
-                attempt.getPayoutId(), attempt.getProviderCode(), attempt.getProviderCorrelationId(),
-                "FINANCE_TIMEOUT"));
     }
 
     @EventListener(ApplicationReadyEvent.class)

@@ -28,11 +28,11 @@ Terminal events are written to `payout_outbox_event` in the payout transaction a
 
 Production settings come from Spring Cloud Config. Local settings are in ignored `src/main/resources/application-local.yml`. Merchant API payouts need `app.payout.merchant-creation.enabled=true`, and Daraja needs `app.providers.saf-ke.b2c-enabled=true`. Daraja uses Collection's `app.providers.saf-ke` property shape. `payout_account.identifier` must match its configured shortcode and `payment_provider.code` must be `SAF_KE`. Local credentials are placeholders.
 
-Daraja sends its B2C settlement result to the configured `ResultURL`: `/api/v1/callbacks/safke/b2c/{accountId}/confirmation`. This controller accepts only definitive result payloads; the old `/result`, token, and `/timeout` paths are no longer served. Daraja still requires a separate `QueueTimeOutURL` in the outbound request. Configure that URL to an operational handler outside this controller; a queue timeout is not settlement evidence. Recipient identifiers remain plain text in `payout.destination_account` and are omitted from normal logs.
+Daraja sends its B2C settlement result to the configured `ResultURL`: `/api/v1/callbacks/safke/b2c/{accountId}/confirmation`. This controller accepts only definitive result payloads; the old `/result`, token, and `/timeout` paths are no longer served. Daraja still requires a separate `QueueTimeOutURL` in the outbound request. Configure that URL to an operational handler outside this controller; a queue timeout is not settlement evidence. Recipient identifiers remain plain text in `payout_request.destination_account` and are omitted from normal logs.
 
 Requires Java 25 and SQL Server 2025. Run `./gradlew --no-daemon build`. Flyway is disabled and its runtime dependency has been removed; Hibernate also has `ddl-auto: none`. The local profile connects to the SQL Server `payout` database on `localhost:1433` using `LOCAL_DB_USER` and `LOCAL_DB_PASSWORD`. Other environments can set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`; the URL must select the `payout` database. Set `FINANCE_BASE_URL` and a shared `FINANCE_API_TOKEN` before enabling provider dispatch.
 
-The converted SQL Server schema is loaded separately. Its snapshot predates the durable outbox, so apply [database/payout_outbox_mssql.sql](database/payout_outbox_mssql.sql) once to each SQL Server `payout` database. It was applied to the local database. The SQL files under `src/main/resources/db/migration` are historical MySQL scripts and must not be run on SQL Server. Existing remote Config Server documents must also use SQL Server datasource and dialect settings; deployment environment variables should override any older MySQL settings.
+The converted SQL Server schema is loaded separately. Its snapshot predates the durable outbox, so apply [database/payout_outbox_mssql.sql](database/payout_outbox_mssql.sql) once to each SQL Server `payout` database. It was applied to the local database. The payout table is named `payout_request`; on a database that still has `payout`, run [database/payout_request_rename_mssql.sql](database/payout_request_rename_mssql.sql) before deploying. The SQL files under `src/main/resources/db/migration` are historical MySQL scripts and must not be run on SQL Server. Existing remote Config Server documents must also use SQL Server datasource and dialect settings; deployment environment variables should override any older MySQL settings.
 
 Bank/PesaLink providers, balance and status inquiries, batch approval, and merchant webhook sending remain future work.
 
@@ -47,10 +47,13 @@ Read the outcome from `GET /payouts/{id}` or the result events. Collection reque
 
 A payout that provably was not sent is retried for `app.payout.dispatch.retry-window` (default 5
 minutes) and then fails with `NOT_SENT`. A disabled provider never fails one. If the last try was a
-Finance timeout it stays `PENDING`, because a hold may still appear. That alert repeats every
-`app.payout.dispatch.reminder-delay` (default 1h). Other timings: `poll-delay` (500ms) and
-`sweep-delay` (60s), under the same prefix. Result events are published every
-`app.outbox.poll-delay` (1s). Alert on
+Finance timeout it stays `PENDING`, because a hold may still appear; that alert is raised once. New
+payouts and result events are sent straight away. Backup timings: `poll-delay` (5s) and
+`sweep-delay` (60s), under the same prefix. Missed result events are republished every
+`app.outbox.poll-delay` (5s), once due:
+the first retry waits `app.outbox.retry-delay` (30s), doubling up to an hour, and after
+`app.outbox.max-attempts` (10) the event is given up and reported as `EVENT_UNDELIVERED`. Apply
+`database/payout_outbox_retry_mssql.sql` before deploying. Alert on
 `[Payout][ManualIntervention]`; its reasons are `NOT_SENT`, `FINANCE_TIMEOUT`, `OUTCOME_UNKNOWN`,
 `STALE_CALL` (abandoned by a crash, never resent), `PROVIDER_DISABLED`, `LEGACY_UNSENT` (left
 unsent before this change, never sent automatically) and `AMOUNT_MISMATCH`.

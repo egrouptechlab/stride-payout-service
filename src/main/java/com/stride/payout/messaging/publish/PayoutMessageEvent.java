@@ -6,9 +6,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * In-memory event raised while a payout transaction changes to a terminal state. It carries a
- * consumer-specific payload but does not itself send to RabbitMQ. {@link PayoutMessagePublisher}
- * sends it after that transaction commits.
+ * Passed to {@link PayoutOutboxWriter#write} while a payout transaction changes to a terminal
+ * state. It carries a consumer-specific payload but does not itself send to RabbitMQ; the writer
+ * saves it to the outbox in that same transaction, and {@link PayoutMessagePublisher} sends it
+ * after that transaction commits.
  */
 @Data
 @Builder

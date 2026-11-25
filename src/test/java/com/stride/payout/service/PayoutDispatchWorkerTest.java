@@ -91,6 +91,37 @@ class PayoutDispatchWorkerTest {
     }
 
     @Test
+    void aNewPayoutIsSentStraightAwayWithoutWaitingForAPoll() {
+        stored();
+        when(persistence.claimDue(7L)).thenReturn(true);
+        worker(20).dispatchNow(7L);
+        verifyNoInteractions(sender);
+        executor.tasks.getFirst().run();
+        verify(sender).send(eq(provider), any(), any(), eq(3L));
+    }
+
+    @Test
+    void aNewPayoutBeyondTheLimitIsPickedUpAsSoonAsASendFinishes() {
+        when(attempts.findDueIds(any(), any(), eq(PageRequest.of(0, 1)))).thenReturn(List.of(2L));
+        var worker = worker(1);
+        worker.dispatchNow(1L);
+        worker.dispatchNow(2L);
+        assertThat(executor.tasks).hasSize(1);
+
+        executor.tasks.getFirst().run();
+
+        assertThat(executor.tasks).hasSize(2);
+    }
+
+    @Test
+    void aStoppingWorkerStartsNothingNew() {
+        var worker = worker(20);
+        worker.stop();
+        worker.dispatchNow(7L);
+        assertThat(executor.tasks).isEmpty();
+    }
+
+    @Test
     void aLimitBelowOneIsRejectedInsteadOfSilentlySendingNothing() {
         assertThatThrownBy(() -> new PayoutDispatchSettings().setMaxInFlight(0))
                 .isInstanceOf(IllegalArgumentException.class);

@@ -1,7 +1,7 @@
 package com.stride.payout.enums;
 
 /**
- * Durable payout state and fixed label written to {@code payout.status_description}. SUBMITTED
+ * Durable payout state and fixed label written to {@code payout_request.status_description}. SUBMITTED
  * waits for an asynchronous provider result; UNKNOWN preserves a possible in-flight payment and
  * cannot be treated as a terminal failure.
  */

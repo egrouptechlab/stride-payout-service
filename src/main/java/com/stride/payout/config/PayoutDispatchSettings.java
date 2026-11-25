@@ -13,12 +13,10 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "app.payout.dispatch")
 public class PayoutDispatchSettings {
     private int maxInFlight = 20;
-    /** Pause between polls for due payouts. */
-    private Duration pollDelay = Duration.ofMillis(500);
+    /** Pause between backup polls for retries and payouts not sent straight away. */
+    private Duration pollDelay = Duration.ofSeconds(5);
     /** Pause between sweeps for calls abandoned by a crash. */
     private Duration sweepDelay = Duration.ofSeconds(60);
-    /** How often payouts held on a Finance timeout are reported again. */
-    private Duration reminderDelay = Duration.ofHours(1);
     /** How long a payout that cannot be sent is retried before it fails. */
     private Duration retryWindow = Duration.ofMinutes(5);
     /** Age after which an unanswered call is treated as abandoned by a crash. */
