@@ -25,6 +25,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Maps MVC exceptions to HTTP statuses and the shared error envelope.
@@ -93,6 +94,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDto> handleBadRequestException(BadRequestException exception) {
         logException("handleBadRequestException", exception);
         return buildResponse(HttpStatus.BAD_REQUEST, "Bad request.", exception.getMessage());
+    }
+
+
+    /**
+     * Builds the response directly instead of calling {@code HttpServletResponse.sendError}: the
+     * default resolver's sendError triggers a servlet error-page forward to {@code /error}, which
+     * Spring Security denies with 403 for a request that reached here without an authenticated
+     * principal (for example, a permitAll provider callback), masking the intended status.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponseDto> handleResponseStatusException(ResponseStatusException exception) {
+        logException("handleResponseStatusException", exception);
+        HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        String message = exception.getReason() == null ? status.getReasonPhrase() : exception.getReason();
+        return buildResponse(status, message, message);
     }
 
 

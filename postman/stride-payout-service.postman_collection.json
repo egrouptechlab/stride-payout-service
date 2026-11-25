@@ -2223,7 +2223,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Postman charge renamed\",\n  \"category\": \"REVENUE\",\n  \"ledgerAccountCode\": \"4000\",\n  \"calculationBase\": \"AMOUNT\",\n  \"baseChargeTypeId\": null,\n  \"mandatory\": false,\n  \"defaultFeePlanId\": null,\n  \"defaultPaidBy\": \"MERCHANT\",\n  \"sortOrder\": 51\n}",
+                  "raw": "{\n  \"name\": \"Postman charge renamed\",\n  \"category\": \"REVENUE\",\n  \"ledgerAccountCode\": \"4000\",\n  \"calculationBase\": \"AMOUNT\",\n  \"baseChargeTypeId\": null,\n  \"mandatory\": false,\n  \"defaultFeePlanId\": null,\n  \"defaultPaidBy\": \"MERCHANT\",\n  \"sortOrder\": 51,\n  \"status\": \"ACTIVE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
