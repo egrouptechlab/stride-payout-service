@@ -1,0 +1,36 @@
+# The service, included by docker-compose.yml with the stack's env file (stack.development.env or
+# stack.production.env), which fills in ${ENV} and ${PORT} here and is loaded into the container.
+services:
+  stride-payout-service:
+    image: stridepay/apps:stride-payout-service-${ENV:-development}
+    container_name: stride-payout-service-${ENV:-development}
+    ports:
+      - "${PORT:-8081}:8080"
+    env_file: stack.${ENV:-development}.env
+    labels:
+      logging: "promtail"
+      service: stride-payout-service-${ENV:-development}
+    environment:
+      # Not carried in stack.env — JVM tuning only.
+      JAVA_OPTS: ${JAVA_OPTS:--Xmx512m -Xms256m}
+    # Lets the container reach other stride-* services by their own host-published ports, now that
+    # each service has its own network instead of sharing nginx-proxy-manager's.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    # A payout send can take about two minutes; do not cut it off on redeploy.
+    stop_grace_period: 160s
+    networks:
+      - stride-payout-service-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  stride-payout-service-network:
+    driver: bridge

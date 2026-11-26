@@ -58,6 +58,17 @@ jobs:
             exit 1
           fi
 
+      # .gitignore excludes docker/stack.*.env (the real, secret-bearing files; only the
+      # .example templates are meant to be tracked) but a 'git add -f' can bypass .gitignore, so
+      # check the committed tree itself rather than trusting .gitignore alone.
+      - name: 'Guard: real stack env files never committed'
+        run: |
+          MATCHES=$(git ls-files 'docker/stack.*.env')
+          if [ -n "$MATCHES" ]; then
+            echo "::error::Real stack env file(s) are committed despite .gitignore (likely added with 'git add -f'). These carry secrets and must never be committed: $MATCHES"
+            exit 1
+          fi
+
       - name: 'Run tests'
         run: ./gradlew --no-daemon test
 
