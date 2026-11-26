@@ -1,13 +1,16 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.model.PayoutCharge;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
@@ -33,6 +36,7 @@ public class PayoutLookupService {
     private final MerchantRepository merchants;
     private final PayoutRepository payouts;
     private final PayoutAttemptRepository attemptRepository;
+    private final PayoutChargeRepository chargeRepository;
 
     /**
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
@@ -82,6 +86,21 @@ public class PayoutLookupService {
         return new PayoutAttemptResponse(attempt.getAttemptNumber(), attempt.getProviderCode(), attempt.getState(),
                 attempt.getResponseCode(), attempt.getResponseDescription(), attempt.getStartedAt(),
                 attempt.getRespondedAt(), attempt.getTryCount());
+    }
+
+    /**
+     * Lists every charge line applied to a payout at creation time.
+     */
+    public List<PayoutChargeResponse> charges(Long organisationId, UUID payoutId) {
+        Payout payout = ownedPayout(organisationId, payoutId);
+        return chargeRepository.findByPayoutIdOrderByIdAsc(payout.getId()).stream()
+                .map(this::chargeResponse)
+                .toList();
+    }
+
+    private PayoutChargeResponse chargeResponse(PayoutCharge charge) {
+        return new PayoutChargeResponse(charge.getChargeTypeId(), charge.getBaseAmount(), charge.getAmount(),
+                charge.getPaidBy(), charge.getLedgerAccountCode());
     }
 
     /**

@@ -2,6 +2,7 @@ package com.stride.payout.controller;
 
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.dto.PayoutSummaryResponse;
@@ -69,6 +70,14 @@ public class PayoutRequestController {
     @GetMapping("/{payoutId}/attempts")
     public List<PayoutAttemptResponse> attempts(@PathVariable UUID payoutId, Authentication authentication) {
         return lookups.attempts(organisationId(authentication), payoutId);
+    }
+
+    /**
+     * Lists the caller's own payout's applied charge lines.
+     */
+    @GetMapping("/{payoutId}/charges")
+    public List<PayoutChargeResponse> charges(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.charges(organisationId(authentication), payoutId);
     }
 
     private Long organisationId(Authentication authentication) {

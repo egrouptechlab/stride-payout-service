@@ -9,15 +9,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
+import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.model.PayoutCharge;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.dto.PageResponse;
 import java.math.BigDecimal;
@@ -37,7 +41,9 @@ class PayoutLookupServiceTest {
     private final MerchantRepository merchants = mock(MerchantRepository.class);
     private final PayoutRepository payouts = mock(PayoutRepository.class);
     private final PayoutAttemptRepository attemptRepository = mock(PayoutAttemptRepository.class);
-    private final PayoutLookupService service = new PayoutLookupService(merchants, payouts, attemptRepository);
+    private final PayoutChargeRepository chargeRepository = mock(PayoutChargeRepository.class);
+    private final PayoutLookupService service = new PayoutLookupService(
+            merchants, payouts, attemptRepository, chargeRepository);
 
     @Test
     void readsOnlyPayoutsOwnedByClaimedMerchant() {
@@ -169,6 +175,60 @@ class PayoutLookupServiceTest {
             assertThat(a.getStartedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 0));
             assertThat(a.getRespondedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 1));
             assertThat(a.getTryCount()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void rejectsChargesForUnownedPayout() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        UUID payoutId = UUID.randomUUID();
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.charges(12L, payoutId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    @Test
+    void returnsEmptyChargesForPayoutWithNoFeeLines() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(chargeRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of());
+
+        assertThat(service.charges(12L, payout.getPublicId())).isEmpty();
+    }
+
+    @Test
+    void mapsChargeFields() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        PayoutCharge charge = new PayoutCharge();
+        charge.setChargeTypeId(4L);
+        charge.setBaseAmount(new BigDecimal("100.00"));
+        charge.setAmount(new BigDecimal("5.00"));
+        charge.setPaidBy(PaidBy.MERCHANT);
+        charge.setLedgerAccountCode("4000-FEES");
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(chargeRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of(charge));
+
+        List<PayoutChargeResponse> result = service.charges(12L, payout.getPublicId());
+
+        assertThat(result).singleElement().satisfies(c -> {
+            assertThat(c.getChargeTypeId()).isEqualTo(4L);
+            assertThat(c.getBaseAmount()).isEqualTo(new BigDecimal("100.00"));
+            assertThat(c.getAmount()).isEqualTo(new BigDecimal("5.00"));
+            assertThat(c.getPaidBy()).isEqualTo(PaidBy.MERCHANT);
+            assertThat(c.getLedgerAccountCode()).isEqualTo("4000-FEES");
         });
     }
 }
