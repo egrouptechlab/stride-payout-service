@@ -8,18 +8,27 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
+import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.PaymentProvider;
 import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
 import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.repository.CurrencyRepository;
+import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.PaymentProviderRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -42,8 +51,13 @@ class PayoutLookupServiceTest {
     private final PayoutRepository payouts = mock(PayoutRepository.class);
     private final PayoutAttemptRepository attemptRepository = mock(PayoutAttemptRepository.class);
     private final PayoutChargeRepository chargeRepository = mock(PayoutChargeRepository.class);
+    private final MerchantPayoutAccountRepository assignmentRepository = mock(MerchantPayoutAccountRepository.class);
+    private final PayoutAccountRepository payoutAccountRepository = mock(PayoutAccountRepository.class);
+    private final CurrencyRepository currencyRepository = mock(CurrencyRepository.class);
+    private final PaymentProviderRepository paymentProviderRepository = mock(PaymentProviderRepository.class);
     private final PayoutLookupService service = new PayoutLookupService(
-            merchants, payouts, attemptRepository, chargeRepository);
+            merchants, payouts, attemptRepository, chargeRepository, assignmentRepository,
+            payoutAccountRepository, currencyRepository, paymentProviderRepository);
 
     @Test
     void readsOnlyPayoutsOwnedByClaimedMerchant() {
@@ -229,6 +243,54 @@ class PayoutLookupServiceTest {
             assertThat(c.getAmount()).isEqualTo(new BigDecimal("5.00"));
             assertThat(c.getPaidBy()).isEqualTo(PaidBy.MERCHANT);
             assertThat(c.getLedgerAccountCode()).isEqualTo("4000-FEES");
+        });
+    }
+
+    @Test
+    void returnsEmptyAccountsForMerchantWithNoAssignments() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(assignmentRepository.findByMerchantId(5L)).thenReturn(List.of());
+
+        assertThat(service.accounts(12L)).isEmpty();
+    }
+
+    @Test
+    void joinsAssignmentAccountCurrencyAndProvider() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        MerchantPayoutAccount assignment = new MerchantPayoutAccount();
+        assignment.setPayoutAccountId(3L);
+        assignment.setStatus("ACTIVE");
+        PayoutAccount account = new PayoutAccount();
+        account.setId(3L);
+        account.setAccountType("MOBILE_WALLET");
+        account.setIdentifier("0712345678");
+        account.setName("Safaricom float");
+        account.setCurrencyId((short) 1);
+        account.setPaymentProviderId(9L);
+        account.setStatus("ACTIVE");
+        Currency currency = new Currency();
+        currency.setId((short) 1);
+        currency.setCurrencyCode("KES");
+        PaymentProvider provider = new PaymentProvider();
+        provider.setId(9L);
+        provider.setCode("SAF_KE");
+        provider.setName("Safaricom");
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(assignmentRepository.findByMerchantId(5L)).thenReturn(List.of(assignment));
+        when(payoutAccountRepository.findAllById(List.of(3L))).thenReturn(List.of(account));
+        when(currencyRepository.findAllById(List.of((short) 1))).thenReturn(List.of(currency));
+        when(paymentProviderRepository.findAllById(List.of(9L))).thenReturn(List.of(provider));
+
+        List<MerchantPayoutAccountResponse> result = service.accounts(12L);
+
+        assertThat(result).singleElement().satisfies(a -> {
+            assertThat(a.getIdentifier()).isEqualTo("0712345678");
+            assertThat(a.getCurrencyCode()).isEqualTo("KES");
+            assertThat(a.getProviderCode()).isEqualTo("SAF_KE");
+            assertThat(a.getAssignmentStatus()).isEqualTo("ACTIVE");
         });
     }
 }

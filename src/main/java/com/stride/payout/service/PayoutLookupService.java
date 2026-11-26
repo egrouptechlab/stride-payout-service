@@ -1,14 +1,23 @@
 package com.stride.payout.service;
 
+import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
+import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
+import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.PaymentProvider;
 import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.repository.CurrencyRepository;
+import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.PaymentProviderRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -16,7 +25,10 @@ import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +49,10 @@ public class PayoutLookupService {
     private final PayoutRepository payouts;
     private final PayoutAttemptRepository attemptRepository;
     private final PayoutChargeRepository chargeRepository;
+    private final MerchantPayoutAccountRepository assignmentRepository;
+    private final PayoutAccountRepository payoutAccountRepository;
+    private final CurrencyRepository currencyRepository;
+    private final PaymentProviderRepository paymentProviderRepository;
 
     /**
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
@@ -101,6 +117,39 @@ public class PayoutLookupService {
     private PayoutChargeResponse chargeResponse(PayoutCharge charge) {
         return new PayoutChargeResponse(charge.getChargeTypeId(), charge.getBaseAmount(), charge.getAmount(),
                 charge.getPaidBy(), charge.getLedgerAccountCode());
+    }
+
+    /**
+     * Lists the merchant's assigned payout sources, joined with each source's account, currency
+     * and provider. The account/currency/provider catalogs are batch-loaded by the distinct IDs
+     * on the merchant's assignments rather than queried per assignment.
+     */
+    public List<MerchantPayoutAccountResponse> accounts(Long organisationId) {
+        Merchant merchant = merchant(organisationId);
+        List<MerchantPayoutAccount> assignments = assignmentRepository.findByMerchantId(merchant.getId());
+        List<Long> accountIds = assignments.stream().map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
+        Map<Long, PayoutAccount> accountsById = payoutAccountRepository.findAllById(accountIds).stream()
+                .collect(Collectors.toMap(PayoutAccount::getId, Function.identity()));
+        List<Short> currencyIds = accountsById.values().stream().map(PayoutAccount::getCurrencyId).distinct().toList();
+        Map<Short, Currency> currenciesById = currencyRepository.findAllById(currencyIds).stream()
+                .collect(Collectors.toMap(Currency::getId, Function.identity()));
+        List<Long> providerIds = accountsById.values().stream().map(PayoutAccount::getPaymentProviderId).distinct().toList();
+        Map<Long, PaymentProvider> providersById = paymentProviderRepository.findAllById(providerIds).stream()
+                .collect(Collectors.toMap(PaymentProvider::getId, Function.identity()));
+        return assignments.stream()
+                .map(assignment -> accountResponse(assignment, accountsById, currenciesById, providersById))
+                .toList();
+    }
+
+    private MerchantPayoutAccountResponse accountResponse(MerchantPayoutAccount assignment,
+            Map<Long, PayoutAccount> accountsById, Map<Short, Currency> currenciesById,
+            Map<Long, PaymentProvider> providersById) {
+        PayoutAccount account = accountsById.get(assignment.getPayoutAccountId());
+        Currency currency = currenciesById.get(account.getCurrencyId());
+        PaymentProvider provider = providersById.get(account.getPaymentProviderId());
+        return new MerchantPayoutAccountResponse(account.getId(), account.getAccountType(), account.getIdentifier(),
+                account.getName(), currency.getCurrencyCode(), provider.getCode(), provider.getName(),
+                account.getStatus(), assignment.getStatus());
     }
 
     /**
