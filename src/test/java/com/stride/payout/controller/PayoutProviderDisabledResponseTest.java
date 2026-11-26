@@ -33,7 +33,7 @@ class PayoutProviderDisabledResponseTest {
                 .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
                 .build();
 
-        mvc.perform(get("/payouts/{id}", UUID.randomUUID()).principal(authentication))
+        mvc.perform(get("/payout/{id}", UUID.randomUUID()).principal(authentication))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.detail").value(
                         "payout provider is temporarily unavailable; retry later with the same merchantTransactionId"));

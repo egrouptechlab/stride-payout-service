@@ -21,7 +21,7 @@ public class PayoutFilterDto {
     private String destinationType;
     private Long payoutAccountId;
     private Long merchantServiceId;
-    private String merchantTransactionReference;
+    private String merchantTransactionId;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate submittedFrom;

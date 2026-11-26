@@ -40,8 +40,8 @@ public interface PayoutRepository extends JpaRepository<Payout, Long> {
             AND (:#{#filters.destinationType} IS NULL OR p.destinationType = :#{#filters.destinationType})
             AND (:#{#filters.payoutAccountId} IS NULL OR p.payoutAccountId = :#{#filters.payoutAccountId})
             AND (:#{#filters.merchantServiceId} IS NULL OR p.merchantServiceId = :#{#filters.merchantServiceId})
-            AND (:#{#filters.merchantTransactionReference} IS NULL
-                 OR p.merchantTransactionReference = :#{#filters.merchantTransactionReference})
+            AND (:#{#filters.merchantTransactionId} IS NULL
+                 OR p.merchantTransactionReference = :#{#filters.merchantTransactionId})
             AND (:submittedFrom IS NULL OR p.submittedAt >= :submittedFrom)
             AND (:submittedTo IS NULL OR p.submittedAt < :submittedTo)
             AND (:completedFrom IS NULL OR p.completedAt >= :completedFrom)

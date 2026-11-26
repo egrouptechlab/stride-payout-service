@@ -8,7 +8,9 @@ import com.stride.shared.dto.PageResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Ops-facing worklist of payouts whose provider outcome is UNKNOWN, oldest first - these are the
@@ -21,6 +23,9 @@ public class PayoutReconciliationService {
     private final PayoutRepository payouts;
 
     public PageResponse<PayoutReconciliationResponse> unknownPayouts(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0 and size must be between 1 and 100");
+        }
         Page<Payout> result = payouts.findByStatusOrderBySubmittedAtAsc(PayoutStatus.UNKNOWN, PageRequest.of(page, size));
         return PageResponse.of(result, this::toResponse);
     }

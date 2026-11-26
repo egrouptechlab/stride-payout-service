@@ -1,6 +1,7 @@
 package com.stride.platform.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 class PayoutReconciliationServiceTest {
     private final PayoutRepository payouts = mock(PayoutRepository.class);
@@ -34,5 +36,19 @@ class PayoutReconciliationServiceTest {
 
         assertThat(result.getContent()).singleElement()
                 .extracting(PayoutReconciliationResponse::getStatus).isEqualTo(PayoutStatus.UNKNOWN);
+    }
+
+    @Test
+    void rejectsNegativePage() {
+        assertThatThrownBy(() -> service.unknownPayouts(-1, 20))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
+    void rejectsSizeOutsideBounds() {
+        assertThatThrownBy(() -> service.unknownPayouts(0, 0))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> service.unknownPayouts(0, 101))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 }
