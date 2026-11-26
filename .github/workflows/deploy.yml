@@ -1,0 +1,136 @@
+name: Deploy
+run-name: Deploy ${{ inputs.environment }} ${{ inputs.image_sha }}
+
+# Points an environment's floating image tag at one of its own already-built images - never
+# rebuilds. CI (ci.yml) starts this automatically for development on every push; production is
+# always started by hand from here (Actions -> Deploy -> Run workflow). Picking an earlier
+# commit's image_sha for the same environment is how a rollback works - there's no separate
+# rollback job.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Which environment to point at the image below'
+        type: choice
+        options:
+          - development
+          - production
+        required: true
+      image_sha:
+        description: "Short git SHA of that environment's already-built image (see Docker Hub tags, e.g. a1b2c3d). An earlier SHA rolls back."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: stridepay/apps:stride-payout-service-${{ inputs.environment }}-${{ inputs.image_sha }}
+  FLOATING_TAG: stridepay/apps:stride-payout-service-${{ inputs.environment }}
+
+jobs:
+  # Runs before the environment's approval gate below, so an approver is never asked to sign off
+  # on a deploy that can't work.
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 'Validate image_sha is a short commit SHA'
+        run: |
+          [[ "${{ inputs.image_sha }}" =~ ^[0-9a-f]{7}$ ]] \
+            || { echo "::error::image_sha must be the 7-character short SHA CI tagged the image with."; exit 1; }
+
+      - name: 'Set up Docker Buildx'
+        uses: docker/setup-buildx-action@v4
+
+      - name: 'Log in to Docker Hub'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: 'Check the image exists'
+        run: |
+          docker buildx imagetools inspect "$IMAGE" > /dev/null \
+            || { echo "::error::No ${{ inputs.environment }} image for ${{ inputs.image_sha }}. CI only builds one when that commit is pushed to the matching branch (development, or main for production)."; exit 1; }
+
+  # 'environment:' below ties this job to a GitHub Environment of the same name, so Settings ->
+  # Environments can require an approver before a production deploy runs - entirely optional and
+  # configured outside this file, not enforced by anything here.
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    steps:
+      - name: 'Set up Docker Buildx'
+        uses: docker/setup-buildx-action@v4
+
+      - name: 'Log in to Docker Hub'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: 'Point the environment tag at this image'
+        run: docker buildx imagetools create --tag "$FLOATING_TAG" "$IMAGE"
+
+      # Portainer watches the floating tag via webhook rather than polling, so nudge it now
+      # instead of waiting for its own poll interval.
+      - name: 'Trigger Portainer development stack'
+        if: inputs.environment == 'development'
+        env:
+          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_DEVELOPMENT }}
+        run: |
+          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
+            echo "::error::PORTAINER_WEBHOOK_DEVELOPMENT secret is not configured."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null \
+            --write-out 'Portainer development stack webhook returned HTTP %{http_code}\n' \
+            --request POST "$PORTAINER_WEBHOOK_URL"
+
+      - name: 'Trigger Portainer production stack'
+        if: inputs.environment == 'production'
+        env:
+          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_PRODUCTION }}
+        run: |
+          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
+            echo "::error::PORTAINER_WEBHOOK_PRODUCTION secret is not configured."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null \
+            --write-out 'Portainer production stack webhook returned HTTP %{http_code}\n' \
+            --request POST "$PORTAINER_WEBHOOK_URL"
+
+      - name: 'Record the deploy'
+        run: echo "Pointed \`${{ inputs.environment }}\` at \`${{ inputs.image_sha }}\`, by $GITHUB_ACTOR." >> "$GITHUB_STEP_SUMMARY"
+
+  # Placeholder for an email notification on deploy outcome. Commented out until the EMAIL_*
+  # secrets below exist and a real recipient/sender are set. To enable: uncomment, add the
+  # secrets, and fill in the `to`/`from` addresses.
+
+#  notify:
+#    needs: deploy
+#    if: always()
+#    runs-on: ubuntu-latest
+#
+#    steps:
+#      - name: 'Send deployment email notification'
+#        uses: dawidd6/action-send-mail@v4
+#        with:
+#          server_address: ${{ secrets.EMAIL_SMTP_SERVER }}
+#          server_port: ${{ secrets.EMAIL_SMTP_PORT }}
+#          username: ${{ secrets.EMAIL_USERNAME }}
+#          password: ${{ secrets.EMAIL_PASSWORD }}
+#          subject: 'Stride Payout Service deploy: ${{ job.status }}'
+#          to: placeholder@example.com
+#          from: 'Stride CI <ci@example.com>'
+#          body: |
+#            Workflow: ${{ github.workflow }}
+#            Run: ${{ github.run_id }}
+#            Environment: ${{ inputs.environment }}
+#            Image SHA: ${{ inputs.image_sha }}

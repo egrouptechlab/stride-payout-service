@@ -1,9 +1,10 @@
 name: Spring Boot Application CI/CD
 
-# Three ways in:
+# Two ways in:
 #   - pull_request: run tests only, for review feedback.
-#   - push to main/development: test, then auto build+push+deploy to the matching environment.
-#   - workflow_dispatch: manual "Run workflow" button, for an on-demand deploy or an image rollback.
+#   - push to main/development: test, then build and push a Docker image for that branch's
+#     environment, tagged with this commit's short SHA. Going live is a separate decision,
+#     made by deploy.yml - see the comment on build-and-push below for why.
 on:
   pull_request:
     branches:
@@ -13,43 +14,18 @@ on:
     branches:
       - main
       - development
-  workflow_dispatch:
-    inputs:
-      # Picks which job below actually runs: build-and-push (deploy) or rollback.
-      action:
-        description: 'Deploy the current branch now, or roll an environment back to a previous image'
-        required: true
-        type: choice
-        default: deploy
-        options:
-          - deploy
-          - rollback
-      # For 'deploy', overrides the branch-based environment mapping; for 'rollback', the stack to repoint.
-      environment:
-        description: 'Target environment'
-        required: true
-        type: choice
-        options:
-          - development
-          - production
-      # Only read by the rollback job; validated there since inputs can't be conditionally required.
-      image_sha:
-        description: 'Rollback only: short git SHA of the image to roll back to (see Docker Hub tags, e.g. a1b2c3d)'
-        required: false
-        type: string
 
 permissions:
   contents: read
 
-# Cancel a superseded run on the same branch so an old push/dispatch can't deploy after a newer one.
+# Cancel a superseded run on the same branch so an old push can't race a newer one.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Compiles and runs the test suite. Skipped for a rollback dispatch since no code is rebuilt there.
+  # Compiles and runs the test suite.
   test:
-    if: github.event_name != 'workflow_dispatch' || inputs.action == 'deploy'
     runs-on: ubuntu-latest
 
     steps:
@@ -95,22 +71,19 @@ jobs:
             build/test-results/test
           if-no-files-found: warn
 
-  # Builds the Docker image and deploys it: runs on a push to main/development, or a manual
-  # workflow_dispatch deploy. `if` is overridden below, so success() re-adds the implicit
-  # "only run if `test` passed" check that a custom `if` would otherwise drop.
+  # Builds the jar and a Docker image for the pushed branch's environment (main -> production,
+  # development -> development), with the Spring profile baked in via the Dockerfile's
+  # SPRING_PROFILE build-arg. Because the profile is baked in at build time, an image built for
+  # one environment can never be promoted to the other - each environment gets its own image per
+  # commit, tagged "<service>-<environment>-<sha>". deploy.yml only ever re-points an
+  # environment's floating tag at one of *that same environment's* already-built images, so a
+  # "rollback" is just deploying an earlier commit's image for the same environment again.
   build-and-push:
     needs: test
-    if: |
-      success() &&
-      (
-        (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'development')) ||
-        (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
-      )
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'development')
     runs-on: ubuntu-latest
-    # Single source of truth for which environment this run targets: the dispatch input when
-    # manually triggered (so any branch can be deployed to either environment), otherwise the branch.
     env:
-      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || (github.ref_name == 'main' && 'production' || 'development') }}
+      TARGET_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
 
     steps:
       - name: 'Check out repository'
@@ -135,8 +108,9 @@ jobs:
       - name: 'Make gradlew executable'
         run: chmod +x ./gradlew
 
-      - name: 'Build with Gradle'
-        run: ./gradlew build
+      # The test job already ran the tests; this build only needs a jar to containerize.
+      - name: 'Build the jar'
+        run: ./gradlew --no-daemon bootJar
 
       - name: 'Compute short SHA'
         id: vars
@@ -157,124 +131,28 @@ jobs:
           context: .
           file: ./docker/Dockerfile
           push: true
-          # Two tags per build: the floating environment tag Portainer tracks, and an immutable
-          # <sha>-tagged copy that's never overwritten, so a later rollback has something to target.
-          tags: |
-            stridepay/apps:stride-payout-service-${{ env.TARGET_ENV }}
-            stridepay/apps:stride-payout-service-${{ steps.vars.outputs.sha_short }}
+          tags: stridepay/apps:stride-payout-service-${{ env.TARGET_ENV }}-${{ steps.vars.outputs.sha_short }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
             SPRING_PROFILE=${{ env.TARGET_ENV }}
 
-      # Only one of the next two steps runs per job, based on TARGET_ENV, each firing the
-      # Portainer webhook that tells that stack to pull and redeploy the tag just pushed above.
-      - name: 'Trigger Portainer development stack'
-        if: env.TARGET_ENV == 'development'
-        env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_DEVELOPMENT }}
-        run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_DEVELOPMENT secret is not configured."
-            exit 1
-          fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer development stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
-
-      - name: 'Trigger Portainer production stack'
-        if: env.TARGET_ENV == 'production'
-        env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_PRODUCTION }}
-        run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_PRODUCTION secret is not configured."
-            exit 1
-          fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer production stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
-
-  # Placeholder for an email notification on deploy/rollback outcome. Disabled (`if: false`) until
-  # the EMAIL_* secrets below exist and a real recipient/sender are set. To enable: add the
-  # secrets, change `if: false` to `if: always()`, and fill in the `to`/`from` addresses.
-
-#  notify:
-#    needs: [build-and-push, rollback]
-#    if: false
-#    runs-on: ubuntu-latest
-#
-#    steps:
-#      - name: 'Send deployment email notification'
-#        uses: dawidd6/action-send-mail@v4
-#        with:
-#          server_address: ${{ secrets.EMAIL_SMTP_SERVER }}
-#          server_port: ${{ secrets.EMAIL_SMTP_PORT }}
-#          username: ${{ secrets.EMAIL_USERNAME }}
-#          password: ${{ secrets.EMAIL_PASSWORD }}
-#          subject: 'Stride Payout Service deployment: ${{ job.status }}'
-#          to: placeholder@example.com
-#          from: 'Stride CI <ci@example.com>'
-#          body: |
-#            Workflow: ${{ github.workflow }}
-#            Run: ${{ github.run_id }}
-#            Branch/ref: ${{ github.ref_name }}
-#            Trigger: ${{ github.event_name }}
-
-  # Repoints an environment at a previously-built image instead of rebuilding from source.
-  # Note: this only reverts the running container image — it never reverts database migrations
-  # (Flyway only migrates forward), so check that the target image is still schema-compatible first.
-  rollback:
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+  # development goes live on every push, automatically; production always waits for someone to
+  # run deploy.yml by hand (Actions -> Deploy -> Run workflow). Starting it as its own run, rather
+  # than deploying inline here, keeps the Actions -> Deploy history as the complete record of
+  # every go-live and rollback, for both environments, in one place.
+  deploy-development:
+    needs: build-and-push
+    if: github.ref_name == 'development'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
 
     steps:
-      # image_sha can't be marked conditionally-required at the input level, so check it here.
-      - name: 'Validate inputs'
-        run: |
-          if [ -z "${{ inputs.image_sha }}" ]; then
-            echo "::error::image_sha is required when action is 'rollback'."
-            exit 1
-          fi
-
-      - name: 'Log in to Docker Hub'
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
-
-      # Re-tags the chosen <sha> image as the environment's floating tag and pushes that tag back,
-      # so Portainer's webhook-triggered pull below fetches the rolled-back image.
-      - name: 'Re-tag target image as environment tag'
-        run: |
-          SOURCE="stridepay/apps:stride-payout-service-${{ inputs.image_sha }}"
-          TARGET="stridepay/apps:stride-payout-service-${{ inputs.environment }}"
-          docker pull "$SOURCE"
-          docker tag "$SOURCE" "$TARGET"
-          docker push "$TARGET"
-
-      - name: 'Trigger Portainer development stack'
-        if: inputs.environment == 'development'
+      - name: 'Start the deploy workflow'
         env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_DEVELOPMENT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_DEVELOPMENT secret is not configured."
-            exit 1
-          fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer development stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
-
-      - name: 'Trigger Portainer production stack'
-        if: inputs.environment == 'production'
-        env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_PRODUCTION }}
-        run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_PRODUCTION secret is not configured."
-            exit 1
-          fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer production stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
+          SHA_SHORT=$(echo "${{ github.sha }}" | cut -c1-7)
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref development \
+            -f environment=development -f image_sha="$SHA_SHORT"
