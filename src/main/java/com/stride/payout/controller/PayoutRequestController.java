@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
  * does; a caller cannot choose another merchant in the request body.
  */
 @RestController
-@RequestMapping("/payouts")
+@RequestMapping("/payout")
 @RequiredArgsConstructor
 public class PayoutRequestController {
     private final PayoutRequestService requests;
