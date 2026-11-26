@@ -1,12 +1,18 @@
 package com.stride.payout.service;
 
+import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.shared.dto.PageResponse;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +35,31 @@ public class PayoutLookupService {
      */
     public PayoutSummaryResponse get(Long organisationId, UUID payoutId) {
         return summary(ownedPayout(organisationId, payoutId));
+    }
+
+    /**
+     * Lists the merchant's own payouts against the given filter/pagination criteria. A date-only
+     * bound is converted to a start/end-of-day {@code LocalDateTime} before it can compare
+     * against {@code submittedAt}/{@code completedAt}: a {@code *To} date includes the whole of
+     * that day, via an exclusive upper bound one day later.
+     */
+    public PageResponse<PayoutSummaryResponse> list(Long organisationId, PayoutFilterDto filters) {
+        Merchant merchant = merchant(organisationId);
+        LocalDateTime submittedFrom = startOfDay(filters.getSubmittedFrom());
+        LocalDateTime submittedTo = endOfDayExclusive(filters.getSubmittedTo());
+        LocalDateTime completedFrom = startOfDay(filters.getCompletedFrom());
+        LocalDateTime completedTo = endOfDayExclusive(filters.getCompletedTo());
+        Page<Payout> page = payouts.findWithFilters(merchant.getId(), filters, submittedFrom, submittedTo,
+                completedFrom, completedTo, PageRequest.of(filters.getPage(), filters.getSize()));
+        return PageResponse.of(page, this::summary);
+    }
+
+    private LocalDateTime startOfDay(LocalDate date) {
+        return date == null ? null : date.atStartOfDay();
+    }
+
+    private LocalDateTime endOfDayExclusive(LocalDate date) {
+        return date == null ? null : date.plusDays(1).atStartOfDay();
     }
 
     /**

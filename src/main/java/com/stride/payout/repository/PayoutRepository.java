@@ -1,12 +1,17 @@
 package com.stride.payout.repository;
 
+import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.model.Payout;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Loads payouts by merchant origin reference for idempotency and by public ID for owned status
@@ -19,4 +24,33 @@ public interface PayoutRepository extends JpaRepository<Payout, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payout p WHERE p.id = :id")
     Optional<Payout> findByIdForUpdate(Long id);
+
+    /**
+     * Merchant-scoped, filtered listing. {@code merchantId} and the date bounds are bound
+     * separately from {@code filters} - the caller resolves and owns each outside the DTO a
+     * request can populate (the date bounds also need converting from the DTO's date-only range
+     * to a start/end-of-day {@code LocalDateTime} before they can compare against
+     * {@code submittedAt}/{@code completedAt}), so neither can be supplied by caller input.
+     */
+    @Query("""
+            SELECT p FROM Payout p
+            WHERE p.merchantId = :merchantId
+            AND (:#{#filters.status} IS NULL OR p.status = :#{#filters.status})
+            AND (:#{#filters.destinationType} IS NULL OR p.destinationType = :#{#filters.destinationType})
+            AND (:#{#filters.payoutAccountId} IS NULL OR p.payoutAccountId = :#{#filters.payoutAccountId})
+            AND (:#{#filters.merchantServiceId} IS NULL OR p.merchantServiceId = :#{#filters.merchantServiceId})
+            AND (:#{#filters.merchantTransactionReference} IS NULL
+                 OR p.merchantTransactionReference = :#{#filters.merchantTransactionReference})
+            AND (:submittedFrom IS NULL OR p.submittedAt >= :submittedFrom)
+            AND (:submittedTo IS NULL OR p.submittedAt < :submittedTo)
+            AND (:completedFrom IS NULL OR p.completedAt >= :completedFrom)
+            AND (:completedTo IS NULL OR p.completedAt < :completedTo)
+            AND (:#{#filters.minAmount} IS NULL OR p.amount >= :#{#filters.minAmount})
+            AND (:#{#filters.maxAmount} IS NULL OR p.amount <= :#{#filters.maxAmount})
+            ORDER BY p.createdAt DESC
+            """)
+    Page<Payout> findWithFilters(@Param("merchantId") Long merchantId, @Param("filters") PayoutFilterDto filters,
+            @Param("submittedFrom") LocalDateTime submittedFrom, @Param("submittedTo") LocalDateTime submittedTo,
+            @Param("completedFrom") LocalDateTime completedFrom, @Param("completedTo") LocalDateTime completedTo,
+            Pageable pageable);
 }

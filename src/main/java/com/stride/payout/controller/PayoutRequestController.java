@@ -1,8 +1,10 @@
 package com.stride.payout.controller;
 
 import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.dto.PayoutSummaryResponse;
+import com.stride.shared.dto.PageResponse;
 import com.stride.shared.dto.TokenClaims;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
@@ -49,6 +51,14 @@ public class PayoutRequestController {
     @GetMapping("/{payoutId}")
     public PayoutSummaryResponse get(@PathVariable UUID payoutId, Authentication authentication) {
         return lookups.get(organisationId(authentication), payoutId);
+    }
+
+    /**
+     * Lists the caller's own payouts against the given filter/pagination criteria.
+     */
+    @GetMapping
+    public PageResponse<PayoutSummaryResponse> list(@Valid PayoutFilterDto filters, Authentication authentication) {
+        return lookups.list(organisationId(authentication), filters);
     }
 
     private Long organisationId(Authentication authentication) {
