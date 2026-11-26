@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.stride.payout.advice.PayoutRequestExceptionHandler;
 import com.stride.payout.provider.spi.ProviderDisabledException;
+import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
 import com.stride.shared.advice.GlobalExceptionHandler;
 import com.stride.shared.dto.TokenClaims;
@@ -22,12 +23,13 @@ class PayoutProviderDisabledResponseTest {
     @Test
     void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
         var service = mock(PayoutRequestService.class);
-        when(service.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
+        var lookups = mock(PayoutLookupService.class);
+        when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
         var claims = mock(TokenClaims.class);
         when(claims.getOrganisationId()).thenReturn(1001L);
         var authentication = new UsernamePasswordAuthenticationToken("1", null, List.of());
         authentication.setDetails(claims);
-        var mvc = MockMvcBuilders.standaloneSetup(new PayoutRequestController(service))
+        var mvc = MockMvcBuilders.standaloneSetup(new PayoutRequestController(service, lookups))
                 .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
                 .build();
 

@@ -2,7 +2,9 @@ package com.stride.payout.controller;
 
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.shared.dto.TokenClaims;
+import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -28,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class PayoutRequestController {
     private final PayoutRequestService requests;
+    private final PayoutLookupService lookups;
 
     /**
      * Submits a merchant request using the organization ID from trusted authentication details.
@@ -44,8 +47,8 @@ public class PayoutRequestController {
      * ID belonging to another merchant is returned as not found.
      */
     @GetMapping("/{payoutId}")
-    public PayoutRequestResponse get(@PathVariable UUID payoutId, Authentication authentication) {
-        return requests.get(organisationId(authentication), payoutId);
+    public PayoutSummaryResponse get(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.get(organisationId(authentication), payoutId);
     }
 
     private Long organisationId(Authentication authentication) {

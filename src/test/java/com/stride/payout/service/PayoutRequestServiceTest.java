@@ -84,19 +84,6 @@ class PayoutRequestServiceTest {
         verifyNoInteractions(dispatch);
     }
 
-    @Test
-    void readsOnlyPayoutsOwnedByClaimedMerchant() {
-        Merchant merchant = new Merchant();
-        merchant.setId(5L);
-        UUID payoutId = UUID.randomUUID();
-        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-        when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.get(12L, payoutId))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        verify(payouts).findByPublicIdAndMerchantId(payoutId, 5L);
-    }
-
     private CreatePayoutRequest request() {
         CreatePayoutRequest request = new CreatePayoutRequest();
         request.setMerchantTransactionId("merchant-1");

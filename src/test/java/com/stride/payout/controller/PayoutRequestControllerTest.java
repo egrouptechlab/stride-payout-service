@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
 import com.stride.shared.dto.TokenClaims;
 import java.util.UUID;
@@ -18,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestControllerTest {
     private final PayoutRequestService service = mock(PayoutRequestService.class);
-    private final PayoutRequestController controller = new PayoutRequestController(service);
+    private final PayoutLookupService lookups = mock(PayoutLookupService.class);
+    private final PayoutRequestController controller = new PayoutRequestController(service, lookups);
 
     @Test
     void submitsForAuthenticatedOrganisation() {

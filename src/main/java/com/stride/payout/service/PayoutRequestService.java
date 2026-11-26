@@ -8,7 +8,6 @@ import com.stride.payout.model.Payout;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PayoutRepository;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -17,8 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Resolves the merchant from the caller's organisation claim and translates API input into the
- * same request handled for Collection messages. The service code is scoped to that merchant;
- * status reads also require ownership of the public payout ID.
+ * same request handled for Collection messages. The service code is scoped to that merchant.
+ * Read-only lookups (get-by-id, list, per-payout detail) live in {@link PayoutLookupService}.
  */
 @Service
 @RequiredArgsConstructor
@@ -49,17 +48,6 @@ public class PayoutRequestService {
         dispatch.accept(toEvent(merchant, service.getId(), request));
         Payout payout = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId()).orElseThrow();
-        return response(payout);
-    }
-
-    /**
-     * Looks up a public payout ID under the merchant resolved from the organisation claim. A
-     * missing row or a payout owned by another merchant produces the same not-found response.
-     */
-    public PayoutRequestResponse get(Long organisationId, UUID payoutId) {
-        Merchant merchant = merchant(organisationId);
-        Payout payout = payouts.findByPublicIdAndMerchantId(payoutId, merchant.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
         return response(payout);
     }
 
