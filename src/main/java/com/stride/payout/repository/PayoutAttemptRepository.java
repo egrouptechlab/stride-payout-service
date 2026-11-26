@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.Query;
  */
 public interface PayoutAttemptRepository extends JpaRepository<PayoutAttempt, Long> {
     Optional<PayoutAttempt> findByPayoutIdAndAttemptNumber(Long payoutId, Integer attemptNumber);
+    List<PayoutAttempt> findByPayoutIdOrderByAttemptNumberAsc(Long payoutId);
     Optional<PayoutAttempt> findBySourceAccountIdAndProviderCorrelationId(Long accountId, String correlationId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

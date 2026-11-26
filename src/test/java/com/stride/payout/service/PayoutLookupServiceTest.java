@@ -8,12 +8,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.dto.PageResponse;
 import java.math.BigDecimal;
@@ -32,7 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
 class PayoutLookupServiceTest {
     private final MerchantRepository merchants = mock(MerchantRepository.class);
     private final PayoutRepository payouts = mock(PayoutRepository.class);
-    private final PayoutLookupService service = new PayoutLookupService(merchants, payouts);
+    private final PayoutAttemptRepository attemptRepository = mock(PayoutAttemptRepository.class);
+    private final PayoutLookupService service = new PayoutLookupService(merchants, payouts, attemptRepository);
 
     @Test
     void readsOnlyPayoutsOwnedByClaimedMerchant() {
@@ -105,5 +110,65 @@ class PayoutLookupServiceTest {
         ArgumentCaptor<LocalDateTime> submittedTo = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(payouts).findWithFilters(any(), any(), any(), submittedTo.capture(), any(), any(), any());
         assertThat(submittedTo.getValue()).isEqualTo(LocalDateTime.of(2026, 11, 21, 0, 0));
+    }
+
+    @Test
+    void rejectsAttemptsForUnownedPayout() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        UUID payoutId = UUID.randomUUID();
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.attempts(12L, payoutId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    @Test
+    void returnsEmptyAttemptsForPayoutNotYetDispatched() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(attemptRepository.findByPayoutIdOrderByAttemptNumberAsc(9L)).thenReturn(List.of());
+
+        assertThat(service.attempts(12L, payout.getPublicId())).isEmpty();
+    }
+
+    @Test
+    void mapsAttemptFields() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        PayoutAttempt attempt = new PayoutAttempt();
+        attempt.setAttemptNumber(2);
+        attempt.setProviderCode("SAF_KE");
+        attempt.setState(PayoutAttemptState.SETTLED);
+        attempt.setResponseCode("0");
+        attempt.setResponseDescription("Success");
+        attempt.setStartedAt(LocalDateTime.of(2026, 11, 20, 10, 0));
+        attempt.setRespondedAt(LocalDateTime.of(2026, 11, 20, 10, 1));
+        attempt.setTryCount(1);
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(attemptRepository.findByPayoutIdOrderByAttemptNumberAsc(9L)).thenReturn(List.of(attempt));
+
+        List<PayoutAttemptResponse> result = service.attempts(12L, payout.getPublicId());
+
+        assertThat(result).singleElement().satisfies(a -> {
+            assertThat(a.getAttemptNumber()).isEqualTo(2);
+            assertThat(a.getProviderCode()).isEqualTo("SAF_KE");
+            assertThat(a.getState()).isEqualTo(PayoutAttemptState.SETTLED);
+            assertThat(a.getResponseCode()).isEqualTo("0");
+            assertThat(a.getResponseDescription()).isEqualTo("Success");
+            assertThat(a.getStartedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 0));
+            assertThat(a.getRespondedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 1));
+            assertThat(a.getTryCount()).isEqualTo(1);
+        });
     }
 }

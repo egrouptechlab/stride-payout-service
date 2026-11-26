@@ -1,6 +1,7 @@
 package com.stride.payout.controller;
 
 import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.dto.PayoutSummaryResponse;
@@ -9,6 +10,7 @@ import com.stride.shared.dto.TokenClaims;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -59,6 +61,14 @@ public class PayoutRequestController {
     @GetMapping
     public PageResponse<PayoutSummaryResponse> list(@Valid PayoutFilterDto filters, Authentication authentication) {
         return lookups.list(organisationId(authentication), filters);
+    }
+
+    /**
+     * Lists the caller's own payout's provider submissions, oldest first.
+     */
+    @GetMapping("/{payoutId}/attempts")
+    public List<PayoutAttemptResponse> attempts(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.attempts(organisationId(authentication), payoutId);
     }
 
     private Long organisationId(Authentication authentication) {

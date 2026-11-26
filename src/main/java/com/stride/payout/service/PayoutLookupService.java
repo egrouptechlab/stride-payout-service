@@ -1,14 +1,18 @@
 package com.stride.payout.service;
 
+import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -28,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PayoutLookupService {
     private final MerchantRepository merchants;
     private final PayoutRepository payouts;
+    private final PayoutAttemptRepository attemptRepository;
 
     /**
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
@@ -60,6 +65,23 @@ public class PayoutLookupService {
 
     private LocalDateTime endOfDayExclusive(LocalDate date) {
         return date == null ? null : date.plusDays(1).atStartOfDay();
+    }
+
+    /**
+     * Lists every provider submission for a payout, oldest first. A payout the dispatch worker
+     * has not yet picked up has none; this returns an empty list, not an error.
+     */
+    public List<PayoutAttemptResponse> attempts(Long organisationId, UUID payoutId) {
+        Payout payout = ownedPayout(organisationId, payoutId);
+        return attemptRepository.findByPayoutIdOrderByAttemptNumberAsc(payout.getId()).stream()
+                .map(this::attemptResponse)
+                .toList();
+    }
+
+    private PayoutAttemptResponse attemptResponse(PayoutAttempt attempt) {
+        return new PayoutAttemptResponse(attempt.getAttemptNumber(), attempt.getProviderCode(), attempt.getState(),
+                attempt.getResponseCode(), attempt.getResponseDescription(), attempt.getStartedAt(),
+                attempt.getRespondedAt(), attempt.getTryCount());
     }
 
     /**
