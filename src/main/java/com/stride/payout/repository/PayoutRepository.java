@@ -1,6 +1,7 @@
 package com.stride.payout.repository;
 
 import com.stride.payout.dto.PayoutFilterDto;
+import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Payout;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -53,4 +54,7 @@ public interface PayoutRepository extends JpaRepository<Payout, Long> {
             @Param("submittedFrom") LocalDateTime submittedFrom, @Param("submittedTo") LocalDateTime submittedTo,
             @Param("completedFrom") LocalDateTime completedFrom, @Param("completedTo") LocalDateTime completedTo,
             Pageable pageable);
+
+    /** Ops-facing reconciliation worklist: oldest in-flight payout of the given status first. */
+    Page<Payout> findByStatusOrderBySubmittedAtAsc(PayoutStatus status, Pageable pageable);
 }

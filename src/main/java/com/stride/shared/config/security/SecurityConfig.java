@@ -30,11 +30,12 @@ public class SecurityConfig {
     };
 
     /**
-     * Collection dashboard configuration routes — still {@code authenticated()} below, just by
-     * {@link DashboardApiKeyFilter} instead of {@link HeaderAuthFilter}/CAS. Not in
-     * {@link #UNAUTHENTICATED_PATHS}: those are a true {@code permitAll()}, these are not.
+     * Collection dashboard configuration routes and ops-only payout reconciliation routes — still
+     * {@code authenticated()} below, just by {@link DashboardApiKeyFilter} instead of
+     * {@link HeaderAuthFilter}/CAS. Not in {@link #UNAUTHENTICATED_PATHS}: those are a true
+     * {@code permitAll()}, these are not.
      */
-    static final String[] DASHBOARD_PATHS = {"/v1/config/**"};
+    static final String[] DASHBOARD_PATHS = {"/v1/config/**", "/v1/ops/**"};
 
     private final HeaderAuthFilter headerAuthFilter;
     private final DashboardApiKeyFilter dashboardApiKeyFilter;

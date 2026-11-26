@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.List;
 import lombok.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -19,15 +20,15 @@ import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Authenticates dashboard configuration routes with {@code X-Dashboard-Api-Key} instead of
- * user claims. A valid key establishes the shared {@code dashboard} principal with
- * {@code ROLE_DASHBOARD}; these requests have no per-user identity.
+ * Authenticates dashboard configuration and ops reconciliation routes ({@link
+ * SecurityConfig#DASHBOARD_PATHS}) with {@code X-Dashboard-Api-Key} instead of user claims. A
+ * valid key establishes the shared {@code dashboard} principal with {@code ROLE_DASHBOARD}; these
+ * requests have no per-user identity.
  */
 @Component
 @Slf4j
 public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
-    private static final String DASHBOARD_PATH_PATTERN = "/v1/config/**";
     private static final String API_KEY_HEADER = "X-Dashboard-Api-Key";
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
@@ -39,7 +40,8 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        return !PATH_MATCHER.match(DASHBOARD_PATH_PATTERN, request.getServletPath());
+        String path = request.getServletPath();
+        return Arrays.stream(SecurityConfig.DASHBOARD_PATHS).noneMatch(pattern -> PATH_MATCHER.match(pattern, path));
     }
 
     @Override
