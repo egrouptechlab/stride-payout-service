@@ -17,12 +17,14 @@ import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
+import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.model.MerchantPayoutAccount;
 import com.stride.payout.model.PaymentProvider;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantPayoutAccountRepository;
@@ -32,6 +34,7 @@ import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.shared.dto.PageResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,9 +58,10 @@ class PayoutLookupServiceTest {
     private final PayoutAccountRepository payoutAccountRepository = mock(PayoutAccountRepository.class);
     private final CurrencyRepository currencyRepository = mock(CurrencyRepository.class);
     private final PaymentProviderRepository paymentProviderRepository = mock(PaymentProviderRepository.class);
+    private final ProviderPayoutCallbackRepository callbackRepository = mock(ProviderPayoutCallbackRepository.class);
     private final PayoutLookupService service = new PayoutLookupService(
             merchants, payouts, attemptRepository, chargeRepository, assignmentRepository,
-            payoutAccountRepository, currencyRepository, paymentProviderRepository);
+            payoutAccountRepository, currencyRepository, paymentProviderRepository, callbackRepository);
 
     @Test
     void readsOnlyPayoutsOwnedByClaimedMerchant() {
@@ -292,5 +296,66 @@ class PayoutLookupServiceTest {
             assertThat(a.getProviderCode()).isEqualTo("SAF_KE");
             assertThat(a.getAssignmentStatus()).isEqualTo("ACTIVE");
         });
+    }
+
+    @Test
+    void rejectsCallbacksForUnownedPayout() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        UUID payoutId = UUID.randomUUID();
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.callbacks(12L, payoutId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    @Test
+    void returnsEmptyCallbacksForPayoutWithNoneYetReceived() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of());
+
+        assertThat(service.callbacks(12L, payout.getPublicId())).isEmpty();
+    }
+
+    @Test
+    void mapsCallbackFields() {
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        Payout payout = new Payout();
+        payout.setId(9L);
+        payout.setPublicId(UUID.randomUUID());
+        ProviderPayoutCallback callback = new ProviderPayoutCallback();
+        callback.setMessageType("B2C_RESULT");
+        callback.setProviderRequestId("req-1");
+        callback.setProviderTransactionId("txn-1");
+        callback.setResultCode("0");
+        callback.setDecision("MATCHED");
+        callback.setReasonCode("OK");
+        callback.setCreatedAt(LocalDateTime.of(2026, 11, 20, 10, 0));
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+        when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of(callback));
+
+        List<PayoutCallbackResponse> result = service.callbacks(12L, payout.getPublicId());
+
+        assertThat(result).singleElement().satisfies(c -> {
+            assertThat(c.getMessageType()).isEqualTo("B2C_RESULT");
+            assertThat(c.getProviderRequestId()).isEqualTo("req-1");
+            assertThat(c.getProviderTransactionId()).isEqualTo("txn-1");
+            assertThat(c.getResultCode()).isEqualTo("0");
+            assertThat(c.getDecision()).isEqualTo("MATCHED");
+            assertThat(c.getReasonCode()).isEqualTo("OK");
+            assertThat(c.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 0));
+        });
+        assertThat(PayoutCallbackResponse.class.getDeclaredMethods())
+                .extracting(java.lang.reflect.Method::getName)
+                .doesNotContain("getPayload", "getPayloadSha256");
     }
 }

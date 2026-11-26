@@ -16,4 +16,6 @@ public interface ProviderPayoutCallbackRepository extends JpaRepository<Provider
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<ProviderPayoutCallback> findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(
             Long accountId, String correlationId, String decision);
+
+    List<ProviderPayoutCallback> findByPayoutIdOrderByIdAsc(Long payoutId);
 }

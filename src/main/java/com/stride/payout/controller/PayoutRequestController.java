@@ -3,6 +3,7 @@ package com.stride.payout.controller;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutRequestResponse;
@@ -87,6 +88,14 @@ public class PayoutRequestController {
     @GetMapping("/accounts")
     public List<MerchantPayoutAccountResponse> accounts(Authentication authentication) {
         return lookups.accounts(organisationId(authentication));
+    }
+
+    /**
+     * Lists the caller's own payout's provider callbacks, in the order received.
+     */
+    @GetMapping("/{payoutId}/callbacks")
+    public List<PayoutCallbackResponse> callbacks(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.callbacks(organisationId(authentication), payoutId);
     }
 
     private Long organisationId(Authentication authentication) {

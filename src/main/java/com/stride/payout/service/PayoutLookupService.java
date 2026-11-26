@@ -2,6 +2,7 @@ package com.stride.payout.service;
 
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
@@ -13,6 +14,7 @@ import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
@@ -21,6 +23,7 @@ import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,6 +56,7 @@ public class PayoutLookupService {
     private final PayoutAccountRepository payoutAccountRepository;
     private final CurrencyRepository currencyRepository;
     private final PaymentProviderRepository paymentProviderRepository;
+    private final ProviderPayoutCallbackRepository callbackRepository;
 
     /**
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
@@ -175,5 +179,21 @@ public class PayoutLookupService {
                 payout.getDestinationAccount(), payout.getPayoutAccountId(), payout.getMerchantServiceId(),
                 payout.getAmount(), payout.getCurrency(), payout.getCustomerCharges(), payout.getMerchantCharges(),
                 payout.getSubmittedAt(), payout.getCompletedAt());
+    }
+
+    /**
+     * Lists every provider callback received for a payout, in the order received.
+     */
+    public List<PayoutCallbackResponse> callbacks(Long organisationId, UUID payoutId) {
+        Payout payout = ownedPayout(organisationId, payoutId);
+        return callbackRepository.findByPayoutIdOrderByIdAsc(payout.getId()).stream()
+                .map(this::callbackResponse)
+                .toList();
+    }
+
+    private PayoutCallbackResponse callbackResponse(ProviderPayoutCallback callback) {
+        return new PayoutCallbackResponse(callback.getMessageType(), callback.getProviderRequestId(),
+                callback.getProviderTransactionId(), callback.getResultCode(), callback.getDecision(),
+                callback.getReasonCode(), callback.getCreatedAt());
     }
 }
