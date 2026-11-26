@@ -93,12 +93,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -152,12 +152,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -209,12 +209,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -261,15 +261,301 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts/{{payoutId}}",
+              "raw": "{{baseUrl}}/payout/{{payoutId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts",
+                "payout",
                 "{{payoutId}}"
               ]
             }
+          }
+        },
+        {
+          "name": "List payouts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('page response shape', function () { const j = pm.response.json(); pm.expect(j).to.have.property('content'); pm.expect(j).to.have.property('totalElements'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout"
+              ]
+            },
+            "description": "Filtered, paginated payout list for the caller's own merchant. All filters are optional query params: status, destinationType, payoutAccountId, merchantServiceId, merchantTransactionId, submittedFrom/submittedTo, completedFrom/completedTo (dates), minAmount/maxAmount, page, size."
+          }
+        },
+        {
+          "name": "List payouts - filtered by status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout?status=SUCCESS&size=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "SUCCESS"
+                },
+                {
+                  "key": "size",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Same route as 'List payouts' with a status + size filter applied."
+          }
+        },
+        {
+          "name": "Get payout attempts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('array response', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/{{payoutId}}/attempts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "{{payoutId}}",
+                "attempts"
+              ]
+            },
+            "description": "Per-payout provider submission timeline, oldest first. Empty array for a payout the dispatch worker hasn't picked up yet."
+          }
+        },
+        {
+          "name": "Get payout charges",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('array response', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/{{payoutId}}/charges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "{{payoutId}}",
+                "charges"
+              ]
+            },
+            "description": "Charge lines applied to the payout at creation time."
+          }
+        },
+        {
+          "name": "Get payout callbacks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('array response', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/{{payoutId}}/callbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "{{payoutId}}",
+                "callbacks"
+              ]
+            },
+            "description": "Provider callbacks received for the payout, in the order received. Never includes the raw payload/payloadSha256."
+          }
+        },
+        {
+          "name": "List merchant payout accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('array response', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "accounts"
+              ]
+            },
+            "description": "The caller's own merchant's assigned payout sources, joined with account/currency/provider details."
           }
         },
         {
@@ -305,12 +591,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts/{{payoutId}}",
+              "raw": "{{baseUrl}}/payout/{{payoutId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts",
+                "payout",
                 "{{payoutId}}"
               ]
             }
@@ -354,12 +640,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -411,12 +697,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -453,12 +739,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -489,12 +775,12 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/payouts/00000000-0000-0000-0000-000000000001",
+              "raw": "{{baseUrl}}/payout/00000000-0000-0000-0000-000000000001",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts",
+                "payout",
                 "00000000-0000-0000-0000-000000000001"
               ]
             }
@@ -793,12 +1079,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -860,12 +1146,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -927,12 +1213,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -994,12 +1280,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -1061,12 +1347,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -1127,12 +1413,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts",
+              "raw": "{{baseUrl}}/payout",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts"
+                "payout"
               ]
             },
             "body": {
@@ -1184,12 +1470,12 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/payouts/{{imPayoutId}}",
+              "raw": "{{baseUrl}}/payout/{{imPayoutId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payouts",
+                "payout",
                 "{{imPayoutId}}"
               ]
             }
@@ -2642,6 +2928,122 @@
         }
       ],
       "description": "Create/update/delete requests change local data. Run Fee plans before Fee plan tiers, and Charge types before Merchant service charges."
+    },
+    {
+      "name": "Ops reconciliation (X-Dashboard-Api-Key)",
+      "item": [
+        {
+          "name": "List UNKNOWN payouts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('ok envelope wraps a page response', function () { const j = pm.response.json(); pm.expect(j.payload).to.have.property('content'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/ops/payouts/unknown",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "ops",
+                "payouts",
+                "unknown"
+              ]
+            },
+            "description": "Ops-only worklist of payouts stuck with an UNKNOWN provider outcome, oldest first. Authenticated the same way as /v1/config/** - by X-Dashboard-Api-Key, not merchant proxy claims."
+          }
+        },
+        {
+          "name": "Reject missing API key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/ops/payouts/unknown",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "ops",
+                "payouts",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject size outside bounds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.be.oneOf([400]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/ops/payouts/unknown?size=1000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "ops",
+                "payouts",
+                "unknown"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "1000"
+                }
+              ]
+            },
+            "description": "size > 100 must be rejected with 400, not silently load every UNKNOWN payout."
+          }
+        }
+      ]
     }
   ],
   "variable": [
