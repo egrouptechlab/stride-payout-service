@@ -27,6 +27,9 @@ permissions:
 env:
   IMAGE: stridepay/apps:stride-payout-service-${{ inputs.environment }}-${{ inputs.image_sha }}
   FLOATING_TAG: stridepay/apps:stride-payout-service-${{ inputs.environment }}
+  # Matches docker/service.yml's container_name - how the verification steps below find the
+  # actual running container through the Portainer API, with nothing hardcoded per environment.
+  CONTAINER_NAME: stride-payout-service-${{ inputs.environment }}
 
 jobs:
   # Runs before the environment's approval gate below, so an approver is never asked to sign off
@@ -75,6 +78,62 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
 
+      # development and production are separate Portainer instances, so the URL and token are
+      # picked per environment, same split as the PORTAINER_WEBHOOK_* secrets below.
+      - name: 'Resolve Portainer connection for this environment'
+        run: |
+          if [ "${{ inputs.environment }}" = "production" ]; then
+            PORTAINER_URL="${{ secrets.PORTAINER_URL_PRODUCTION }}"
+            PORTAINER_API_TOKEN="${{ secrets.PORTAINER_API_TOKEN_PRODUCTION }}"
+          else
+            PORTAINER_URL="${{ secrets.PORTAINER_URL_DEVELOPMENT }}"
+            PORTAINER_API_TOKEN="${{ secrets.PORTAINER_API_TOKEN_DEVELOPMENT }}"
+          fi
+
+          [ -n "$PORTAINER_URL" ] \
+            || { echo "::error::PORTAINER_URL_${{ inputs.environment == 'production' && 'PRODUCTION' || 'DEVELOPMENT' }} secret is not configured."; exit 1; }
+          [ -n "$PORTAINER_API_TOKEN" ] \
+            || { echo "::error::PORTAINER_API_TOKEN_${{ inputs.environment == 'production' && 'PRODUCTION' || 'DEVELOPMENT' }} secret is not configured."; exit 1; }
+
+          echo "::add-mask::$PORTAINER_API_TOKEN"
+          echo "PORTAINER_URL=${PORTAINER_URL%/}" >> "$GITHUB_ENV"
+          echo "PORTAINER_API_TOKEN=$PORTAINER_API_TOKEN" >> "$GITHUB_ENV"
+
+      # Each Portainer instance here manages exactly one Docker host, so its one endpoint is the
+      # right one - nothing to pick between.
+      - name: 'Resolve Portainer endpoint id'
+        run: |
+          ENDPOINT_ID=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$PORTAINER_URL/api/endpoints" | jq -r '.[0].Id // .[0].id')
+
+          [ -n "$ENDPOINT_ID" ] && [ "$ENDPOINT_ID" != "null" ] \
+            || { echo "::error::Could not resolve a Portainer endpoint from $PORTAINER_URL/api/endpoints."; exit 1; }
+
+          echo "PORTAINER_ENDPOINT_ID=$ENDPOINT_ID" >> "$GITHUB_ENV"
+
+      # Baseline for the race the verification step guards against: checking "is it healthy"
+      # right after triggering the webhook can see the *old* container still answering healthy,
+      # before Portainer has even started recreating it. Recording what's running now, before the
+      # trigger, lets that step require the image to actually change.
+      - name: 'Capture the currently running image before redeploying'
+        run: |
+          CONTAINER_ID=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/json?all=true" \
+            | jq -r --arg name "/$CONTAINER_NAME" '[.[] | select(.Names[]? == $name)][0].Id // empty')
+
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "No existing '$CONTAINER_NAME' container found - first deploy, nothing to compare against."
+            echo "BASELINE_IMAGE_ID=" >> "$GITHUB_ENV"
+          else
+            BASELINE_IMAGE_ID=$(curl --fail --silent --show-error \
+              -H "X-API-Key: $PORTAINER_API_TOKEN" \
+              "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/$CONTAINER_ID/json" | jq -r '.Image')
+            echo "'$CONTAINER_NAME' is currently running image $BASELINE_IMAGE_ID."
+            echo "BASELINE_IMAGE_ID=$BASELINE_IMAGE_ID" >> "$GITHUB_ENV"
+          fi
+
       - name: 'Point the environment tag at this image'
         run: docker buildx imagetools create --tag "$FLOATING_TAG" "$IMAGE"
 
@@ -105,6 +164,55 @@ jobs:
           curl --fail --silent --show-error --output /dev/null \
             --write-out 'Portainer production stack webhook returned HTTP %{http_code}\n' \
             --request POST "$PORTAINER_WEBHOOK_URL"
+
+      # The webhook returning 2xx only means Portainer accepted the trigger, not that it finished
+      # pulling and recreating the container. Poll until '$CONTAINER_NAME' is both running the new
+      # image (not the one captured above) and reporting healthy; the container's own healthcheck
+      # (docker/service.yml) can take up to ~150s (60s start_period + 3x30s retries) to ever say
+      # healthy after a restart, so the timeout here clears that with margin.
+      - name: 'Wait for the new image to actually be running and healthy'
+        run: |
+          TIMEOUT_SECONDS=240
+          POLL_INTERVAL_SECONDS=10
+          ELAPSED=0
+          CURRENT_IMAGE_ID=""
+          CONTAINER_STATUS=""
+          HEALTH_STATUS=""
+
+          while [ "$ELAPSED" -lt "$TIMEOUT_SECONDS" ]; do
+            CONTAINER_ID=$(curl --fail --silent --show-error \
+              -H "X-API-Key: $PORTAINER_API_TOKEN" \
+              "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/json?all=true" \
+              | jq -r --arg name "/$CONTAINER_NAME" '[.[] | select(.Names[]? == $name)][0].Id // empty')
+
+            if [ -n "$CONTAINER_ID" ]; then
+              INSPECT=$(curl --fail --silent --show-error \
+                -H "X-API-Key: $PORTAINER_API_TOKEN" \
+                "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/$CONTAINER_ID/json")
+              CURRENT_IMAGE_ID=$(echo "$INSPECT" | jq -r '.Image')
+              CONTAINER_STATUS=$(echo "$INSPECT" | jq -r '.State.Status')
+              # No Health block at all (no healthcheck defined) would mean "running" is as good as
+              # it gets; this service's healthcheck always defines one, so that path is a fallback.
+              HEALTH_STATUS=$(echo "$INSPECT" | jq -r '.State.Health.Status // "none"')
+
+              echo "[${ELAPSED}s] image=$CURRENT_IMAGE_ID status=$CONTAINER_STATUS health=$HEALTH_STATUS"
+
+              if [ "$CURRENT_IMAGE_ID" != "$BASELINE_IMAGE_ID" ]; then
+                if [ "$HEALTH_STATUS" = "healthy" ] || { [ "$HEALTH_STATUS" = "none" ] && [ "$CONTAINER_STATUS" = "running" ]; }; then
+                  echo "'$CONTAINER_NAME' is running the new image and healthy."
+                  exit 0
+                fi
+              fi
+            else
+              echo "[${ELAPSED}s] no '$CONTAINER_NAME' container found yet."
+            fi
+
+            sleep "$POLL_INTERVAL_SECONDS"
+            ELAPSED=$((ELAPSED + POLL_INTERVAL_SECONDS))
+          done
+
+          echo "::error::Timed out after ${TIMEOUT_SECONDS}s waiting for '$CONTAINER_NAME' to run the new image and report healthy. Last seen: image=$CURRENT_IMAGE_ID status=$CONTAINER_STATUS health=$HEALTH_STATUS"
+          exit 1
 
       - name: 'Record the deploy'
         run: echo "Pointed \`${{ inputs.environment }}\` at \`${{ inputs.image_sha }}\`, by $GITHUB_ACTOR." >> "$GITHUB_STEP_SUMMARY"
