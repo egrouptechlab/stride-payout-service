@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public class PayoutChargeResponse {
-    private final Long chargeTypeId;
+    private final String chargeTypeCode;
     private final BigDecimal baseAmount;
     private final BigDecimal amount;
     private final PaidBy paidBy;

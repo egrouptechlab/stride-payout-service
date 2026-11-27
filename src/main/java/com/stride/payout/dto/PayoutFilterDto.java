@@ -19,8 +19,9 @@ import org.springframework.format.annotation.DateTimeFormat;
 public class PayoutFilterDto {
     private PayoutStatus status;
     private String destinationType;
-    private Long payoutAccountId;
-    private Long merchantServiceId;
+    /** The payout source's own number (payout_account.identifier); only narrows the caller's rows. */
+    private String payoutAccountIdentifier;
+    private String serviceCode;
     private String merchantTransactionId;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
