@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public class MerchantPayoutAccountResponse {
-    private final Long payoutAccountId;
     private final String accountType;
     private final String identifier;
     private final String name;

@@ -21,8 +21,8 @@ public class PayoutSummaryResponse {
     private final String statusDescription;
     private final String destinationType;
     private final String destinationAccount;
-    private final Long payoutAccountId;
-    private final Long merchantServiceId;
+    private final String payoutAccountIdentifier;
+    private final String serviceCode;
     private final BigDecimal amount;
     private final String currency;
     private final BigDecimal customerCharges;

@@ -24,6 +24,8 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class PayoutEligibilityResolver {
+    static final String UNKNOWN_PAYOUT_ACCOUNT = "unknown payout account";
+
     private final MerchantRepository merchants;
     private final MerchantServiceRepository services;
     private final MerchantPayoutAccountRepository assignments;
@@ -48,11 +50,13 @@ public class PayoutEligibilityResolver {
                 .orElseThrow(() -> new IllegalArgumentException("unknown payout merchant"));
         MerchantService service = services.findById(event.getMerchantServiceId())
                 .orElseThrow(() -> new IllegalArgumentException("unknown merchant service"));
-        PayoutAccount account = accounts.findById(event.getPayoutAccountId())
-                .orElseThrow(() -> new IllegalArgumentException("unknown payout account"));
+        // Assignment first, one message for both: an account owned by another merchant must be
+        // indistinguishable from a missing one, or the 400 detail becomes an id-existence oracle.
         MerchantPayoutAccount assignment = assignments.findByMerchantIdAndPayoutAccountId(
                 event.getMerchantId(), event.getPayoutAccountId())
-                .orElseThrow(() -> new IllegalArgumentException("payout account is not assigned to merchant"));
+                .orElseThrow(() -> new IllegalArgumentException(UNKNOWN_PAYOUT_ACCOUNT));
+        PayoutAccount account = accounts.findById(event.getPayoutAccountId())
+                .orElseThrow(() -> new IllegalArgumentException(UNKNOWN_PAYOUT_ACCOUNT));
         PaymentProvider provider = providers.findById(account.getPaymentProviderId())
                 .orElseThrow(() -> new IllegalArgumentException("unknown payment provider"));
 

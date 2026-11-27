@@ -10,15 +10,17 @@ import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.model.ChargeType;
 import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
-import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.MerchantService;
 import com.stride.payout.model.PaymentProvider;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
@@ -26,9 +28,11 @@ import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
 import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.repository.ChargeTypeRepository;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PaymentProviderRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -59,9 +63,12 @@ class PayoutLookupServiceTest {
     private final CurrencyRepository currencyRepository = mock(CurrencyRepository.class);
     private final PaymentProviderRepository paymentProviderRepository = mock(PaymentProviderRepository.class);
     private final ProviderPayoutCallbackRepository callbackRepository = mock(ProviderPayoutCallbackRepository.class);
+    private final MerchantServiceRepository merchantServiceRepository = mock(MerchantServiceRepository.class);
+    private final ChargeTypeRepository chargeTypeRepository = mock(ChargeTypeRepository.class);
     private final PayoutLookupService service = new PayoutLookupService(
             merchants, payouts, attemptRepository, chargeRepository, assignmentRepository,
-            payoutAccountRepository, currencyRepository, paymentProviderRepository, callbackRepository);
+            payoutAccountRepository, currencyRepository, paymentProviderRepository, callbackRepository,
+            merchantServiceRepository, chargeTypeRepository);
 
     @Test
     void readsOnlyPayoutsOwnedByClaimedMerchant() {
@@ -94,8 +101,19 @@ class PayoutLookupServiceTest {
         when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
         when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
 
+        PayoutAccount account = new PayoutAccount();
+        account.setId(3L);
+        account.setIdentifier("600111");
+        MerchantService merchantService = new MerchantService();
+        merchantService.setId(7L);
+        merchantService.setServiceCode("payouts");
+        when(payoutAccountRepository.findAllById(List.of(3L))).thenReturn(List.of(account));
+        when(merchantServiceRepository.findAllById(List.of(7L))).thenReturn(List.of(merchantService));
+
         PayoutSummaryResponse result = service.get(12L, payout.getPublicId());
 
+        assertThat(result.getPayoutAccountIdentifier()).isEqualTo("600111");
+        assertThat(result.getServiceCode()).isEqualTo("payouts");
         assertThat(result.getMerchantTransactionId()).isEqualTo("merchant-1");
         assertThat(result.getDestinationAccount()).isEqualTo("0712345678");
         assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("5.00"));
@@ -254,11 +272,15 @@ class PayoutLookupServiceTest {
         when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
         when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
         when(chargeRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of(charge));
+        ChargeType chargeType = new ChargeType();
+        chargeType.setId(4L);
+        chargeType.setCode("PAYOUT_FEE");
+        when(chargeTypeRepository.findAllById(List.of(4L))).thenReturn(List.of(chargeType));
 
         List<PayoutChargeResponse> result = service.charges(12L, payout.getPublicId());
 
         assertThat(result).singleElement().satisfies(c -> {
-            assertThat(c.getChargeTypeId()).isEqualTo(4L);
+            assertThat(c.getChargeTypeCode()).isEqualTo("PAYOUT_FEE");
             assertThat(c.getBaseAmount()).isEqualTo(new BigDecimal("100.00"));
             assertThat(c.getAmount()).isEqualTo(new BigDecimal("5.00"));
             assertThat(c.getPaidBy()).isEqualTo(PaidBy.MERCHANT);

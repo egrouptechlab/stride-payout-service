@@ -3,6 +3,7 @@ package com.stride.payout.dto;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,7 +18,11 @@ import lombok.Setter;
 public class CreatePayoutRequest {
     @NotBlank private String merchantTransactionId;
     @NotBlank private String serviceCode;
-    @NotNull private Long payoutAccountId;
+    /**
+     * The payout source by its own number (payout_account.identifier: the B2C/B2B shortcode or
+     * bank account number), resolved against the merchant's own assignments.
+     */
+    @NotBlank @Size(max = 40) private String payoutAccountIdentifier;
     @NotBlank private String method = "mpesa";
     @JsonAlias("phone") @NotBlank private String recipientIdentifier;
     private String recipientName;

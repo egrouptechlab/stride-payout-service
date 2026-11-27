@@ -103,7 +103,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -162,7 +162,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -219,7 +219,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -314,7 +314,7 @@
                 "payout"
               ]
             },
-            "description": "Filtered, paginated payout list for the caller's own merchant. All filters are optional query params: status, destinationType, payoutAccountId, merchantServiceId, merchantTransactionId, submittedFrom/submittedTo, completedFrom/completedTo (dates), minAmount/maxAmount, page, size."
+            "description": "Filtered, paginated payout list for the caller's own merchant. All filters are optional query params: status, destinationType, payoutAccountIdentifier (the account's own number, e.g. 600111), serviceCode, merchantTransactionId, submittedFrom/submittedTo, completedFrom/completedTo (dates), minAmount/maxAmount, page, size."
           }
         },
         {
@@ -707,7 +707,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"pm-over-limit\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountId\": {{payoutAccountId}},\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 99999999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"pm-over-limit\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"pm-over-limit\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 99999999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"pm-over-limit\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1089,7 +1089,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa\",\n  \"recipientIdentifier\": \"254712345678\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa\",\n  \"recipientIdentifier\": \"254712345678\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1156,7 +1156,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa_till\",\n  \"recipientIdentifier\": \"123456\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_till\",\n  \"recipientIdentifier\": \"123456\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1223,7 +1223,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"mpesa_paybill\",\n  \"recipientIdentifier\": \"4116125\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"accountReference\": \"ACC-001\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_paybill\",\n  \"recipientIdentifier\": \"4116125\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"accountReference\": \"ACC-001\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1290,7 +1290,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"im_account\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"im_account\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1357,7 +1357,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"01\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1423,7 +1423,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountId\": {{imPayoutAccountId}},\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"57\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"57\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3084,6 +3084,10 @@
       "value": "1"
     },
     {
+      "key": "payoutAccountIdentifier",
+      "value": "600111"
+    },
+    {
       "key": "phone",
       "value": "254700000001"
     },
@@ -3137,6 +3141,10 @@
     },
     {
       "key": "imPayoutAccountId",
+      "value": ""
+    },
+    {
+      "key": "imPayoutAccountIdentifier",
       "value": ""
     },
     {

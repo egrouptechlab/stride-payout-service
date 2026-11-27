@@ -14,10 +14,15 @@ import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantService;
 import com.stride.payout.model.Payout;
+import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.PayoutAccount;
+import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.MerchantServiceRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,7 +34,10 @@ class PayoutRequestServiceTest {
     private final MerchantServiceRepository services = mock(MerchantServiceRepository.class);
     private final PayoutRepository payouts = mock(PayoutRepository.class);
     private final PayoutDispatchService dispatch = mock(PayoutDispatchService.class);
-    private final PayoutRequestService service = new PayoutRequestService(merchants, services, payouts, dispatch);
+    private final MerchantPayoutAccountRepository assignments = mock(MerchantPayoutAccountRepository.class);
+    private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+    private final PayoutRequestService service =
+            new PayoutRequestService(merchants, services, payouts, dispatch, assignments, accounts);
 
     @Test
     void rejectsMerchantCreationByDefaultBeforeDispatch() {
@@ -53,6 +61,8 @@ class PayoutRequestServiceTest {
         when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
         when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
                 .thenReturn(Optional.of(payout));
+        when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+        when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
 
         var result = service.create(12L, request());
 
@@ -60,6 +70,7 @@ class PayoutRequestServiceTest {
         verify(dispatch).accept(captured.capture());
         assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
         assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(7L);
+        assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
         assertThat(captured.getValue().getChannel()).isEqualTo("API");
         assertThat(captured.getValue().getMethod()).isEqualTo("mpesa");
         assertThat(captured.getValue().getRecipientIdentifier()).isEqualTo("0712345678");
@@ -84,11 +95,78 @@ class PayoutRequestServiceTest {
         verifyNoInteractions(dispatch);
     }
 
+    /** Merchant 5 is assigned account 1 (identifier 600111) and account 3 (identifier 700333). */
+    private void enabledWithTwoAssignedAccounts(String firstIdentifier, String secondIdentifier) {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+        Merchant merchant = new Merchant();
+        merchant.setId(5L);
+        MerchantService merchantService = new MerchantService();
+        merchantService.setId(7L);
+        Payout payout = new Payout();
+        payout.setPublicId(UUID.randomUUID());
+        payout.setStatus(PayoutStatus.SUBMITTED);
+        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+        when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+        when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1")).thenReturn(Optional.of(payout));
+        when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(1L), assignment(3L)));
+        when(accounts.findAllById(List.of(1L, 3L)))
+                .thenReturn(List.of(account(1L, firstIdentifier), account(3L, secondIdentifier)));
+    }
+
+    private MerchantPayoutAccount assignment(Long accountId) {
+        MerchantPayoutAccount assignment = new MerchantPayoutAccount();
+        assignment.setMerchantId(5L);
+        assignment.setPayoutAccountId(accountId);
+        return assignment;
+    }
+
+    private PayoutAccount account(Long id, String identifier) {
+        PayoutAccount account = new PayoutAccount();
+        account.setId(id);
+        account.setIdentifier(identifier);
+        return account;
+    }
+
+    private CreatePayoutRequest requestFor(String identifier) {
+        CreatePayoutRequest request = request();
+        request.setPayoutAccountIdentifier(identifier);
+        return request;
+    }
+
+    @Test
+    void resolvesPayoutAccountIdentifierAgainstTheMerchantsOwnAssignments() {
+        enabledWithTwoAssignedAccounts("600111", "700333");
+
+        service.create(12L, requestFor(" 700333 "));
+
+        ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+        verify(dispatch).accept(captured.capture());
+        assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
+    }
+
+    @Test
+    void rejectsIdentifierThatIsNotAssignedToTheMerchant() {
+        enabledWithTwoAssignedAccounts("600111", "700333");
+
+        assertThatThrownBy(() -> service.create(12L, requestFor("999999")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        verifyNoInteractions(dispatch);
+    }
+
+    @Test
+    void neverGuessesBetweenTwoAssignedAccountsSharingAnIdentifier() {
+        enabledWithTwoAssignedAccounts("600111", "600111");
+
+        assertThatThrownBy(() -> service.create(12L, requestFor("600111")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        verifyNoInteractions(dispatch);
+    }
+
     private CreatePayoutRequest request() {
         CreatePayoutRequest request = new CreatePayoutRequest();
         request.setMerchantTransactionId("merchant-1");
         request.setServiceCode("payouts");
-        request.setPayoutAccountId(3L);
+        request.setPayoutAccountIdentifier("700333");
         request.setRecipientIdentifier("0712345678");
         request.setAmount(new BigDecimal("100.00"));
         request.setCurrency("KES");
