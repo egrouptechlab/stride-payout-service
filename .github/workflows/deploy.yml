@@ -57,6 +57,17 @@ jobs:
           docker buildx imagetools inspect "$IMAGE" > /dev/null \
             || { echo "::error::No ${{ inputs.environment }} image for ${{ inputs.image_sha }}. CI only builds one when that commit is pushed to the matching branch (development, or main for production)."; exit 1; }
 
+      # Full history so the commit being deployed can be looked up by its short SHA.
+      - name: 'Check out repository'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 'Check the stack env file exists at that commit'
+        run: |
+          git cat-file -e "${{ inputs.image_sha }}^{commit}:docker/stack.${{ inputs.environment }}.env" \
+            || { echo "::error::Commit ${{ inputs.image_sha }} has no docker/stack.${{ inputs.environment }}.env, so its non-secret settings are unknown. Deploy a commit that has one."; exit 1; }
+
   # 'environment:' below ties this job to a GitHub Environment of the same name, so Settings ->
   # Environments can require an approver before a production deploy runs - entirely optional and
   # configured outside this file, not enforced by anything here.
@@ -79,7 +90,7 @@ jobs:
           password: ${{ secrets.DOCKER_TOKEN }}
 
       # development and production are separate Portainer instances, so the URL and token are
-      # picked per environment, same split as the PORTAINER_WEBHOOK_* secrets below.
+      # picked per environment.
       - name: 'Resolve Portainer connection for this environment'
         run: |
           if [ "${{ inputs.environment }}" = "production" ]; then
@@ -113,7 +124,7 @@ jobs:
           echo "PORTAINER_ENDPOINT_ID=$ENDPOINT_ID" >> "$GITHUB_ENV"
 
       # Baseline for the race the verification step guards against: checking "is it healthy"
-      # right after triggering the webhook can see the *old* container still answering healthy,
+      # right after triggering the redeploy can see the *old* container still answering healthy,
       # before Portainer has even started recreating it. Recording what's running now, before the
       # trigger, lets that step require the image to actually change.
       - name: 'Capture the currently running image before redeploying'
@@ -137,35 +148,84 @@ jobs:
       - name: 'Point the environment tag at this image'
         run: docker buildx imagetools create --tag "$FLOATING_TAG" "$IMAGE"
 
-      # Portainer watches the floating tag via webhook rather than polling, so nudge it now
-      # instead of waiting for its own poll interval.
-      - name: 'Trigger Portainer development stack'
-        if: inputs.environment == 'development'
+      - name: 'Check out repository'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The service's settings come from two places, merged here into the Portainer stack's
+      # environment variables (replacing whatever the stack had):
+      #   - docker/stack.<environment>.env at the commit being deployed: the non-secret values
+      #     (hosts, ports, URLs). Taken from that commit, not the branch tip, so a rollback rolls
+      #     them back too.
+      #   - the GitHub Environment (Settings -> Environments -> development / production): its
+      #     secrets (usernames, passwords, keys). GitHub variables are sent as well, below the
+      #     file in precedence, so the committed file is what counts.
+      # docker/service.yml lists every setting and passes it into the container. The stack is then
+      # redeployed from Git with a fresh pull of the floating tag. Deploy plumbing (DOCKER_*,
+      # PORTAINER_*, the GitHub token) is never forwarded.
+      - name: 'Redeploy the Portainer stack with this environment''s settings'
         env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_DEVELOPMENT }}
+          ALL_SECRETS: ${{ toJSON(secrets) }}
+          ALL_VARS: ${{ toJSON(vars) }}
+          TARGET_ENV: ${{ inputs.environment }}
+          IMAGE_SHA: ${{ inputs.image_sha }}
+          # Override with a PORTAINER_STACK_NAME variable if the stack is named differently.
+          STACK_NAME: ${{ vars.PORTAINER_STACK_NAME || format('stride-payout-service-{0}', inputs.environment) }}
         run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_DEVELOPMENT secret is not configured."
+          EXCLUDE='^(github_token|GITHUB_TOKEN|DOCKER_.*|PORTAINER_.*|ACTIONS_.*)$'
+
+          # NAME=value lines only; comments and blank lines skipped, the value kept verbatim.
+          FILE_VARS=$(git show "${IMAGE_SHA}^{commit}:docker/stack.${TARGET_ENV}.env" | tr -d '\r' \
+            | jq -Rn '[inputs | select(test("^[A-Za-z_][A-Za-z0-9_]*="))
+                       | capture("^(?<k>[^=]+)=(?<v>.*)$") | {(.k): .v}] | add // {}')
+
+          STACK_ENV=$(jq -cn --argjson s "$ALL_SECRETS" --argjson v "$ALL_VARS" --argjson f "$FILE_VARS" \
+            --arg ex "$EXCLUDE" --arg env "$TARGET_ENV" '
+              # Empty GitHub values are dropped; empty values from the file are kept on purpose
+              # (AIRTEL_KE_BASE_URL= disables Airtel).
+              def nonempty: with_entries(select(.value != ""));
+              ($v | nonempty) + $f + ($s | nonempty) + {ENV: $env}
+              | to_entries
+              | map(select((.key | test($ex)) | not))
+              | map({name: .key, value: (.value | tostring)})')
+          echo "Stack variables: $(echo "$STACK_ENV" | jq -r '[.[].name] | sort | join(", ")')"
+
+          STACKS=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" "$PORTAINER_URL/api/stacks")
+          STACK=$(echo "$STACKS" | jq -c --arg n "$STACK_NAME" --argjson e "$PORTAINER_ENDPOINT_ID" \
+            '[.[] | select(.Name == $n and .EndpointId == $e)][0] // empty')
+          if [ -z "$STACK" ]; then
+            echo "::error::No Portainer stack named '$STACK_NAME' on endpoint $PORTAINER_ENDPOINT_ID (found: $(echo "$STACKS" | jq -r '[.[].Name] | join(", ")')). Create it as a Git stack with compose path docker/docker-compose.yml, or set the PORTAINER_STACK_NAME variable."
             exit 1
           fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer development stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
+          [ "$(echo "$STACK" | jq -r '.GitConfig != null')" = true ] \
+            || { echo "::error::Stack '$STACK_NAME' is not Git-based; it must be created from this repository."; exit 1; }
+          STACK_ID=$(echo "$STACK" | jq -r '.Id')
 
-      - name: 'Trigger Portainer production stack'
-        if: inputs.environment == 'production'
-        env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_PRODUCTION }}
-        run: |
-          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
-            echo "::error::PORTAINER_WEBHOOK_PRODUCTION secret is not configured."
+          # Keep the stack's own Git settings: branch and stored credentials (Portainer reuses the
+          # saved password when none is sent).
+          BODY=$(jq -cn --argjson stack "$STACK" --argjson env "$STACK_ENV" '{
+            env: $env,
+            prune: true,
+            pullImage: true,
+            repositoryReferenceName: $stack.GitConfig.ReferenceName,
+            repositoryAuthentication: ($stack.GitConfig.Authentication != null),
+            repositoryUsername: ($stack.GitConfig.Authentication.Username // ""),
+            repositoryGitCredentialID: ($stack.GitConfig.Authentication.GitCredentialID // 0)
+          }')
+
+          HTTP_CODE=$(curl --silent --show-error --output /tmp/redeploy.json --write-out '%{http_code}' \
+            -X PUT -H "X-API-Key: $PORTAINER_API_TOKEN" -H 'Content-Type: application/json' \
+            --data "$BODY" \
+            "$PORTAINER_URL/api/stacks/$STACK_ID/git/redeploy?endpointId=$PORTAINER_ENDPOINT_ID")
+          echo "Portainer redeploy of '$STACK_NAME' (stack $STACK_ID) returned HTTP $HTTP_CODE"
+          if [ "${HTTP_CODE:0:1}" != 2 ]; then
+            echo "::error::Portainer refused the redeploy: $(jq -r '.details // .message // .' /tmp/redeploy.json 2>/dev/null || cat /tmp/redeploy.json)"
             exit 1
           fi
-          curl --fail --silent --show-error --output /dev/null \
-            --write-out 'Portainer production stack webhook returned HTTP %{http_code}\n' \
-            --request POST "$PORTAINER_WEBHOOK_URL"
 
-      # The webhook returning 2xx only means Portainer accepted the trigger, not that it finished
+      # The redeploy returning 2xx only means Portainer accepted it, not that it finished
       # pulling and recreating the container. Poll until '$CONTAINER_NAME' is both running the new
       # image (not the one captured above) and reporting healthy; the container's own healthcheck
       # (docker/service.yml) can take up to ~150s (60s start_period + 3x30s retries) to ever say

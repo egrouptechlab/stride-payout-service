@@ -1,7 +1,12 @@
-# Portainer deploys this file from Git. ENV (development or production, a Portainer stack
-# variable, development when unset) picks the stack file: stack.development.env or
-# stack.production.env. Including service.yml with that file as its env_file lets the file's
-# PORT set the host port; compose doesn't read env_file for that otherwise.
+# Portainer deploys this file from Git. ENV (development or production) picks the stack file, the
+# image and the container name; deploy.yml sets it on every deploy.
+#
+# service.yml's ${NAME} placeholders are filled from two places:
+#   1. The Portainer stack's environment variables - what deploy.yml sends: the GitHub
+#      Environment secrets plus the stack file's values from the commit being deployed. These win.
+#   2. stack.<ENV>.env, read here from Portainer's Git checkout - the fallback for any name the
+#      stack variables don't have. This is what lets a deploy started inside Portainer still find
+#      the non-secret values; the secrets must already be on the stack (from an Actions deploy).
 include:
   - path: service.yml
     env_file: stack.${ENV:-development}.env

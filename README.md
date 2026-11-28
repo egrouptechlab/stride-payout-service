@@ -95,3 +95,36 @@ The `local` profile does not contact Config Server. Its `application-local.yml`
 remains in this service. Set local database and broker credentials with the
 `LOCAL_*` variables documented in that file. Database migrations remain disabled.
 Shared defaults needed by local runs are in `application-local-base.yml`; this file is imported only by the local profile.
+
+## Deployment (development and production)
+
+Portainer deploys `docker/docker-compose.yml` from Git; it includes `docker/service.yml`, which lists
+every setting the container gets as a `${NAME}` placeholder with no defaults of its own. Values come
+from two places:
+
+- `docker/stack.development.env` / `docker/stack.production.env` (committed): non-secret values -
+  hosts, ports, URLs, the Spring profile, `TZ`, `PAYOUT_ACTUATOR_EXPOSURE`. CI fails if either file
+  sets a credential-looking name or a name `service.yml` doesn't read.
+- GitHub Environment secrets (`development`, `production`): everything secret, under exactly the
+  names `service.yml` uses.
+
+CI builds an image on every push to `development` (dev profile) or `main` (prod profile) and starts
+`deploy.yml` for development; production is deployed by hand (Actions -> Deploy -> Run workflow), and
+an earlier `image_sha` rolls back. `deploy.yml` merges the deployed commit's stack file with the
+environment's secrets, sends them to the Git-based Portainer stack `stride-payout-service-<environment>`
+(override with the `PORTAINER_STACK_NAME` variable), redeploys it, and waits until the container runs
+the new image and reports healthy.
+
+Secrets per environment: `CONFIG_SERVER_USER`, `CONFIG_SERVER_PASSWORD`, `SPRING_DATASOURCE_USERNAME`,
+`SPRING_DATASOURCE_PASSWORD`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST`,
+`FINANCE_API_TOKEN`, `DASHBOARD_API_KEY` (required); `AUTH_SIGNED_CLAIMS_PUBLIC_KEY`,
+`DARAJA_B2C_CONSUMER_KEY`, `DARAJA_B2C_CONSUMER_SECRET`, `DARAJA_B2C_INITIATOR_NAME`,
+`DARAJA_B2C_SECURITY_CREDENTIAL`, `IMBANK_CONSUMER_KEY`, `IMBANK_CONSUMER_SECRET`, `IMBANK_PUBLIC_KEY`,
+`IMBANK_CALLBACK_SECRET` (optional while the provider is off). Deploy plumbing: `DOCKER_USERNAME`,
+`DOCKER_TOKEN`, `PORTAINER_URL_<ENV>`, `PORTAINER_API_TOKEN_<ENV>`. The `PORTAINER_WEBHOOK_*` secrets
+are no longer used.
+
+The RabbitMQ settings use plain names; `service.yml` passes each under the `_DEV` and `_PROD` names
+`stride-config-repo` reads. For a manual run, put the secrets in `docker/<env>.secrets.env`
+(git-ignored) and run `ENV=development docker compose --env-file development.secrets.env up -d` from
+`docker/`.

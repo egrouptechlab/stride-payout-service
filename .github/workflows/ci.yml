@@ -58,16 +58,35 @@ jobs:
             exit 1
           fi
 
-      # .gitignore excludes docker/stack.*.env (the real, secret-bearing files; only the
-      # .example templates are meant to be tracked) but a 'git add -f' can bypass .gitignore, so
-      # check the committed tree itself rather than trusting .gitignore alone.
-      - name: 'Guard: real stack env files never committed'
+      # docker/stack.*.env are committed and must stay secret-free: usernames, passwords and keys
+      # are GitHub Environment secrets. Fails if a stack file sets a credential-looking name, sets a
+      # name docker/service.yml never reads (a typo would otherwise be silently ignored), or if a
+      # git-ignored *.secrets.env was force-added.
+      - name: 'Guard: no secrets in committed stack env files'
         run: |
-          MATCHES=$(git ls-files 'docker/stack.*.env')
-          if [ -n "$MATCHES" ]; then
-            echo "::error::Real stack env file(s) are committed despite .gitignore (likely added with 'git add -f'). These carry secrets and must never be committed: $MATCHES"
-            exit 1
+          FAIL=0
+          FORCED=$(git ls-files 'docker/*.secrets.env')
+          if [ -n "$FORCED" ]; then
+            echo "::error::Secrets file(s) committed despite .gitignore (likely 'git add -f'): $FORCED"
+            FAIL=1
           fi
+
+          USED_NAMES=$(grep -oE '\$\{[A-Z0-9_]+' docker/service.yml | tr -d '${' | sort -u)
+          [ -n "$USED_NAMES" ] || { echo "::error::Could not read any \${NAME} from docker/service.yml."; exit 1; }
+
+          for f in $(git ls-files 'docker/stack.*.env'); do
+            for name in $(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$f" | tr -d '=' | sort -u); do
+              # CREDENTIAL and INITIATOR_NAME: Daraja B2C's security credential and initiator login.
+              if echo "$name" | grep -qE '(PASSWORD|SECRET|PASSKEY|TOKEN|USERNAME|_USER|_KEY|_VHOST|CREDENTIAL|INITIATOR_NAME)$'; then
+                echo "::error file=$f::$name is a secret - set it as a GitHub Environment secret, not in $f."
+                FAIL=1
+              elif ! echo "$USED_NAMES" | grep -qx "$name"; then
+                echo "::error file=$f::$name isn't read by docker/service.yml - add it there, or fix the name."
+                FAIL=1
+              fi
+            done
+          done
+          exit $FAIL
 
       - name: 'Run tests'
         run: ./gradlew --no-daemon test

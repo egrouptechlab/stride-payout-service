@@ -42,9 +42,8 @@ out/
 application-*.yml
 !src/main/resources/application-local-base.yml
 
-### deployment stack env files (may contain secrets) ###
-docker/stack.*.env
-!docker/stack.*.env.example
+### secrets for a manual docker compose run (docker/stack.*.env are committed and secret-free) ###
+docker/*.secrets.env
 
 ### superpowers subagent-driven-development scratch workspace ###
 .superpowers/
