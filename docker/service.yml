@@ -26,7 +26,7 @@
 # (docker-compose.yml picks up stack.development.env itself.)
 services:
   stride-payout-service:
-    image: stridepay/apps:stride-payout-service-${ENV:-development}
+    image: egrouptechlab/apps:stride-payout-service-${ENV:-development}
     container_name: stride-payout-service-${ENV:-development}
     ports:
       - "${PORT}:8080"

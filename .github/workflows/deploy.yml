@@ -25,8 +25,8 @@ permissions:
   contents: read
 
 env:
-  IMAGE: stridepay/apps:stride-payout-service-${{ inputs.environment }}-${{ inputs.image_sha }}
-  FLOATING_TAG: stridepay/apps:stride-payout-service-${{ inputs.environment }}
+  IMAGE: egrouptechlab/apps:stride-payout-service-${{ inputs.environment }}-${{ inputs.image_sha }}
+  FLOATING_TAG: egrouptechlab/apps:stride-payout-service-${{ inputs.environment }}
   # Matches docker/service.yml's container_name - how the verification steps below find the
   # actual running container through the Portainer API, with nothing hardcoded per environment.
   CONTAINER_NAME: stride-payout-service-${{ inputs.environment }}

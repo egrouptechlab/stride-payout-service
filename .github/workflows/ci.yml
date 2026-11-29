@@ -161,7 +161,7 @@ jobs:
           context: .
           file: ./docker/Dockerfile
           push: true
-          tags: stridepay/apps:stride-payout-service-${{ env.TARGET_ENV }}-${{ steps.vars.outputs.sha_short }}
+          tags: egrouptechlab/apps:stride-payout-service-${{ env.TARGET_ENV }}-${{ steps.vars.outputs.sha_short }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
