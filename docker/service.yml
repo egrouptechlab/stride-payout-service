@@ -29,7 +29,7 @@ services:
     image: stridepay/apps:stride-payout-service-${ENV:-development}
     container_name: stride-payout-service-${ENV:-development}
     ports:
-      - "${PORT:?PORT must be set}:8080"
+      - "${PORT}:8080"
     labels:
       logging: "promtail"
       service: stride-payout-service-${ENV:-development}
@@ -68,6 +68,8 @@ services:
       IMBANK_CHANNEL_ID: ${IMBANK_CHANNEL_ID?IMBANK_CHANNEL_ID must be present (may be empty while I&M is off)}
       IMBANK_SENDER_NAME: ${IMBANK_SENDER_NAME:?IMBANK_SENDER_NAME must be set}
       IMBANK_REFERENCE_OFFSET: ${IMBANK_REFERENCE_OFFSET:?IMBANK_REFERENCE_OFFSET must be set}
+      # Merchant API payouts (POST /payout); false refuses them
+      PAYOUT_MERCHANT_CREATION_ENABLED: ${PAYOUT_MERCHANT_CREATION_ENABLED:?PAYOUT_MERCHANT_CREATION_ENABLED must be set}
       # Actuator endpoints served (prometheus = scraped by the observability stack)
       PAYOUT_ACTUATOR_EXPOSURE: ${PAYOUT_ACTUATOR_EXPOSURE:?PAYOUT_ACTUATOR_EXPOSURE must be set}
 

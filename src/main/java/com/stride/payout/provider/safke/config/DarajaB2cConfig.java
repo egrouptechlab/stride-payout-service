@@ -12,8 +12,9 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Daraja connection and B2C account settings under app.providers.saf-ke. Account entries are
- * resolved by shortcode at dispatch; validation rejects incomplete credentials, callback URLs,
+ * Daraja connection and B2C account settings under app.providers.saf-ke. Accounts are listed under
+ * app.providers.saf-ke.paybills.&lt;name&gt; (payout1, ...), the same shape as Collection Service. They
+ * are resolved by shortcode at dispatch; validation rejects incomplete credentials, callback URLs,
  * or duplicate shortcodes before they can be used for a provider call.
  */
 @Configuration
@@ -29,10 +30,10 @@ public class DarajaB2cConfig {
     private boolean b2cEnabled;
 
     @NestedConfigurationProperty
-    private Map<String, DarajaB2cAccountSettings> b2cAccounts = new HashMap<>();
+    private Map<String, DarajaB2cAccountSettings> paybills = new HashMap<>();
 
     public DarajaB2cAccountSettings findByShortcode(String shortcode) {
-        return b2cAccounts.values().stream()
+        return paybills.values().stream()
                 .filter(account -> Objects.equals(account.getShortcode(), shortcode))
                 .findFirst().orElse(null);
     }
@@ -42,7 +43,7 @@ public class DarajaB2cConfig {
             throw new IllegalArgumentException("Daraja B2C configuration incomplete");
         }
         Set<String> shortcodes = new HashSet<>();
-        for (DarajaB2cAccountSettings account : b2cAccounts.values()) {
+        for (DarajaB2cAccountSettings account : paybills.values()) {
             if (!validAccount(account) || !shortcodes.add(account.getShortcode())) {
                 throw new IllegalArgumentException("Daraja B2C account configuration incomplete or duplicated");
             }
@@ -51,7 +52,7 @@ public class DarajaB2cConfig {
 
     private boolean validConnectionSettings() {
         return !blank(baseUrl) && !blank(oauthPath) && !blank(b2cPaymentPath)
-                && timeoutMs > 0 && !b2cAccounts.isEmpty();
+                && timeoutMs > 0 && !paybills.isEmpty();
     }
 
     private boolean validAccount(DarajaB2cAccountSettings account) {

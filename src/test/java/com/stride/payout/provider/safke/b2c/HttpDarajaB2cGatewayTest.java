@@ -27,7 +27,7 @@ class HttpDarajaB2cGatewayTest {
         configured.setShortcode("600000");
         configured.setConsumerKey("key");
         configured.setConsumerSecret("secret");
-        config.setB2cAccounts(Map.of("sandbox-b2c", configured));
+        config.setPaybills(Map.of("payout1", configured));
         var builder = RestClient.builder().baseUrl(config.getBaseUrl());
         var server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo("https://sandbox.example.test/oauth/v1/generate?grant_type=client_credentials"))
@@ -75,7 +75,7 @@ class HttpDarajaB2cGatewayTest {
         configured.setResultUrl("https://callback.test/result");
         configured.setTimeoutUrl("https://callback.test/timeout");
         configured.setCommandIds(Map.of("BUSINESS", "BusinessPayment"));
-        config.setB2cAccounts(Map.of("sandbox-b2c", configured));
+        config.setPaybills(Map.of("payout1", configured));
         var builder = RestClient.builder().baseUrl(config.getBaseUrl());
         var server = MockRestServiceServer.bindTo(builder).build();
         String oauth = "https://sandbox.example.test/oauth/v1/generate?grant_type=client_credentials";
