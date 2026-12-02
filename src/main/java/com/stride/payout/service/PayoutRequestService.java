@@ -1,0 +1,252 @@
+package com.stride.payout.service;
+
+import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.dto.PayoutQuoteResponse;
+import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.messaging.consume.PayoutRequestedEvent;
+import com.stride.payout.model.Merchant;
+import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.MerchantService;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAccount;
+import com.stride.payout.repository.MerchantPayoutAccountRepository;
+import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.MerchantServiceRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
+import com.stride.payout.repository.PayoutRepository;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Resolves the merchant from the caller's organisation claim and translates API input into the
+ * internal request shape {@link PayoutDispatchService} accepts. The service code is scoped to
+ * that merchant. Read-only lookups (get-by-id, list, per-payout detail) live in
+ * {@link PayoutLookupService}.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PayoutRequestService {
+    private final MerchantRepository merchants;
+    private final MerchantServiceRepository services;
+    private final PayoutRepository payouts;
+    private final PayoutDispatchService dispatch;
+    private final MerchantPayoutAccountRepository assignments;
+    private final PayoutAccountRepository accounts;
+
+    @Value("${app.payout.merchant-creation.enabled:false}")
+    private boolean merchantCreationEnabled;
+
+    /**
+     * Creates or replays a B2C request using the merchant transaction ID as its retry key.
+     * The response reports current state, which may still be awaiting a provider callback.
+     *
+     * <p>A replay of a payout already saved is answered from that payout without the checks that
+     * depend on configuration which may have changed since (the creation switch, the service-code
+     * lookup and the payout-account assignment): Finance re-forwards a request whose first answer
+     * it lost, and refusing it now would read to Finance as "nothing was saved" while the payout is
+     * in flight. The replay still goes through {@link PayoutDispatchService}'s replay checks, so a
+     * different {@code payoutId} is 409 {@code PAYOUT_ID_CONFLICT} and changed details are refused
+     * as before. Only a request with no saved payout gets the full pre-checks.</p>
+     */
+    public PayoutRequestResponse create(Long organisationId, CreatePayoutRequest request) {
+        requireNotReservedReference(organisationId, request);
+        Merchant merchant = merchant(organisationId, request);
+        PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
+                        merchant.getId(), request.getMerchantTransactionId())
+                .flatMap(stored -> replayEvent(merchant, stored, request))
+                .orElseGet(() -> newRequestEvent(organisationId, merchant, request));
+        dispatch.accept(event);
+        Payout payout = payouts.findByMerchantIdAndMerchantTransactionReference(
+                merchant.getId(), request.getMerchantTransactionId()).orElseThrow();
+        return response(payout);
+    }
+
+    private PayoutRequestedEvent newRequestEvent(Long organisationId, Merchant merchant, CreatePayoutRequest request) {
+        requireMerchantCreationEnabled(organisationId, request);
+        PreparedRequest prepared = prepareFor(merchant, request);
+        return toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request);
+    }
+
+    /**
+     * Builds a replay's event from the service and payout account the stored payout was created
+     * with, when the request still names that same service code and account identifier. Those
+     * rows are read by the IDs stored on the payout, never re-resolved from current assignments,
+     * so the replay's fingerprint matches after configuration has changed. A request naming a
+     * different service or account is not this payout's replay: it takes the new-request path,
+     * where the pre-checks or the fingerprint refuse it exactly as before.
+     */
+    private Optional<PayoutRequestedEvent> replayEvent(Merchant merchant, Payout stored, CreatePayoutRequest request) {
+        boolean sameService = services.findById(stored.getMerchantServiceId())
+                .map(MerchantService::getServiceCode)
+                .filter(code -> code.equals(request.getServiceCode()))
+                .isPresent();
+        boolean sameAccount = request.getPayoutAccountIdentifier() != null
+                && accounts.findById(stored.getPayoutAccountId())
+                        .map(PayoutAccount::getIdentifier)
+                        .filter(identifier -> identifier.equals(request.getPayoutAccountIdentifier().strip()))
+                        .isPresent();
+        if (!sameService || !sameAccount) {
+            log.info("[Payout][ReplayDetailsDiffer] Saved payout found but the request names another service "
+                    + "or payout account; checking it as a new request. merchantId={}, merchantTransactionId={}",
+                    merchant.getId(), request.getMerchantTransactionId());
+            return Optional.empty();
+        }
+        return Optional.of(toEvent(merchant, stored.getMerchantServiceId(), stored.getPayoutAccountId(), request));
+    }
+
+    /**
+     * Prices a request exactly as {@code create} would, applying the same pre-checks and calling
+     * {@link PayoutDispatchService#quote}, but saves nothing. {@code existingPayoutId} is set only
+     * when the merchant transaction ID already has a saved payout, so Finance can tell a replay
+     * from a brand-new request before it holds any funds.
+     */
+    public PayoutQuoteResponse quote(Long organisationId, CreatePayoutRequest request) {
+        PreparedRequest prepared = prepareRequest(organisationId, request);
+        Merchant merchant = prepared.getMerchant();
+        MerchantService service = prepared.getService();
+        Long payoutAccountId = prepared.getPayoutAccountId();
+        ChargeCalculationResult chargeResult = dispatch.quote(
+                toEvent(merchant, service.getId(), payoutAccountId, request));
+        UUID existingPayoutId = payouts.findByMerchantIdAndMerchantTransactionReference(
+                merchant.getId(), request.getMerchantTransactionId())
+                .map(Payout::getPublicId).orElse(null);
+        return PayoutQuoteResponse.builder()
+                .organisationId(organisationId)
+                .merchantId(merchant.getId())
+                .merchantServiceId(service.getId())
+                .payoutAccountId(payoutAccountId)
+                .amount(request.getAmount())
+                .currency(request.getCurrency())
+                .customerCharges(chargeResult.getCustomerCharges())
+                .merchantCharges(chargeResult.getMerchantCharges())
+                .recipientAmount(request.getAmount().subtract(chargeResult.getCustomerCharges()))
+                .totalDebit(request.getAmount().add(chargeResult.getMerchantCharges()))
+                .existingPayoutId(existingPayoutId)
+                .build();
+    }
+
+    /** Applies a new request's pre-checks and resolves the merchant, service, and payout account. */
+    private PreparedRequest prepareRequest(Long organisationId, CreatePayoutRequest request) {
+        requireMerchantCreationEnabled(organisationId, request);
+        requireNotReservedReference(organisationId, request);
+        return prepareFor(merchant(organisationId, request), request);
+    }
+
+    /** Resolves the service code and payout account identifier against the merchant's current setup. */
+    private PreparedRequest prepareFor(Merchant merchant, CreatePayoutRequest request) {
+        var service = services.findByMerchantIdAndServiceCode(merchant.getId(), request.getServiceCode())
+                .orElseThrow(() -> unknownService(merchant, request));
+        Long payoutAccountId = payoutAccountId(merchant, request);
+        return new PreparedRequest(merchant, service, payoutAccountId);
+    }
+
+    private void requireMerchantCreationEnabled(Long organisationId, CreatePayoutRequest request) {
+        if (!merchantCreationEnabled) {
+            log.warn("[Payout][CreationDisabled] Request refused before anything was saved; merchant payout "
+                    + "creation is switched off. organisationId={}, merchantTransactionId={}",
+                    organisationId, request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "merchant payout creation is disabled");
+        }
+    }
+
+    private void requireNotReservedReference(Long organisationId, CreatePayoutRequest request) {
+        String reference = request.getMerchantTransactionId();
+        if (reference != null && reference.regionMatches(true, 0, "suspense_case:", 0, "suspense_case:".length())) {
+            log.warn("[Payout][ReservedReference] Request refused before anything was saved; "
+                    + "merchantTransactionId uses the reserved suspense_case: prefix. organisationId={}, "
+                    + "merchantTransactionId={}", organisationId, reference);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reserved transaction reference");
+        }
+    }
+
+    private Merchant merchant(Long organisationId, CreatePayoutRequest request) {
+        return merchants.findByOrganisationId(organisationId).orElseThrow(() -> {
+            log.warn("[Payout][UnknownMerchant] Request refused before anything was saved; no merchant found "
+                    + "for this organisation. organisationId={}, merchantTransactionId={}",
+                    organisationId, request.getMerchantTransactionId());
+            return new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant not found");
+        });
+    }
+
+    private ResponseStatusException unknownService(Merchant merchant, CreatePayoutRequest request) {
+        log.warn("[Payout][UnknownService] Request refused before anything was saved; merchant has no such "
+                + "service. merchantId={}, serviceCode={}, merchantTransactionId={}",
+                merchant.getId(), request.getServiceCode(), request.getMerchantTransactionId());
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown payout service");
+    }
+
+    /**
+     * Resolves {@code payoutAccountIdentifier} to the internal payout_account id, only ever from
+     * the merchant's own assignments. An identifier shared by two assigned accounts on different
+     * providers is never guessed. Assignment and status checks stay in
+     * {@link PayoutEligibilityResolver}, so the event and its replay fingerprint are unchanged.
+     */
+    private Long payoutAccountId(Merchant merchant, CreatePayoutRequest request) {
+        String identifier = request.getPayoutAccountIdentifier().strip();
+        List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
+                .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
+        List<PayoutAccount> matches = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
+                .filter(account -> identifier.equals(account.getIdentifier())).toList();
+        if (matches.isEmpty()) {
+            throw badRequest(PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT, merchant, request, identifier);
+        }
+        if (matches.size() > 1) {
+            throw badRequest("payoutAccountIdentifier matches more than one payout account", merchant, request,
+                    identifier);
+        }
+        return matches.getFirst().getId();
+    }
+
+    private ResponseStatusException badRequest(String reason, Merchant merchant, CreatePayoutRequest request,
+            String payoutAccountIdentifier) {
+        log.warn("[Payout][InvalidAccount] Request refused before anything was saved; reason={}. merchantId={}, "
+                + "payoutAccountIdentifier={}, merchantTransactionId={}",
+                reason, merchant.getId(), payoutAccountIdentifier, request.getMerchantTransactionId());
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
+
+    private PayoutRequestedEvent toEvent(Merchant merchant, Long serviceId, Long payoutAccountId,
+            CreatePayoutRequest request) {
+        PayoutRequestedEvent event = new PayoutRequestedEvent();
+        event.setMerchantId(merchant.getId());
+        event.setMerchantServiceId(serviceId);
+        event.setPayoutAccountId(payoutAccountId);
+        event.setOriginReference(request.getMerchantTransactionId());
+        event.setMethod(request.getMethod());
+        event.setRecipientIdentifier(request.getRecipientIdentifier());
+        event.setRecipientName(request.getRecipientName());
+        event.setAmount(request.getAmount());
+        event.setCurrency(request.getCurrency());
+        event.setReference(request.getReference());
+        event.setBankCode(request.getBankCode());
+        event.setAccountReference(request.getAccountReference());
+        event.setPayoutId(request.getPayoutId());
+        event.setQuotedCustomerCharges(request.getQuotedCustomerCharges());
+        event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
+        event.setChannel("API");
+        return event;
+    }
+
+    private PayoutRequestResponse response(Payout payout) {
+        return new PayoutRequestResponse(payout.getPublicId(), payout.getMerchantTransactionReference(), payout.getStatus());
+    }
+
+    /** Merchant, service, and payout account resolved from the caller's claim and request. */
+    @Getter
+    @RequiredArgsConstructor
+    private static class PreparedRequest {
+        private final Merchant merchant;
+        private final MerchantService service;
+        private final Long payoutAccountId;
+    }
+}

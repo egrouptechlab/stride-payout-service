@@ -1,0 +1,107 @@
+package com.stride.payout.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stride.payout.advice.PayoutRequestExceptionHandler;
+import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.exception.PayoutRequestConflictException;
+import com.stride.payout.service.PayoutLookupService;
+import com.stride.payout.service.PayoutRequestService;
+import com.stride.shared.advice.GlobalExceptionHandler;
+import com.stride.shared.dto.TokenClaims;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
+
+class PayoutRequestControllerTest {
+    private final PayoutRequestService service = mock(PayoutRequestService.class);
+    private final PayoutLookupService lookups = mock(PayoutLookupService.class);
+    private final PayoutRequestController controller = new PayoutRequestController(service, lookups);
+    private final ObjectMapper json = new ObjectMapper();
+
+    @Test
+    void submitsForAuthenticatedOrganisation() {
+        CreatePayoutRequest request = quotedRequest();
+        var response = new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING);
+        when(service.create(12L, request)).thenReturn(response);
+
+        assertThat(controller.create(request, authentication(12L)).getBody()).isSameAs(response);
+        verify(service).create(12L, request);
+    }
+
+    @Test
+    void rejectsMissingOrganisationClaim() {
+        assertThatThrownBy(() -> controller.create(new CreatePayoutRequest(), authentication(null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void chargesChangedAnswers409WithItsCode() throws Exception {
+        when(service.create(anyLong(), any())).thenThrow(new PayoutRequestConflictException("CHARGES_CHANGED"));
+        var mvc = mvc();
+
+        mvc.perform(post("/payout").principal(authentication(12L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(quotedRequest())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHARGES_CHANGED"));
+    }
+
+    @Test
+    void missingPayoutIdIsABadRequest() throws Exception {
+        CreatePayoutRequest request = quotedRequest();
+        request.setPayoutId(null);
+        var mvc = mvc();
+
+        mvc.perform(post("/payout").principal(authentication(12L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("payoutId and quoted charges are required"));
+    }
+
+    private MockMvc mvc() {
+        return MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
+                .build();
+    }
+
+    private CreatePayoutRequest quotedRequest() {
+        CreatePayoutRequest request = new CreatePayoutRequest();
+        request.setMerchantTransactionId("merchant-1");
+        request.setServiceCode("payouts");
+        request.setPayoutAccountIdentifier("700333");
+        request.setRecipientIdentifier("0712345678");
+        request.setAmount(new BigDecimal("100.00"));
+        request.setCurrency("KES");
+        request.setReference("invoice-1");
+        request.setPayoutId(UUID.randomUUID());
+        request.setQuotedCustomerCharges(new BigDecimal("5.00"));
+        request.setQuotedMerchantCharges(new BigDecimal("2.00"));
+        return request;
+    }
+
+    private UsernamePasswordAuthenticationToken authentication(Long organisationId) {
+        var authentication = new UsernamePasswordAuthenticationToken("user", null, List.of());
+        authentication.setDetails(TokenClaims.builder().organisationId(organisationId).build());
+        return authentication;
+    }
+}

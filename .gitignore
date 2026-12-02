@@ -1,0 +1,64 @@
+HELP.md
+.claude/
+docs/
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### ignore all environment-specific configs since when the app get deployed it will use config server ###
+application-*.yml
+!src/main/resources/application-local-base.yml
+
+### secrets for a manual docker compose run (docker/stack.*.env are committed and secret-free) ###
+docker/*.secrets.env
+
+### superpowers subagent-driven-development scratch workspace ###
+.superpowers/
+
+### secrets and key material: never track real values; commit only *.example templates ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+application-*.properties
+
+### local test credentials: never commit ###
+src/main/resources/creds

@@ -1,0 +1,37 @@
+# Local settings remain in application-local.yml. Dev/prod values come from stride-config-repo.
+spring:
+  # Name used to select this service directory in Config Server.
+  application:
+    name: stride-payout-service
+  # Allow payouts already being sent to record their outcome before shutdown.
+  lifecycle:
+    timeout-per-shutdown-phase: 150s
+  # Select the local, dev, or prod profile.
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+---
+# Local profile: load service defaults without Config Server.
+spring:
+  # Load local defaults or the remote Config Server.
+  config:
+    activate:
+      on-profile: local
+    import: classpath:application-local-base.yml
+  # Disable Config Server for local testing.
+  cloud:
+    config:
+      enabled: false
+---
+# Dev and prod: fetch settings from Config Server.
+spring:
+  # Load local defaults or the remote Config Server.
+  config:
+    activate:
+      on-profile: "!local"
+    import: "configserver:${CONFIG_SERVER_URL}"
+  # Authenticate to Config Server; fail if it is unavailable.
+  cloud:
+    config:
+      username: ${CONFIG_SERVER_USER}
+      password: ${CONFIG_SERVER_PASSWORD}
+      fail-fast: true

@@ -1,0 +1,122 @@
+# The service, included by docker-compose.yml. Every setting the container gets is listed below,
+# as a ${NAME} placeholder. Compose fills each one from:
+#
+#   docker/stack.<env>.env (committed)  Non-secret values that differ per environment: hosts,
+#                                       ports, URLs, the Spring profile. docker-compose.yml reads
+#                                       it directly (include env_file), and deploy.yml also sends
+#                                       the deployed commit's copy, which wins - so an Actions
+#                                       rollback rolls these back too.
+#   GitHub Environment secrets          Usernames, passwords and keys, sent by deploy.yml as the
+#                                       Portainer stack's variables. Nothing secret lives in this
+#                                       repository; CI rejects a stack file that sets one.
+#
+# service.yml holds no values or defaults of its own:
+#   ${NAME:?...}  required - the deploy fails with that message if it's missing or empty.
+#   ${NAME?...}   required to be present, may be empty (used while a provider is disabled).
+#   ${NAME:-}     optional secret - blank, the same as its stride-config-repo default.
+# A new setting needs a line here, plus a value in both stack files or a GitHub secret.
+#
+# Running by hand: put the secrets in docker/<env>.secrets.env (git-ignored), then from docker/
+#   ENV=development docker compose --env-file development.secrets.env up -d
+# (docker-compose.yml picks up stack.development.env itself.)
+services:
+  stride-payout-service:
+    image: egrouptechlab/apps:stride-payout-service-${ENV:-development}
+    container_name: stride-payout-service-${ENV:-development}
+    ports:
+      - "${PORT}:8080"
+    labels:
+      logging: "promtail"
+      service: stride-payout-service-${ENV:-development}
+    environment:
+      # ── Non-secret: docker/stack.<env>.env ──────────────────────────────────────
+      # JVM tuning
+      JAVA_OPTS: ${JAVA_OPTS:?JAVA_OPTS must be set}
+      # Container zone, for log timestamps; the service sets its own zone (TimeConfig) either way.
+      TZ: ${TZ:?TZ must be set}
+      # Profile
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?SPRING_PROFILES_ACTIVE must be set (dev or prod)}
+      # Config Server
+      CONFIG_SERVER_URL: ${CONFIG_SERVER_URL:?CONFIG_SERVER_URL must be set}
+      # Database
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?SPRING_DATASOURCE_URL must be set}
+      # RabbitMQ
+      RABBITMQ_HOST: ${RABBITMQ_HOST:?RABBITMQ_HOST must be set}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:?RABBITMQ_PORT must be set}
+      RABBITMQ_SSL_ENABLED: ${RABBITMQ_SSL_ENABLED:?RABBITMQ_SSL_ENABLED must be set}
+      # Finance (funds holds before a payout is sent)
+      FINANCE_BASE_URL: ${FINANCE_BASE_URL:?FINANCE_BASE_URL must be set}
+      # M-Pesa Daraja B2C (DARAJA_B2C_ENABLED=false keeps it off; the rest may then be empty)
+      DARAJA_B2C_ENABLED: ${DARAJA_B2C_ENABLED:?DARAJA_B2C_ENABLED must be set}
+      DARAJA_BASE_URL: ${DARAJA_BASE_URL:?DARAJA_BASE_URL must be set}
+      DARAJA_TIMEOUT_MS: ${DARAJA_TIMEOUT_MS:?DARAJA_TIMEOUT_MS must be set}
+      DARAJA_B2C_SHORTCODE: ${DARAJA_B2C_SHORTCODE?DARAJA_B2C_SHORTCODE must be present (may be empty while B2C is off)}
+      DARAJA_B2C_RESULT_URL: ${DARAJA_B2C_RESULT_URL?DARAJA_B2C_RESULT_URL must be present (may be empty while B2C is off)}
+      DARAJA_B2C_TIMEOUT_URL: ${DARAJA_B2C_TIMEOUT_URL?DARAJA_B2C_TIMEOUT_URL must be present (may be empty while B2C is off)}
+      # I&M Bank (IMBANK_ENABLED=false keeps it off; the rest may then be empty)
+      IMBANK_ENABLED: ${IMBANK_ENABLED:?IMBANK_ENABLED must be set}
+      IMBANK_BASE_URL: ${IMBANK_BASE_URL?IMBANK_BASE_URL must be present (may be empty while I&M is off)}
+      IMBANK_ACCOUNT_NUMBER: ${IMBANK_ACCOUNT_NUMBER?IMBANK_ACCOUNT_NUMBER must be present (may be empty while I&M is off)}
+      IMBANK_CHANNEL_ID: ${IMBANK_CHANNEL_ID?IMBANK_CHANNEL_ID must be present (may be empty while I&M is off)}
+      IMBANK_SENDER_NAME: ${IMBANK_SENDER_NAME:?IMBANK_SENDER_NAME must be set}
+      IMBANK_REFERENCE_OFFSET: ${IMBANK_REFERENCE_OFFSET:?IMBANK_REFERENCE_OFFSET must be set}
+      # Merchant API payouts (POST /payout); false refuses them
+      PAYOUT_MERCHANT_CREATION_ENABLED: ${PAYOUT_MERCHANT_CREATION_ENABLED:?PAYOUT_MERCHANT_CREATION_ENABLED must be set}
+      # Actuator endpoints served (prometheus = scraped by the observability stack)
+      PAYOUT_ACTUATOR_EXPOSURE: ${PAYOUT_ACTUATOR_EXPOSURE:?PAYOUT_ACTUATOR_EXPOSURE must be set}
+
+      # ── Secret: GitHub Environment secrets ──────────────────────────────────────
+      # Each is stored in GitHub (Settings -> Environments -> development / production ->
+      # Environment secrets) under exactly the name below. deploy.yml sends every secret of the
+      # environment it deploys to Portainer as a stack variable of the same name, Compose
+      # substitutes it here, and Spring reads it through stride-config-repo. Nothing else maps the
+      # names, so a GitHub secret must match its placeholder exactly. Values are masked in Actions
+      # logs but stored in plain text on the Portainer stack. For a manual run, the same names go
+      # in docker/<env>.secrets.env (see the header).
+      # Config Server
+      CONFIG_SERVER_USER: ${CONFIG_SERVER_USER:?CONFIG_SERVER_USER must be set}
+      CONFIG_SERVER_PASSWORD: ${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD must be set}
+      # Database
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?SPRING_DATASOURCE_USERNAME must be set}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?SPRING_DATASOURCE_PASSWORD must be set}
+      # RabbitMQ
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?RABBITMQ_USERNAME must be set}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:?RABBITMQ_VHOST must be set}
+      # Auth
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?DASHBOARD_API_KEY must be set}
+      AUTH_SIGNED_CLAIMS_PUBLIC_KEY: ${AUTH_SIGNED_CLAIMS_PUBLIC_KEY:-}
+      # M-Pesa Daraja B2C
+      DARAJA_B2C_CONSUMER_KEY: ${DARAJA_B2C_CONSUMER_KEY:-}
+      DARAJA_B2C_CONSUMER_SECRET: ${DARAJA_B2C_CONSUMER_SECRET:-}
+      DARAJA_B2C_INITIATOR_NAME: ${DARAJA_B2C_INITIATOR_NAME:-}
+      DARAJA_B2C_SECURITY_CREDENTIAL: ${DARAJA_B2C_SECURITY_CREDENTIAL:-}
+      # I&M Bank (the callback secret must be at least 32 random characters)
+      IMBANK_CONSUMER_KEY: ${IMBANK_CONSUMER_KEY:-}
+      IMBANK_CONSUMER_SECRET: ${IMBANK_CONSUMER_SECRET:-}
+      IMBANK_PUBLIC_KEY: ${IMBANK_PUBLIC_KEY:-}
+      IMBANK_CALLBACK_SECRET: ${IMBANK_CALLBACK_SECRET:-}
+    # Lets the container reach other stride-* services by their own host-published ports, now that
+    # each service has its own network instead of sharing nginx-proxy-manager's.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    # A payout send can take about two minutes; do not cut it off on redeploy.
+    stop_grace_period: 160s
+    networks:
+      - stride-payout-service-network
+      - observability   # lets the observability stack's Prometheus/Promtail reach this container
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  stride-payout-service-network:
+    driver: bridge
+  observability:
+    external: true   # created by the observability stack's own docker-compose.yml

@@ -1,0 +1,304 @@
+name: Deploy
+run-name: Deploy ${{ inputs.environment }} ${{ inputs.image_sha }}
+
+# Points an environment's floating image tag at one of its own already-built images - never
+# rebuilds. CI (ci.yml) starts this automatically for development on every push; production is
+# always started by hand from here (Actions -> Deploy -> Run workflow). Picking an earlier
+# commit's image_sha for the same environment is how a rollback works - there's no separate
+# rollback job.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Which environment to point at the image below'
+        type: choice
+        options:
+          - development
+          - production
+        required: true
+      image_sha:
+        description: "Short git SHA of that environment's already-built image (see Docker Hub tags, e.g. a1b2c3d). An earlier SHA rolls back."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: egrouptechlab/apps:stride-payout-service-${{ inputs.environment }}-${{ inputs.image_sha }}
+  FLOATING_TAG: egrouptechlab/apps:stride-payout-service-${{ inputs.environment }}
+  # Matches docker/service.yml's container_name - how the verification steps below find the
+  # actual running container through the Portainer API, with nothing hardcoded per environment.
+  CONTAINER_NAME: stride-payout-service-${{ inputs.environment }}
+
+jobs:
+  # Runs before the environment's approval gate below, so an approver is never asked to sign off
+  # on a deploy that can't work.
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 'Validate image_sha is a short commit SHA'
+        run: |
+          [[ "${{ inputs.image_sha }}" =~ ^[0-9a-f]{7}$ ]] \
+            || { echo "::error::image_sha must be the 7-character short SHA CI tagged the image with."; exit 1; }
+
+      - name: 'Set up Docker Buildx'
+        uses: docker/setup-buildx-action@v4
+
+      - name: 'Log in to Docker Hub'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: 'Check the image exists'
+        run: |
+          docker buildx imagetools inspect "$IMAGE" > /dev/null \
+            || { echo "::error::No ${{ inputs.environment }} image for ${{ inputs.image_sha }}. CI only builds one when that commit is pushed to the matching branch (development, or main for production)."; exit 1; }
+
+      # Full history so the commit being deployed can be looked up by its short SHA.
+      - name: 'Check out repository'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 'Check the stack env file exists at that commit'
+        run: |
+          git cat-file -e "${{ inputs.image_sha }}^{commit}:docker/stack.${{ inputs.environment }}.env" \
+            || { echo "::error::Commit ${{ inputs.image_sha }} has no docker/stack.${{ inputs.environment }}.env, so its non-secret settings are unknown. Deploy a commit that has one."; exit 1; }
+
+  # 'environment:' below ties this job to a GitHub Environment of the same name, so Settings ->
+  # Environments can require an approver before a production deploy runs - entirely optional and
+  # configured outside this file, not enforced by anything here.
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    steps:
+      - name: 'Set up Docker Buildx'
+        uses: docker/setup-buildx-action@v4
+
+      - name: 'Log in to Docker Hub'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      # development and production are separate Portainer instances, so the URL and token are
+      # picked per environment.
+      - name: 'Resolve Portainer connection for this environment'
+        run: |
+          if [ "${{ inputs.environment }}" = "production" ]; then
+            PORTAINER_URL="${{ secrets.PORTAINER_URL_PRODUCTION }}"
+            PORTAINER_API_TOKEN="${{ secrets.PORTAINER_API_TOKEN_PRODUCTION }}"
+          else
+            PORTAINER_URL="${{ secrets.PORTAINER_URL_DEVELOPMENT }}"
+            PORTAINER_API_TOKEN="${{ secrets.PORTAINER_API_TOKEN_DEVELOPMENT }}"
+          fi
+
+          [ -n "$PORTAINER_URL" ] \
+            || { echo "::error::PORTAINER_URL_${{ inputs.environment == 'production' && 'PRODUCTION' || 'DEVELOPMENT' }} secret is not configured."; exit 1; }
+          [ -n "$PORTAINER_API_TOKEN" ] \
+            || { echo "::error::PORTAINER_API_TOKEN_${{ inputs.environment == 'production' && 'PRODUCTION' || 'DEVELOPMENT' }} secret is not configured."; exit 1; }
+
+          echo "::add-mask::$PORTAINER_API_TOKEN"
+          echo "PORTAINER_URL=${PORTAINER_URL%/}" >> "$GITHUB_ENV"
+          echo "PORTAINER_API_TOKEN=$PORTAINER_API_TOKEN" >> "$GITHUB_ENV"
+
+      # Each Portainer instance here manages exactly one Docker host, so its one endpoint is the
+      # right one - nothing to pick between.
+      - name: 'Resolve Portainer endpoint id'
+        run: |
+          ENDPOINT_ID=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$PORTAINER_URL/api/endpoints" | jq -r '.[0].Id // .[0].id')
+
+          [ -n "$ENDPOINT_ID" ] && [ "$ENDPOINT_ID" != "null" ] \
+            || { echo "::error::Could not resolve a Portainer endpoint from $PORTAINER_URL/api/endpoints."; exit 1; }
+
+          echo "PORTAINER_ENDPOINT_ID=$ENDPOINT_ID" >> "$GITHUB_ENV"
+
+      # Baseline for the race the verification step guards against: checking "is it healthy"
+      # right after triggering the redeploy can see the *old* container still answering healthy,
+      # before Portainer has even started recreating it. Recording what's running now, before the
+      # trigger, lets that step require the image to actually change.
+      - name: 'Capture the currently running image before redeploying'
+        run: |
+          CONTAINER_ID=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/json?all=true" \
+            | jq -r --arg name "/$CONTAINER_NAME" '[.[] | select(.Names[]? == $name)][0].Id // empty')
+
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "No existing '$CONTAINER_NAME' container found - first deploy, nothing to compare against."
+            echo "BASELINE_IMAGE_ID=" >> "$GITHUB_ENV"
+          else
+            BASELINE_IMAGE_ID=$(curl --fail --silent --show-error \
+              -H "X-API-Key: $PORTAINER_API_TOKEN" \
+              "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/$CONTAINER_ID/json" | jq -r '.Image')
+            echo "'$CONTAINER_NAME' is currently running image $BASELINE_IMAGE_ID."
+            echo "BASELINE_IMAGE_ID=$BASELINE_IMAGE_ID" >> "$GITHUB_ENV"
+          fi
+
+      - name: 'Point the environment tag at this image'
+        run: docker buildx imagetools create --tag "$FLOATING_TAG" "$IMAGE"
+
+      - name: 'Check out repository'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The service's settings come from two places, merged here into the Portainer stack's
+      # environment variables (replacing whatever the stack had):
+      #   - docker/stack.<environment>.env at the commit being deployed: the non-secret values
+      #     (hosts, ports, URLs). Taken from that commit, not the branch tip, so a rollback rolls
+      #     them back too.
+      #   - the GitHub Environment (Settings -> Environments -> development / production): its
+      #     secrets (usernames, passwords, keys). GitHub variables are sent as well, below the
+      #     file in precedence, so the committed file is what counts.
+      # docker/service.yml lists every setting and passes it into the container. The stack is then
+      # redeployed from Git with a fresh pull of the floating tag. Deploy plumbing (DOCKER_*,
+      # PORTAINER_*, the GitHub token) is never forwarded.
+      - name: 'Redeploy the Portainer stack with this environment''s settings'
+        env:
+          ALL_SECRETS: ${{ toJSON(secrets) }}
+          ALL_VARS: ${{ toJSON(vars) }}
+          TARGET_ENV: ${{ inputs.environment }}
+          IMAGE_SHA: ${{ inputs.image_sha }}
+          # Override with a PORTAINER_STACK_NAME variable if the stack is named differently.
+          STACK_NAME: ${{ vars.PORTAINER_STACK_NAME || format('stride-payout-service-{0}', inputs.environment) }}
+        run: |
+          EXCLUDE='^(github_token|GITHUB_TOKEN|DOCKER_.*|PORTAINER_.*|ACTIONS_.*)$'
+
+          # NAME=value lines only; comments and blank lines skipped, the value kept verbatim.
+          FILE_VARS=$(git show "${IMAGE_SHA}^{commit}:docker/stack.${TARGET_ENV}.env" | tr -d '\r' \
+            | jq -Rn '[inputs | select(test("^[A-Za-z_][A-Za-z0-9_]*="))
+                       | capture("^(?<k>[^=]+)=(?<v>.*)$") | {(.k): .v}] | add // {}')
+
+          STACK_ENV=$(jq -cn --argjson s "$ALL_SECRETS" --argjson v "$ALL_VARS" --argjson f "$FILE_VARS" \
+            --arg ex "$EXCLUDE" --arg env "$TARGET_ENV" '
+              # Empty GitHub values are dropped; empty values from the file are kept on purpose
+              # (AIRTEL_KE_BASE_URL= disables Airtel).
+              def nonempty: with_entries(select(.value != ""));
+              ($v | nonempty) + $f + ($s | nonempty) + {ENV: $env}
+              | to_entries
+              | map(select((.key | test($ex)) | not))
+              | map({name: .key, value: (.value | tostring)})')
+          echo "Stack variables: $(echo "$STACK_ENV" | jq -r '[.[].name] | sort | join(", ")')"
+
+          STACKS=$(curl --fail --silent --show-error \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" "$PORTAINER_URL/api/stacks")
+          STACK=$(echo "$STACKS" | jq -c --arg n "$STACK_NAME" --argjson e "$PORTAINER_ENDPOINT_ID" \
+            '[.[] | select(.Name == $n and .EndpointId == $e)][0] // empty')
+          if [ -z "$STACK" ]; then
+            echo "::error::No Portainer stack named '$STACK_NAME' on endpoint $PORTAINER_ENDPOINT_ID (found: $(echo "$STACKS" | jq -r '[.[].Name] | join(", ")')). Create it as a Git stack with compose path docker/docker-compose.yml, or set the PORTAINER_STACK_NAME variable."
+            exit 1
+          fi
+          [ "$(echo "$STACK" | jq -r '.GitConfig != null')" = true ] \
+            || { echo "::error::Stack '$STACK_NAME' is not Git-based; it must be created from this repository."; exit 1; }
+          STACK_ID=$(echo "$STACK" | jq -r '.Id')
+
+          # Keep the stack's own Git settings: branch and stored credentials (Portainer reuses the
+          # saved password when none is sent).
+          BODY=$(jq -cn --argjson stack "$STACK" --argjson env "$STACK_ENV" '{
+            env: $env,
+            prune: true,
+            pullImage: true,
+            repositoryReferenceName: $stack.GitConfig.ReferenceName,
+            repositoryAuthentication: ($stack.GitConfig.Authentication != null),
+            repositoryUsername: ($stack.GitConfig.Authentication.Username // ""),
+            repositoryGitCredentialID: ($stack.GitConfig.Authentication.GitCredentialID // 0)
+          }')
+
+          HTTP_CODE=$(curl --silent --show-error --output /tmp/redeploy.json --write-out '%{http_code}' \
+            -X PUT -H "X-API-Key: $PORTAINER_API_TOKEN" -H 'Content-Type: application/json' \
+            --data "$BODY" \
+            "$PORTAINER_URL/api/stacks/$STACK_ID/git/redeploy?endpointId=$PORTAINER_ENDPOINT_ID")
+          echo "Portainer redeploy of '$STACK_NAME' (stack $STACK_ID) returned HTTP $HTTP_CODE"
+          if [ "${HTTP_CODE:0:1}" != 2 ]; then
+            echo "::error::Portainer refused the redeploy: $(jq -r '.details // .message // .' /tmp/redeploy.json 2>/dev/null || cat /tmp/redeploy.json)"
+            exit 1
+          fi
+
+      # The redeploy returning 2xx only means Portainer accepted it, not that it finished
+      # pulling and recreating the container. Poll until '$CONTAINER_NAME' is both running the new
+      # image (not the one captured above) and reporting healthy; the container's own healthcheck
+      # (docker/service.yml) can take up to ~150s (60s start_period + 3x30s retries) to ever say
+      # healthy after a restart, so the timeout here clears that with margin.
+      - name: 'Wait for the new image to actually be running and healthy'
+        run: |
+          TIMEOUT_SECONDS=240
+          POLL_INTERVAL_SECONDS=10
+          ELAPSED=0
+          CURRENT_IMAGE_ID=""
+          CONTAINER_STATUS=""
+          HEALTH_STATUS=""
+
+          while [ "$ELAPSED" -lt "$TIMEOUT_SECONDS" ]; do
+            CONTAINER_ID=$(curl --fail --silent --show-error \
+              -H "X-API-Key: $PORTAINER_API_TOKEN" \
+              "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/json?all=true" \
+              | jq -r --arg name "/$CONTAINER_NAME" '[.[] | select(.Names[]? == $name)][0].Id // empty')
+
+            if [ -n "$CONTAINER_ID" ]; then
+              INSPECT=$(curl --fail --silent --show-error \
+                -H "X-API-Key: $PORTAINER_API_TOKEN" \
+                "$PORTAINER_URL/api/endpoints/$PORTAINER_ENDPOINT_ID/docker/containers/$CONTAINER_ID/json")
+              CURRENT_IMAGE_ID=$(echo "$INSPECT" | jq -r '.Image')
+              CONTAINER_STATUS=$(echo "$INSPECT" | jq -r '.State.Status')
+              # No Health block at all (no healthcheck defined) would mean "running" is as good as
+              # it gets; this service's healthcheck always defines one, so that path is a fallback.
+              HEALTH_STATUS=$(echo "$INSPECT" | jq -r '.State.Health.Status // "none"')
+
+              echo "[${ELAPSED}s] image=$CURRENT_IMAGE_ID status=$CONTAINER_STATUS health=$HEALTH_STATUS"
+
+              if [ "$CURRENT_IMAGE_ID" != "$BASELINE_IMAGE_ID" ]; then
+                if [ "$HEALTH_STATUS" = "healthy" ] || { [ "$HEALTH_STATUS" = "none" ] && [ "$CONTAINER_STATUS" = "running" ]; }; then
+                  echo "'$CONTAINER_NAME' is running the new image and healthy."
+                  exit 0
+                fi
+              fi
+            else
+              echo "[${ELAPSED}s] no '$CONTAINER_NAME' container found yet."
+            fi
+
+            sleep "$POLL_INTERVAL_SECONDS"
+            ELAPSED=$((ELAPSED + POLL_INTERVAL_SECONDS))
+          done
+
+          echo "::error::Timed out after ${TIMEOUT_SECONDS}s waiting for '$CONTAINER_NAME' to run the new image and report healthy. Last seen: image=$CURRENT_IMAGE_ID status=$CONTAINER_STATUS health=$HEALTH_STATUS"
+          exit 1
+
+      - name: 'Record the deploy'
+        run: echo "Pointed \`${{ inputs.environment }}\` at \`${{ inputs.image_sha }}\`, by $GITHUB_ACTOR." >> "$GITHUB_STEP_SUMMARY"
+
+  # Placeholder for an email notification on deploy outcome. Commented out until the EMAIL_*
+  # secrets below exist and a real recipient/sender are set. To enable: uncomment, add the
+  # secrets, and fill in the `to`/`from` addresses.
+
+#  notify:
+#    needs: deploy
+#    if: always()
+#    runs-on: ubuntu-latest
+#
+#    steps:
+#      - name: 'Send deployment email notification'
+#        uses: dawidd6/action-send-mail@v4
+#        with:
+#          server_address: ${{ secrets.EMAIL_SMTP_SERVER }}
+#          server_port: ${{ secrets.EMAIL_SMTP_PORT }}
+#          username: ${{ secrets.EMAIL_USERNAME }}
+#          password: ${{ secrets.EMAIL_PASSWORD }}
+#          subject: 'Stride Payout Service deploy: ${{ job.status }}'
+#          to: placeholder@example.com
+#          from: 'Stride CI <ci@example.com>'
+#          body: |
+#            Workflow: ${{ github.workflow }}
+#            Run: ${{ github.run_id }}
+#            Environment: ${{ inputs.environment }}
+#            Image SHA: ${{ inputs.image_sha }}
