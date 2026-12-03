@@ -1,11 +1,10 @@
-package com.stride.payout.controller.callback.safke;
+package com.stride.payout.provider.safke.callback;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.stride.payout.provider.safke.callback.DarajaB2cCallbackAdapter;
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import com.stride.payout.service.callback.PayoutCallbackService;
 import org.junit.jupiter.api.DisplayName;

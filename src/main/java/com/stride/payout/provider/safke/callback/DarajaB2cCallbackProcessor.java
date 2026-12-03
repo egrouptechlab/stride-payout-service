@@ -1,6 +1,5 @@
-package com.stride.payout.controller.callback.safke;
+package com.stride.payout.provider.safke.callback;
 
-import com.stride.payout.provider.safke.callback.DarajaB2cCallbackAdapter;
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import com.stride.payout.service.callback.PayoutCallbackService;
 import com.stride.shared.util.FailureSummary;

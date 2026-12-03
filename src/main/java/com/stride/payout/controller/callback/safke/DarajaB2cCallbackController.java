@@ -1,5 +1,6 @@
 package com.stride.payout.controller.callback.safke;
 
+import com.stride.payout.provider.safke.callback.DarajaB2cCallbackProcessor;
 import com.stride.payout.provider.safke.callback.DarajaCallbackAck;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
