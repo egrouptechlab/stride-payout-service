@@ -7,6 +7,9 @@ package com.stride.payout.constants;
 public final class PayoutConstants {
     public static final String ACTIVE_STATUS = "ACTIVE";
 
+    /** Reserved {@code merchantTransactionId} prefix for system-issued suspense refunds. */
+    public static final String SUSPENSE_CASE_PREFIX = "suspense_case:";
+
     private PayoutConstants() {
     }
 }

@@ -1,5 +1,7 @@
 package com.stride.payout.service;
 
+import static com.stride.payout.constants.PayoutConstants.SUSPENSE_CASE_PREFIX;
+
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutQuoteResponse;
@@ -161,7 +163,8 @@ public class PayoutRequestService {
 
     private void requireNotReservedReference(Long organisationId, CreatePayoutRequest request) {
         String reference = request.getMerchantTransactionId();
-        if (reference != null && reference.regionMatches(true, 0, "suspense_case:", 0, "suspense_case:".length())) {
+        if (reference != null && reference.regionMatches(true, 0, SUSPENSE_CASE_PREFIX, 0,
+                SUSPENSE_CASE_PREFIX.length())) {
             log.warn("[Payout][ReservedReference] Request refused before anything was saved; "
                     + "merchantTransactionId uses the reserved suspense_case: prefix. organisationId={}, "
                     + "merchantTransactionId={}", organisationId, reference);

@@ -1,5 +1,7 @@
 package com.stride.payout.service;
 
+import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
+
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.model.ChargeType;
 import com.stride.payout.model.MerchantServiceCharge;
@@ -32,7 +34,7 @@ public class PayoutChargeResolver {
 
     public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount) {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), clock.getZone());
-        List<ChargeType> activeTypes = chargeTypes.findByStatus("ACTIVE");
+        List<ChargeType> activeTypes = chargeTypes.findByStatus(ACTIVE_STATUS);
         List<MerchantServiceCharge> currentOverrides = serviceCharges.findCurrentlyEffective(merchantServiceId, now)
                 .stream()
                 .collect(Collectors.toMap(MerchantServiceCharge::getChargeTypeId, charge -> charge,

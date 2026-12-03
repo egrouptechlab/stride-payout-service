@@ -1,5 +1,7 @@
 package com.stride.payout.service;
 
+import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
+
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantPayoutAccount;
@@ -72,7 +74,7 @@ public class PayoutEligibilityResolver {
     }
 
     private boolean activeMerchant(Merchant merchant) {
-        return !merchant.isDeleted() && "ACTIVE".equals(merchant.getIdentityStatus());
+        return !merchant.isDeleted() && ACTIVE_STATUS.equals(merchant.getIdentityStatus());
     }
 
     private boolean serviceBelongsToMerchant(MerchantService service, Merchant merchant) {
@@ -80,10 +82,10 @@ public class PayoutEligibilityResolver {
     }
 
     private boolean activeSources(PayoutContext context) {
-        return "ACTIVE".equals(context.getService().getStatus())
-                && "ACTIVE".equals(context.getAssignment().getStatus())
-                && "ACTIVE".equals(context.getAccount().getStatus())
-                && "ACTIVE".equals(context.getProvider().getStatus());
+        return ACTIVE_STATUS.equals(context.getService().getStatus())
+                && ACTIVE_STATUS.equals(context.getAssignment().getStatus())
+                && ACTIVE_STATUS.equals(context.getAccount().getStatus())
+                && ACTIVE_STATUS.equals(context.getProvider().getStatus());
     }
 
     private void requireAmountAndCurrency(PayoutRequestedEvent event, PayoutContext context) {

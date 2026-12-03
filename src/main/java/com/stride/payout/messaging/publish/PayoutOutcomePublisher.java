@@ -1,5 +1,7 @@
 package com.stride.payout.messaging.publish;
 
+import static com.stride.payout.constants.PayoutConstants.SUSPENSE_CASE_PREFIX;
+
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Payout;
 import com.stride.payout.util.PayoutEventPayloads;
@@ -48,7 +50,7 @@ public class PayoutOutcomePublisher {
                 .payload(PayoutEventPayloads.notification(payout)).build());
         List<String> eventTypes = new ArrayList<>(List.of(FINANCE_EVENT, NOTIFICATION_EVENT));
         if ("SYSTEM".equals(payout.getChannel()) && payout.getMerchantTransactionReference() != null
-                && payout.getMerchantTransactionReference().startsWith("suspense_case:")) {
+                && payout.getMerchantTransactionReference().startsWith(SUSPENSE_CASE_PREFIX)) {
             outbox.write(PayoutMessageEvent.builder().eventType(COLLECTION_EVENT).businessKey(key)
                     .payload(collectionResult(payout)).build());
             eventTypes.add(COLLECTION_EVENT);
