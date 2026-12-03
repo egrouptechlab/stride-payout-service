@@ -13,9 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.client.RestClient;
 
@@ -24,7 +22,6 @@ import org.springframework.web.client.RestClient;
  * and can be retried; once MakePayment is attempted, a missing or unreadable reply is reported as
  * a transport failure because the bank may have processed it.
  */
-@Component
 class HttpImBankGateway implements ImBankGateway {
     private static final int DEFAULT_TOKEN_SECONDS = 3600;
     private final ImBankConfig config;
@@ -33,7 +30,6 @@ class HttpImBankGateway implements ImBankGateway {
     private final RestClient paymentHttp;
     private final AccessTokenCache tokens;
 
-    @Autowired
     HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock) {
         this(config, json, clock,
                 ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getTokenTimeoutMs()),

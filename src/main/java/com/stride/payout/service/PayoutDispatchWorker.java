@@ -20,13 +20,12 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
@@ -53,19 +52,11 @@ public class PayoutDispatchWorker {
     private final AtomicBoolean backlog = new AtomicBoolean();
     private volatile boolean stopping;
 
-    @Autowired
     public PayoutDispatchWorker(PayoutAttemptRepository attempts, PayoutRepository payouts,
             PayoutAccountRepository accounts, BankRepository banks, PayoutProviderRegistry providers,
             PayoutPersistenceService persistence, PayoutSender sender, PayoutDeferralService deferral,
-            Clock clock, PayoutDispatchSettings settings) {
-        this(attempts, payouts, accounts, banks, providers, persistence, sender, deferral, clock, settings,
-                Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("payout-dispatch-", 0).factory()));
-    }
-
-    PayoutDispatchWorker(PayoutAttemptRepository attempts, PayoutRepository payouts,
-            PayoutAccountRepository accounts, BankRepository banks, PayoutProviderRegistry providers,
-            PayoutPersistenceService persistence, PayoutSender sender, PayoutDeferralService deferral,
-            Clock clock, PayoutDispatchSettings settings, ExecutorService executor) {
+            Clock clock, PayoutDispatchSettings settings,
+            @Qualifier("payoutDispatchExecutor") ExecutorService executor) {
         this.attempts = attempts;
         this.payouts = payouts;
         this.accounts = accounts;
