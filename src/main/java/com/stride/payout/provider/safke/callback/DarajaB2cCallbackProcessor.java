@@ -35,7 +35,7 @@ public class DarajaB2cCallbackProcessor {
         }
         try {
             callbacks.receiveByCorrelation(body, result);
-        } catch (Exception failure) {
+        } catch (RuntimeException failure) {
             log.warn("[DarajaB2cCallback][NotAccepted] Daraja result was not processed. Safaricom was already "
                     + "acknowledged, so nothing will retry it from here; if the payout stays unresolved, confirm "
                     + "the result with Safaricom. correlationId={}, failure={}",
