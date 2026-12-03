@@ -22,6 +22,7 @@ import com.stride.payout.repository.BankRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -29,13 +30,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.MDC;
 import org.springframework.data.domain.PageRequest;
 
 class PayoutDispatchWorkerTest {
+    @AfterEach
+    void clearMdc() {
+        MDC.clear();
+    }
+
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
 
     private final PayoutRepository payouts = mock(PayoutRepository.class);
@@ -115,6 +124,21 @@ class PayoutDispatchWorkerTest {
         void aLostClaimSendsNothing() {
             worker(20).send(7L);
             verifyNoInteractions(sender, deferral);
+        }
+
+        @Test
+        void submitSetsPayoutIdInMdcForTheDurationOfTheSend() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            var capturedPayoutIdDuringSend = new AtomicReference<String>();
+            org.mockito.Mockito.doAnswer(invocation -> {
+                capturedPayoutIdDuringSend.set(MDC.get(LogContext.PAYOUT_ID));
+                return null;
+            }).when(sender).send(any(), any(), any(), any());
+
+            worker(20).send(7L);
+
+            assertThat(capturedPayoutIdDuringSend.get()).isEqualTo("5");
         }
     }
 

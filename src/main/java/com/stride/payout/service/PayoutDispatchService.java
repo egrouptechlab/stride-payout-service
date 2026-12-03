@@ -16,6 +16,7 @@ import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.util.DigestUtils;
 import com.stride.payout.util.PayoutRequestFingerprint;
+import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -201,6 +202,7 @@ public class PayoutDispatchService {
         PayoutRequestedEvent event = command.getEvent();
         try {
             var created = persistence.create(command);
+            LogContext.putPayoutId(created.getPayoutId());
             log.info("[Payout][Created] Payout saved, not yet sent. payoutId={}, merchantId={}, "
                     + "originReference={}",
                     created.getPayoutId(), event.getMerchantId(), event.getOriginReference());
@@ -212,6 +214,7 @@ public class PayoutDispatchService {
             byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
             ChargeCalculationResult chargeResult = chargesForReplay(existing, fingerprint);
             PreparedPayout prepared = preparedFromReplay(existing, chargeResult);
+            LogContext.putPayoutId(prepared.getPayoutId());
             log.info("[Payout][Replay] The same request arrived twice at once; reusing the saved payout, no "
                     + "second payout created. payoutId={}",
                     prepared.getPayoutId());

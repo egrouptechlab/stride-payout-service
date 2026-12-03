@@ -13,6 +13,7 @@ import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.util.FailureSummary;
+import com.stride.shared.util.LogContext;
 import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -152,8 +153,10 @@ public class PayoutDispatchWorker {
         } catch (RuntimeException unsent) {
             throw new PayoutNotSentException(unsent);
         }
-        sender.send(providers.require(prepared.getProviderCode()), prepared, request,
-                attempt.getSourceAccountId());
+        try (var ignored = LogContext.withPayoutId(prepared.getPayoutId())) {
+            sender.send(providers.require(prepared.getProviderCode()), prepared, request,
+                    attempt.getSourceAccountId());
+        }
     }
 
     private PayoutProviderRequest request(Payout payout, PayoutAccount account) {

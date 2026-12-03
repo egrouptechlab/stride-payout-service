@@ -25,16 +25,24 @@ import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.util.PayoutRequestFingerprint;
+import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 
 class PayoutDispatchServiceTest {
+    @AfterEach
+    void clearMdc() {
+        MDC.clear();
+    }
+
     private final PayoutRequestedEvent event = request("origin-1", "100.00");
 
     private final PayoutEligibilityResolver eligibility = mock(PayoutEligibilityResolver.class);
@@ -242,6 +250,44 @@ class PayoutDispatchServiceTest {
                     .extracting("code")
                     .isEqualTo("PAYOUT_ID_CONFLICT");
             verify(persistence, never()).create(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("persistOrReplay sets payoutId in MDC for both a freshly created payout and a concurrently replayed one")
+    class PayoutIdCorrelation {
+        @Test
+        void persistOrReplaySetsPayoutIdInMdcWhenANewPayoutIsCreated() {
+            prepareNewRequest();
+
+            service().accept(event);
+
+            assertThat(MDC.get(LogContext.PAYOUT_ID)).isEqualTo("5");
+        }
+
+        @Test
+        void persistOrReplaySetsPayoutIdInMdcWhenAnExistingPayoutIsReplayed() {
+            prepareNewRequest();
+            Payout payout = new Payout();
+            payout.setId(5L);
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setSourceAccountId(3L);
+            attempt.setProviderCode("SAF_KE");
+            PayoutAccount account = new PayoutAccount();
+            account.setIdentifier("saved-shortcode");
+            account.setAccountType("B2C_SHORTCODE");
+            when(persistence.create(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
+            when(accounts.findById(3L)).thenReturn(Optional.of(account));
+
+            service().accept(event);
+
+            assertThat(MDC.get(LogContext.PAYOUT_ID)).isEqualTo("5");
         }
     }
 
