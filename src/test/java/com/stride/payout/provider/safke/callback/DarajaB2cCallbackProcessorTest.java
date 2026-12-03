@@ -27,7 +27,7 @@ class DarajaB2cCallbackProcessorTest {
         @Test
         void appliesASuccessfullyParsedResult() {
             ProviderCallbackResult result = mock(ProviderCallbackResult.class);
-            when(adapter.result("body")).thenReturn(result);
+            when(adapter.normalizeResult("body")).thenReturn(result);
             processor.process("body");
             verify(callbacks).receiveByCorrelation("body", result);
         }
@@ -38,7 +38,7 @@ class DarajaB2cCallbackProcessorTest {
     class UnparseableBodies {
         @Test
         void unparseableBodyIsDroppedWithoutReachingCallbacks() {
-            when(adapter.result("bad json")).thenThrow(new IllegalArgumentException("missing ConversationID"));
+            when(adapter.normalizeResult("bad json")).thenThrow(new IllegalArgumentException("missing ConversationID"));
             processor.process("bad json");
             verify(callbacks, org.mockito.Mockito.never()).receiveByCorrelation(org.mockito.ArgumentMatchers.any(),
                     org.mockito.ArgumentMatchers.any());
@@ -46,7 +46,7 @@ class DarajaB2cCallbackProcessorTest {
 
         @Test
         void malformedJsonIsAlsoDroppedWithoutReachingCallbacks() {
-            when(adapter.result("not json")).thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            when(adapter.normalizeResult("not json")).thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "invalid callback body"));
             processor.process("not json");
             verify(callbacks, org.mockito.Mockito.never()).receiveByCorrelation(org.mockito.ArgumentMatchers.any(),
@@ -60,7 +60,7 @@ class DarajaB2cCallbackProcessorTest {
         @Test
         void anUnresolvedCorrelationIsLoggedAndNotRethrown() {
             ProviderCallbackResult result = mock(ProviderCallbackResult.class);
-            when(adapter.result("body")).thenReturn(result);
+            when(adapter.normalizeResult("body")).thenReturn(result);
             doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "no payout attempt found yet"))
                     .when(callbacks).receiveByCorrelation("body", result);
             processor.process("body");
@@ -69,7 +69,7 @@ class DarajaB2cCallbackProcessorTest {
         @Test
         void aGenuineStorageConflictIsLoggedAndNotRethrown() {
             ProviderCallbackResult result = mock(ProviderCallbackResult.class);
-            when(adapter.result("body")).thenReturn(result);
+            when(adapter.normalizeResult("body")).thenReturn(result);
             doThrow(new DataIntegrityViolationException("conflict")).when(callbacks).receiveByCorrelation("body", result);
             processor.process("body");
         }

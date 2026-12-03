@@ -95,6 +95,8 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
         String previousPayoutId = MDC.get(LogContext.PAYOUT_ID);
         MDC.put("httpExchangeId", exchangeId);
         long started = System.nanoTime();
+        RequestLogContext context = new RequestLogContext(request, response, cachedRequest, capturedResponse,
+                exchangeId, started);
         String failureType = null;
         try {
             chain.doFilter(cachedRequest, capturedResponse);
@@ -103,28 +105,36 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
             throw exception;
         } finally {
             try {
-                Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-                String operation = operationFor(request, route);
-                log.info("[HTTP][Inbound][Request] {} received: exchangeId={}, payoutId={}, method={}, route={}, "
-                        + "payload={}",
-                        operation, exchangeId, MDC.get(LogContext.PAYOUT_ID), request.getMethod(),
-                        route == null ? "[unmatched]" : route,
-                        HttpPayloadSanitizer.summarize(cachedRequest.getContentAsByteArray(),
-                                request.getContentType()));
-                if (failureType == null) {
-                    logResponse(operation, exchangeId, response, capturedResponse, elapsedMillisSince(started));
-                } else {
-                    log.error("[HTTP][Inbound][Failure] {} failed: exchangeId={}, payoutId={}, durationMs={}, "
-                            + "errorType={}",
-                            operation, exchangeId, MDC.get(LogContext.PAYOUT_ID), elapsedMillisSince(started),
-                            failureType);
-                }
+                logExchange(context, failureType);
             } finally {
                 restoreMdc("httpExchangeId", previousExchangeId);
                 restoreMdc(LogContext.PAYOUT_ID, previousPayoutId);
             }
         }
     }
+
+    private void logExchange(RequestLogContext context, String failureType) {
+        HttpServletRequest request = context.request();
+        Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String operation = resolveOperation(request, route);
+        log.info("[HTTP][Inbound][Request] {} received: exchangeId={}, payoutId={}, method={}, route={}, payload={}",
+                operation, context.exchangeId(), MDC.get(LogContext.PAYOUT_ID), request.getMethod(),
+                route == null ? "[unmatched]" : route,
+                HttpPayloadSanitizer.summarize(context.cachedRequest().getContentAsByteArray(),
+                        request.getContentType()));
+        if (failureType == null) {
+            logResponse(operation, context.exchangeId(), context.response(), context.capturedResponse(),
+                    elapsedMillisSince(context.started()));
+        } else {
+            log.error("[HTTP][Inbound][Failure] {} failed: exchangeId={}, payoutId={}, durationMs={}, errorType={}",
+                    operation, context.exchangeId(), MDC.get(LogContext.PAYOUT_ID),
+                    elapsedMillisSince(context.started()), failureType);
+        }
+    }
+
+    private record RequestLogContext(HttpServletRequest request, HttpServletResponse response,
+            ContentCachingRequestWrapper cachedRequest, CapturingResponse capturedResponse,
+            String exchangeId, long started) {}
 
     private static void restoreMdc(String key, String previousValue) {
         if (previousValue == null) {
@@ -140,7 +150,7 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
      * never reached a controller — with no path, since an unrouted request's resolved path cannot
      * be told apart from one carrying a path-embedded secret (the I&M callback route).
      */
-    private static String operationFor(HttpServletRequest request, Object route) {
+    private static String resolveOperation(HttpServletRequest request, Object route) {
         if (route != null) {
             String named = OPERATIONS.get(request.getMethod() + " " + route);
             if (named != null) {
@@ -196,10 +206,10 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
             if (writer != null) {
                 throw new IllegalStateException("Writer already obtained.");
             }
-            return stream();
+            return getOrCreateStream();
         }
 
-        private ServletOutputStream stream() throws IOException {
+        private ServletOutputStream getOrCreateStream() throws IOException {
             if (stream == null) {
                 ServletOutputStream delegate = super.getOutputStream();
                 stream = new ServletOutputStream() {

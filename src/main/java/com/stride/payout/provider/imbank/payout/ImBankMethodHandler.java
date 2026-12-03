@@ -51,11 +51,11 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         requireSource(route);
         requireMoney(request);
         return switch (request.getMethod().toLowerCase(Locale.ROOT)) {
-            case "mpesa_till" -> till(request);
-            case "mpesa_paybill" -> paybill(request);
-            case "im_account" -> imAccount(request);
-            case "pesalink" -> pesalink(request);
-            default -> phone(request);
+            case "mpesa_till" -> prepareTill(request);
+            case "mpesa_paybill" -> preparePaybill(request);
+            case "im_account" -> prepareImAccount(request);
+            case "pesalink" -> preparePesalink(request);
+            default -> preparePhone(request);
         };
     }
 
@@ -75,43 +75,43 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         }
     }
 
-    private PayoutDestination phone(PayoutMethodRequest request) {
+    private PayoutDestination preparePhone(PayoutMethodRequest request) {
         String recipient = MsisdnNormalizer.normalize(request.getRecipientIdentifier(), "254", 9)
                 .orElseThrow(() -> new IllegalArgumentException("invalid Kenyan payout recipient"));
-        return destination(recipient, "MOBILE_MONEY").deliveryMethod("MOBILE_MONEY").build();
+        return buildDestination(recipient, "MOBILE_MONEY").deliveryMethod("MOBILE_MONEY").build();
     }
 
-    private PayoutDestination till(PayoutMethodRequest request) {
-        return destination(shortCode(request), "TILL").deliveryMethod("B2B").build();
+    private PayoutDestination prepareTill(PayoutMethodRequest request) {
+        return buildDestination(extractShortCode(request), "TILL").deliveryMethod("B2B").build();
     }
 
-    private PayoutDestination paybill(PayoutMethodRequest request) {
+    private PayoutDestination preparePaybill(PayoutMethodRequest request) {
         String reference = request.getAccountReference();
         if (reference == null || reference.isBlank() || reference.length() > 40) {
             throw new IllegalArgumentException("paybill requires an accountReference of at most 40 characters");
         }
-        return destination(shortCode(request), "PAYBILL")
+        return buildDestination(extractShortCode(request), "PAYBILL")
                 .deliveryMethod("B2B")
                 .destinationReference(reference)
                 .build();
     }
 
-    private PayoutDestination imAccount(PayoutMethodRequest request) {
-        return bankDestination(request, bank(OWN_BANK_CODE)).build();
+    private PayoutDestination prepareImAccount(PayoutMethodRequest request) {
+        return prepareBankDestination(request, findBank(OWN_BANK_CODE)).build();
     }
 
-    private PayoutDestination pesalink(PayoutMethodRequest request) {
-        String code = normalizedBankCode(request.getBankCode());
+    private PayoutDestination preparePesalink(PayoutMethodRequest request) {
+        String code = normalizeBankCode(request.getBankCode());
         if (OWN_BANK_CODE.equals(code)) {
             throw new IllegalArgumentException("use im_account to pay an I&M account");
         }
         if (request.getAmount().compareTo(PESALINK_LIMIT) >= 0) {
             throw new IllegalArgumentException("PesaLink amounts must be below 1000000");
         }
-        return bankDestination(request, bank(code)).deliveryMethod("PESALINK").build();
+        return prepareBankDestination(request, findBank(code)).deliveryMethod("PESALINK").build();
     }
 
-    private PayoutDestination.PayoutDestinationBuilder bankDestination(PayoutMethodRequest request, Bank bank) {
+    private PayoutDestination.PayoutDestinationBuilder prepareBankDestination(PayoutMethodRequest request, Bank bank) {
         String account = request.getRecipientIdentifier().strip();
         if (!ACCOUNT_NUMBER.matcher(account).matches()) {
             throw new IllegalArgumentException("account number must be 1 to 20 characters");
@@ -119,14 +119,14 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         if (request.getRecipientName() == null || request.getRecipientName().isBlank()) {
             throw new IllegalArgumentException("recipientName is required for bank payouts");
         }
-        return destination(account, "BANK_ACCOUNT").bankId(bank.getId()).bankCode(bank.getBankCode());
+        return buildDestination(account, "BANK_ACCOUNT").bankId(bank.getId()).bankCode(bank.getBankCode());
     }
 
-    private PayoutDestination.PayoutDestinationBuilder destination(String recipient, String type) {
+    private PayoutDestination.PayoutDestinationBuilder buildDestination(String recipient, String type) {
         return PayoutDestination.builder().recipientIdentifier(recipient).destinationType(type).purpose(PURPOSE);
     }
 
-    private String shortCode(PayoutMethodRequest request) {
+    private String extractShortCode(PayoutMethodRequest request) {
         String code = request.getRecipientIdentifier().strip();
         if (!SHORT_CODE.matcher(code).matches()) {
             throw new IllegalArgumentException("till and paybill numbers must be digits");
@@ -134,14 +134,14 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         return code;
     }
 
-    private String normalizedBankCode(String bankCode) {
+    private String normalizeBankCode(String bankCode) {
         if (bankCode == null || !BANK_CODE.matcher(bankCode.strip()).matches()) {
             throw new IllegalArgumentException("a numeric bankCode is required");
         }
         return String.format(Locale.ROOT, "%02d", Integer.parseInt(bankCode.strip()));
     }
 
-    private Bank bank(String code) {
+    private Bank findBank(String code) {
         return banks.findFirstByBankCodeAndStatusOrderByIdAsc(code, ACTIVE_STATUS)
                 .orElseThrow(() -> new IllegalArgumentException("unknown or inactive bankCode"));
     }

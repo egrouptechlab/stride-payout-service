@@ -69,14 +69,14 @@ public class PayoutDispatchService {
      * @throws ProviderDisabledException if a new payout's provider is switched off
      */
     public ChargeCalculationResult quote(PayoutRequestedEvent event) {
-        return guarded(event, () -> priced(event).getChargeResult());
+        return executeWithValidationLogging(event, () -> priceRequest(event).getChargeResult());
     }
 
     /** Validates and then creates the payout, or reuses the one already saved for this request. */
     private PayoutDispatchPlan prepare(PayoutRequestedEvent event) {
-        return guarded(event, () -> {
-            PricedPayoutRequest priced = priced(event);
-            return priced.getReplay() == null ? create(priced) : replay(priced);
+        return executeWithValidationLogging(event, () -> {
+            PricedPayoutRequest priced = priceRequest(event);
+            return priced.getReplay() == null ? create(priced) : prepareReplay(priced);
         });
     }
 
@@ -85,10 +85,10 @@ public class PayoutDispatchService {
      * different payout ID than the one actually stored is refused: Finance's reservation and this
      * service's record would otherwise disagree about which payout the caller is replaying.
      */
-    private PayoutDispatchPlan replay(PricedPayoutRequest priced) {
+    private PayoutDispatchPlan prepareReplay(PricedPayoutRequest priced) {
         requirePayoutIdMatches(priced.getReplay(), priced.getEvent());
         return new PayoutDispatchPlan(
-                preparedFromReplay(priced.getReplay(), priced.getChargeResult()), priced.getDestination());
+                buildPreparedReplay(priced.getReplay(), priced.getChargeResult()), priced.getDestination());
     }
 
     private void requirePayoutIdMatches(PayoutReplay replay, PayoutRequestedEvent event) {
@@ -103,7 +103,7 @@ public class PayoutDispatchService {
     }
 
     /** Runs a dispatch step, logging and reraising a refusal before anything is saved or sent. */
-    private <T> T guarded(PayoutRequestedEvent event, Supplier<T> action) {
+    private <T> T executeWithValidationLogging(PayoutRequestedEvent event, Supplier<T> action) {
         try {
             return action.get();
         } catch (IllegalArgumentException invalid) {
@@ -120,16 +120,16 @@ public class PayoutDispatchService {
      * anything. Shared by {@link #prepare} and {@link #quote} so the two cannot price a request
      * differently.
      */
-    private PricedPayoutRequest priced(PayoutRequestedEvent event) {
+    private PricedPayoutRequest priceRequest(PayoutRequestedEvent event) {
         validator.validate(event);
         PayoutReplay replay = loadReplay(event);
-        PayoutRoute route = replay == null ? eligibility.resolve(event) : routeForReplay(replay);
+        PayoutRoute route = replay == null ? eligibility.resolve(event) : buildReplayRoute(replay);
         if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()));
-        PayoutDestination destination = destinationFor(event, route);
+        PayoutDestination destination = prepareDestination(event, route);
         byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
         ChargeCalculationResult chargeResult = replay == null
                 ? priceNewRequest(event, route)
-                : chargesForReplay(replay, fingerprint);
+                : loadReplayCharges(replay, fingerprint);
         return new PricedPayoutRequest(event, replay, destination, fingerprint, route, chargeResult);
     }
 
@@ -143,12 +143,12 @@ public class PayoutDispatchService {
         }
     }
 
-    private PayoutDestination destinationFor(PayoutRequestedEvent event, PayoutRoute route) {
+    private PayoutDestination prepareDestination(PayoutRequestedEvent event, PayoutRoute route) {
         return methods.require(route.getProviderCode(), event.getMethod())
-                .prepare(methodRequest(event), route);
+                .prepare(buildMethodRequest(event), route);
     }
 
-    private PayoutMethodRequest methodRequest(PayoutRequestedEvent event) {
+    private PayoutMethodRequest buildMethodRequest(PayoutRequestedEvent event) {
         return PayoutMethodRequest.builder()
                 .recipientIdentifier(event.getRecipientIdentifier())
                 .amount(event.getAmount())
@@ -208,18 +208,22 @@ public class PayoutDispatchService {
                     created.getPayoutId(), event.getMerchantId(), event.getOriginReference());
             return new PayoutDispatchPlan(created, command.getDestination());
         } catch (DataIntegrityViolationException collision) {
-            PayoutReplay existing = loadReplay(event);
-            if (existing == null) throw collision;
-            PayoutDestination destination = destinationFor(event, routeForReplay(existing));
-            byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
-            ChargeCalculationResult chargeResult = chargesForReplay(existing, fingerprint);
-            PreparedPayout prepared = preparedFromReplay(existing, chargeResult);
-            LogContext.putPayoutId(prepared.getPayoutId());
-            log.info("[Payout][Replay] The same request arrived twice at once; reusing the saved payout, no "
-                    + "second payout created. payoutId={}",
-                    prepared.getPayoutId());
-            return new PayoutDispatchPlan(prepared, destination);
+            return recoverConcurrentReplay(event, collision);
         }
+    }
+
+    private PayoutDispatchPlan recoverConcurrentReplay(PayoutRequestedEvent event,
+            DataIntegrityViolationException collision) {
+        PayoutReplay existing = loadReplay(event);
+        if (existing == null) throw collision;
+        PayoutDestination destination = prepareDestination(event, buildReplayRoute(existing));
+        byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
+        ChargeCalculationResult chargeResult = loadReplayCharges(existing, fingerprint);
+        PreparedPayout prepared = buildPreparedReplay(existing, chargeResult);
+        LogContext.putPayoutId(prepared.getPayoutId());
+        log.info("[Payout][Replay] The same request arrived twice at once; reusing the saved payout, no "
+                + "second payout created. payoutId={}", prepared.getPayoutId());
+        return new PayoutDispatchPlan(prepared, destination);
     }
 
     /**
@@ -238,7 +242,7 @@ public class PayoutDispatchService {
         return new PayoutReplay(payout, attempt, account);
     }
 
-    private PayoutRoute routeForReplay(PayoutReplay replay) {
+    private PayoutRoute buildReplayRoute(PayoutReplay replay) {
         return new PayoutRoute(replay.getAccount().getIdentifier(), replay.getAttempt().getProviderCode(),
                 replay.getAccount().getAccountType());
     }
@@ -247,7 +251,7 @@ public class PayoutDispatchService {
      * Returns the charges already stored for a replayed payout, without re-resolving them. A
      * fingerprint mismatch means the origin reference was reused with different details.
      */
-    private ChargeCalculationResult chargesForReplay(PayoutReplay replay, byte[] fingerprint) {
+    private ChargeCalculationResult loadReplayCharges(PayoutReplay replay, byte[] fingerprint) {
         Payout payout = replay.getPayout();
         if (!DigestUtils.matches(payout.getRequestSha256(), fingerprint)) {
             throw new IllegalArgumentException("originReference was reused with different payout details");
@@ -259,7 +263,7 @@ public class PayoutDispatchService {
                 .build();
     }
 
-    private PreparedPayout preparedFromReplay(PayoutReplay replay, ChargeCalculationResult chargeResult) {
+    private PreparedPayout buildPreparedReplay(PayoutReplay replay, ChargeCalculationResult chargeResult) {
         Payout payout = replay.getPayout();
         BigDecimal customerCharges = chargeResult.getCustomerCharges() == null
                 ? BigDecimal.ZERO : chargeResult.getCustomerCharges();

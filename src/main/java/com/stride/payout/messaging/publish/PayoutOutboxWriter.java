@@ -31,6 +31,14 @@ public class PayoutOutboxWriter {
         if (event.getBusinessKey() == null || event.getBusinessKey().isBlank()) {
             throw new IllegalArgumentException("payout outbox event requires a stable business key");
         }
+        PayoutOutboxEvent saved = outbox.save(buildOutboxRow(event));
+        log.info("[PayoutOutbox][Written] Outbox row saved, publishing after commit. eventType={}, "
+                + "eventId={}, businessKey={}",
+                saved.getEventType(), saved.getEventId(), saved.getBusinessKey());
+        registerAfterCommit(() -> publisher.publish(saved));
+    }
+
+    private PayoutOutboxEvent buildOutboxRow(PayoutMessageEvent event) {
         PayoutOutboxEvent row = new PayoutOutboxEvent();
         row.setEventId(UUID.randomUUID().toString());
         row.setEventType(event.getEventType());
@@ -43,15 +51,11 @@ public class PayoutOutboxWriter {
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("payout event cannot be serialized", error);
         }
-        PayoutOutboxEvent saved = outbox.save(row);
-        log.info("[PayoutOutbox][Written] Outbox row saved, publishing after commit. eventType={}, "
-                + "eventId={}, businessKey={}",
-                saved.getEventType(), saved.getEventId(), saved.getBusinessKey());
-        afterCommit(() -> publisher.publish(saved));
+        return row;
     }
 
     /** The row is invisible to other threads until commit, and a rolled-back row must not be sent. */
-    private void afterCommit(Runnable action) {
+    private void registerAfterCommit(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

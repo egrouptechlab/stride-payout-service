@@ -22,31 +22,31 @@ public class ImBankCallbackAdapter {
     private static final int MAX_NAME = 120;
     private final ObjectMapper json;
 
-    public ProviderCallbackResult result(String body) {
+    public ProviderCallbackResult normalizeResult(String body) {
         JsonNode callback = parse(body);
-        String reference = text(callback, "bankReferenceId", MAX_REFERENCE);
-        String status = text(callback, "bankStatus", MAX_CODE);
+        String reference = extractText(callback, "bankReferenceId", MAX_REFERENCE);
+        String status = extractText(callback, "bankStatus", MAX_CODE);
         if (reference == null || status == null) {
-            return outcome(ProviderCallbackOutcome.UNKNOWN).build();
+            return buildOutcome(ProviderCallbackOutcome.UNKNOWN).build();
         }
         JsonNode additions = callback.path("additions");
         String normalized = status.toUpperCase(Locale.ROOT);
-        String transactionId = text(additions, "transactionID", MAX_RECEIPT_ID);
+        String transactionId = extractText(additions, "transactionID", MAX_RECEIPT_ID);
         if ("PROCESSED".equals(normalized) && transactionId != null) {
-            return outcome(ProviderCallbackOutcome.SUCCESS)
+            return buildOutcome(ProviderCallbackOutcome.SUCCESS)
                     .providerCorrelationId(reference)
                     .providerTransactionId("IM-" + transactionId)
                     .resultCode(normalized)
-                    .beneficiaryName(name(additions))
+                    .beneficiaryName(extractBeneficiaryName(additions))
                     .build();
         }
         ProviderCallbackOutcome outcome = "FAILED".equals(normalized)
                 ? ProviderCallbackOutcome.FAILURE : ProviderCallbackOutcome.UNKNOWN;
-        return outcome(outcome).providerCorrelationId(reference).resultCode(normalized).build();
+        return buildOutcome(outcome).providerCorrelationId(reference).resultCode(normalized).build();
     }
 
     /** I&M callbacks never state an amount. */
-    private ProviderCallbackResult.ProviderCallbackResultBuilder outcome(ProviderCallbackOutcome outcome) {
+    private ProviderCallbackResult.ProviderCallbackResultBuilder buildOutcome(ProviderCallbackOutcome outcome) {
         return ProviderCallbackResult.builder().outcome(outcome).amountReported(false);
     }
 
@@ -60,12 +60,12 @@ public class ImBankCallbackAdapter {
     }
 
     /** Returns null for a missing, blank, or oversized value instead of truncating identifiers. */
-    private String text(JsonNode node, String field, int maxLength) {
+    private String extractText(JsonNode node, String field, int maxLength) {
         String value = node.path(field).asText("");
         return value.isBlank() || value.length() > maxLength ? null : value;
     }
 
-    private String name(JsonNode additions) {
+    private String extractBeneficiaryName(JsonNode additions) {
         String value = additions.path("beneficiaryName").asText("");
         return value.isBlank() ? null : value.substring(0, Math.min(value.length(), MAX_NAME));
     }

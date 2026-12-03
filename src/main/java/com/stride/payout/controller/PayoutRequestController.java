@@ -93,32 +93,32 @@ public class PayoutRequestController {
      * Lists the caller's own payout's provider submissions, oldest first.
      */
     @GetMapping("/{payoutId}/attempts")
-    public List<PayoutAttemptResponse> attempts(@PathVariable UUID payoutId, Authentication authentication) {
-        return lookups.attempts(organisationId(authentication), payoutId);
+    public List<PayoutAttemptResponse> listAttempts(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.listAttempts(organisationId(authentication), payoutId);
     }
 
     /**
      * Lists the caller's own payout's applied charge lines.
      */
     @GetMapping("/{payoutId}/charges")
-    public List<PayoutChargeResponse> charges(@PathVariable UUID payoutId, Authentication authentication) {
-        return lookups.charges(organisationId(authentication), payoutId);
+    public List<PayoutChargeResponse> listCharges(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.listCharges(organisationId(authentication), payoutId);
     }
 
     /**
      * Lists the caller's own merchant's assigned payout sources.
      */
     @GetMapping("/accounts")
-    public List<MerchantPayoutAccountResponse> accounts(Authentication authentication) {
-        return lookups.accounts(organisationId(authentication));
+    public List<MerchantPayoutAccountResponse> listAccounts(Authentication authentication) {
+        return lookups.listAccounts(organisationId(authentication));
     }
 
     /**
      * Lists the caller's own payout's provider callbacks, in the order received.
      */
     @GetMapping("/{payoutId}/callbacks")
-    public List<PayoutCallbackResponse> callbacks(@PathVariable UUID payoutId, Authentication authentication) {
-        return lookups.callbacks(organisationId(authentication), payoutId);
+    public List<PayoutCallbackResponse> listCallbacks(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.listCallbacks(organisationId(authentication), payoutId);
     }
 
     private Long organisationId(Authentication authentication) {

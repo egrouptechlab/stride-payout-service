@@ -47,7 +47,7 @@ public class ImBankCallbackController {
         String payload = body == null ? "" : body;
         try {
             callbacks.receive(payoutAccountId, payload,
-                    adapter.result(payload.length() > MAX_BODY_LENGTH ? "" : payload));
+                    adapter.normalizeResult(payload.length() > MAX_BODY_LENGTH ? "" : payload));
         } catch (RuntimeException failure) {
             log.error("[ImBankCallback][StoreFailed] Callback could not be processed; answered 500. If the payout "
                     + "stays unresolved, confirm the result with I&M. accountId={}, failure={}",

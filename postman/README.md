@@ -5,7 +5,7 @@
 | Folder | Auth | What it exercises |
 |---|---|---|
 | Health | none | `/actuator/health` |
-| Payouts (merchant, proxy claims) | `X-User-Id`, `X-User-Roles`, `X-User-Grants` | create, idempotent retry, conflicting reuse of a transaction ID, read, cross-organisation read, validation, missing claims |
+| Payouts (merchant, proxy claims) | `X-User-Id`, `X-User-Roles`, `X-User-Grants` | quote, create, idempotent retry, re-quote of an existing transaction, conflicting reuse of a transaction ID or payoutId, read, cross-organisation read, validation, missing quoted fields, missing claims |
 | Daraja B2C callbacks | none on the route | success result, replayed result, failure result, success without `TransactionAmount`, malformed body |
 | Dashboard config | `X-Dashboard-Api-Key` | currencies, countries, fee plans, fee plan tiers, charge types, merchant service charges, merchant webhook endpoints, merchant settings |
 
@@ -33,6 +33,14 @@ and Charge types before Merchant service charges, because they use the IDs those
 create. The create, update and delete requests change local data.
 
 ## Payouts and callbacks
+
+Every create is quoted first, the way Finance does it. `POST /payout/quote` prices the request
+without saving anything; `POST /payout` then has to send `payoutId` (chosen by the caller) and the
+quoted `quotedCustomerCharges` / `quotedMerchantCharges`, or it answers `400`. If the charges have
+changed since the quote, create answers `409 CHARGES_CHANGED`, and a replay with a different
+`payoutId` answers `409 PAYOUT_ID_CONFLICT`. "Quote payout" generates `merchantTransactionId` and
+`payoutId` and stores `quotedCustomerCharges` / `quotedMerchantCharges`, so run it before "Create
+payout". A quote for a transaction that already has a payout returns its `existingPayoutId`.
 
 Create answers `202` with `PENDING`; the payout is sent in the background, so wait a moment before
 "Get payout" or a callback request.
@@ -63,3 +71,8 @@ public networks until a check is added.
 The I&M folder submits all five payout types and sends callbacks. Set `imPayoutAccountId` to the
 `IM_KE` payout account and `imCallbackSecret` to `IMBANK_CALLBACK_SECRET`; keep the secret out of
 Git. `PUT` or `POST /callbacks/imbank/{payoutAccountId}/{secret}` is authenticated by that secret.
+
+The folder's pre-request script quotes each payout request before it is sent: it sets a fresh
+`imTransactionId` and `imRequestPayoutId`, calls `/payout/quote` with the same body and headers,
+and fills `imQuotedCustomerCharges` / `imQuotedMerchantCharges`. If that quote fails, the create
+goes out with zero charges and the console shows the quote's status.

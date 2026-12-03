@@ -50,11 +50,11 @@ class HttpImBankGateway implements ImBankGateway {
     @Override
     public ImBankReply pay(ImBankAccountSettings account, String reference, ImBankPayment payment) {
         String token = tokens.get(account.getAccountNumber(), () -> requestToken(account));
-        return send(account, reference, payment, token, checksum(account, reference, payment));
+        return send(account, reference, payment, token, calculateChecksum(account, reference, payment));
     }
 
     /** Computed before submission, so a bad key leaves the payout unsent. */
-    private String checksum(ImBankAccountSettings account, String reference, ImBankPayment payment) {
+    private String calculateChecksum(ImBankAccountSettings account, String reference, ImBankPayment payment) {
         try {
             return ImBankChecksum.of(account.getPublicKey(), payment.getServiceName(), account.getChannelId(),
                     reference, account.getAccountNumber(), payment.getAmount(), "KES");
@@ -81,17 +81,17 @@ class HttpImBankGateway implements ImBankGateway {
                         int status = response.getStatusCode().value();
                         // Dropped before parsing: a 401 body may not be JSON.
                         if (status == 401) tokens.evict(account.getAccountNumber());
-                        return reply(status, StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8));
+                        return parseReply(status, StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8));
                     });
         } catch (RuntimeException unknown) {
             throw new ImBankTransportException(unknown);
         }
     }
 
-    private ImBankReply reply(int status, String body) {
+    private ImBankReply parseReply(int status, String body) {
         JsonNode node = parse(body);
-        return new ImBankReply(status, text(node, "responseCode"), text(node, "responseMessage"),
-                text(node, "targetTranID"));
+        return new ImBankReply(status, extractText(node, "responseCode"), extractText(node, "responseMessage"),
+                extractText(node, "targetTranID"));
     }
 
     private AccessToken requestToken(ImBankAccountSettings account) {
@@ -102,7 +102,7 @@ class HttpImBankGateway implements ImBankGateway {
                 .retrieve()
                 .body(JsonNode.class);
         long seconds = node == null ? 0 : node.path("expires_in").asLong(DEFAULT_TOKEN_SECONDS);
-        return new AccessToken(text(node, "access_token"), Duration.ofSeconds(seconds));
+        return new AccessToken(extractText(node, "access_token"), Duration.ofSeconds(seconds));
     }
 
     private JsonNode parse(String body) {
@@ -115,7 +115,7 @@ class HttpImBankGateway implements ImBankGateway {
         }
     }
 
-    private String text(JsonNode node, String field) {
+    private String extractText(JsonNode node, String field) {
         String value = node == null ? "" : node.path(field).asText("");
         return value.isBlank() ? null : value;
     }

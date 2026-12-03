@@ -199,7 +199,7 @@ class PayoutLookupServiceTest {
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.attempts(12L, payoutId))
+            assertThatThrownBy(() -> service.listAttempts(12L, payoutId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         }
 
@@ -214,7 +214,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(attemptRepository.findAttemptResponsesByPayoutId(9L)).thenReturn(List.of());
 
-            assertThat(service.attempts(12L, payout.getPublicId())).isEmpty();
+            assertThat(service.listAttempts(12L, payout.getPublicId())).isEmpty();
         }
 
         @Test
@@ -230,7 +230,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(attemptRepository.findAttemptResponsesByPayoutId(9L)).thenReturn(List.of(attempt));
 
-            List<PayoutAttemptResponse> result = service.attempts(12L, payout.getPublicId());
+            List<PayoutAttemptResponse> result = service.listAttempts(12L, payout.getPublicId());
 
             assertThat(result).singleElement().satisfies(a -> {
                 assertThat(a.getAttemptNumber()).isEqualTo(2);
@@ -257,7 +257,7 @@ class PayoutLookupServiceTest {
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.charges(12L, payoutId))
+            assertThatThrownBy(() -> service.listCharges(12L, payoutId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         }
 
@@ -272,7 +272,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(chargeRepository.findChargeResponsesByPayoutId(9L)).thenReturn(List.of());
 
-            assertThat(service.charges(12L, payout.getPublicId())).isEmpty();
+            assertThat(service.listCharges(12L, payout.getPublicId())).isEmpty();
         }
 
         @Test
@@ -288,7 +288,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(chargeRepository.findChargeResponsesByPayoutId(9L)).thenReturn(List.of(charge));
 
-            List<PayoutChargeResponse> result = service.charges(12L, payout.getPublicId());
+            List<PayoutChargeResponse> result = service.listCharges(12L, payout.getPublicId());
 
             assertThat(result).singleElement().satisfies(c -> {
                 assertThat(c.getChargeTypeCode()).isEqualTo("PAYOUT_FEE");
@@ -311,7 +311,7 @@ class PayoutLookupServiceTest {
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(assignmentRepository.findByMerchantId(5L)).thenReturn(List.of());
 
-            assertThat(service.accounts(12L)).isEmpty();
+            assertThat(service.listAccounts(12L)).isEmpty();
         }
 
         @Test
@@ -342,7 +342,7 @@ class PayoutLookupServiceTest {
             when(currencyRepository.findAllById(List.of((short) 1))).thenReturn(List.of(currency));
             when(paymentProviderRepository.findAllById(List.of(9L))).thenReturn(List.of(provider));
 
-            List<MerchantPayoutAccountResponse> result = service.accounts(12L);
+            List<MerchantPayoutAccountResponse> result = service.listAccounts(12L);
 
             assertThat(result).singleElement().satisfies(a -> {
                 assertThat(a.getIdentifier()).isEqualTo("0712345678");
@@ -364,7 +364,7 @@ class PayoutLookupServiceTest {
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.callbacks(12L, payoutId))
+            assertThatThrownBy(() -> service.listCallbacks(12L, payoutId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         }
 
@@ -379,7 +379,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of());
 
-            assertThat(service.callbacks(12L, payout.getPublicId())).isEmpty();
+            assertThat(service.listCallbacks(12L, payout.getPublicId())).isEmpty();
         }
 
         @Test
@@ -401,7 +401,7 @@ class PayoutLookupServiceTest {
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
             when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of(callback));
 
-            List<PayoutCallbackResponse> result = service.callbacks(12L, payout.getPublicId());
+            List<PayoutCallbackResponse> result = service.listCallbacks(12L, payout.getPublicId());
 
             assertThat(result).singleElement().satisfies(c -> {
                 assertThat(c.getMessageType()).isEqualTo("B2C_RESULT");

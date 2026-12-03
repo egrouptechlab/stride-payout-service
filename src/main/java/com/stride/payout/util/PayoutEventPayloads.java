@@ -15,7 +15,7 @@ import lombok.experimental.UtilityClass;
  */
 @UtilityClass
 public class PayoutEventPayloads {
-    public FinancePayoutResult finance(Payout payout, Long organisationId, List<PayoutCharge> charges) {
+    public FinancePayoutResult buildFinanceResult(Payout payout, Long organisationId, List<PayoutCharge> charges) {
         FinancePayoutResult event = new FinancePayoutResult();
         event.setPayoutId(payout.getPublicId());
         event.setMerchantId(payout.getMerchantId());
@@ -23,7 +23,7 @@ public class PayoutEventPayloads {
         event.setPayoutAccountId(payout.getPayoutAccountId());
         event.setOriginReference(payout.getMerchantTransactionReference());
         event.setAmount(payout.getAmount());
-        event.setRecipientAmount(recipientAmount(payout));
+        event.setRecipientAmount(calculateRecipientAmount(payout));
         event.setCustomerCharges(zeroIfNull(payout.getCustomerCharges()));
         event.setMerchantCharges(zeroIfNull(payout.getMerchantCharges()));
         event.setTotalDebit(payout.getAmount().add(zeroIfNull(payout.getMerchantCharges())));
@@ -37,7 +37,7 @@ public class PayoutEventPayloads {
         return event;
     }
 
-    public NotificationPayoutResult notification(Payout payout) {
+    public NotificationPayoutResult buildNotificationResult(Payout payout) {
         NotificationPayoutResult event = new NotificationPayoutResult();
         event.setPayoutId(payout.getPublicId());
         event.setMerchantId(payout.getMerchantId());
@@ -45,14 +45,14 @@ public class PayoutEventPayloads {
         event.setRecipientIdentifier(payout.getDestinationAccount());
         event.setReference(payout.getDescription());
         event.setAmount(payout.getAmount());
-        event.setRecipientAmount(recipientAmount(payout));
+        event.setRecipientAmount(calculateRecipientAmount(payout));
         event.setCurrency(payout.getCurrency());
         event.setStatus(payout.getStatus());
         event.setProviderTransactionId(payout.getProviderTransactionId());
         return event;
     }
 
-    private BigDecimal recipientAmount(Payout payout) {
+    private BigDecimal calculateRecipientAmount(Payout payout) {
         return payout.getAmount().subtract(zeroIfNull(payout.getCustomerCharges()));
     }
 

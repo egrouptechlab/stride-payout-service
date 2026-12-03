@@ -56,17 +56,17 @@ class ImBankCallbackTest {
     class StatusMapping {
         @Test
         void mapsStatuses() {
-            var success = adapter.result(body("processed", "FT1"));
+            var success = adapter.normalizeResult(body("processed", "FT1"));
             assertThat(success.getOutcome()).isEqualTo(ProviderCallbackOutcome.SUCCESS);
             assertThat(success.getProviderCorrelationId()).isEqualTo("900000000005");
             assertThat(success.getProviderTransactionId()).isEqualTo("IM-FT1");
             assertThat(success.getBeneficiaryName()).isEqualTo("JANE DOE");
             assertThat(success.isAmountReported()).isFalse();
-            assertThat(adapter.result(body("FAILED", "FT1")).getOutcome()).isEqualTo(ProviderCallbackOutcome.FAILURE);
-            assertThat(adapter.result(body("PENDING", "FT1")).getOutcome()).isEqualTo(ProviderCallbackOutcome.UNKNOWN);
-            assertThat(adapter.result(body("PROCESSED", "")).getOutcome()).isEqualTo(ProviderCallbackOutcome.UNKNOWN);
+            assertThat(adapter.normalizeResult(body("FAILED", "FT1")).getOutcome()).isEqualTo(ProviderCallbackOutcome.FAILURE);
+            assertThat(adapter.normalizeResult(body("PENDING", "FT1")).getOutcome()).isEqualTo(ProviderCallbackOutcome.UNKNOWN);
+            assertThat(adapter.normalizeResult(body("PROCESSED", "")).getOutcome()).isEqualTo(ProviderCallbackOutcome.UNKNOWN);
             for (String malformed : new String[] {"", "not-json", "[1]", "{\"bankStatus\":\"PROCESSED\"}"}) {
-                ProviderCallbackResult result = adapter.result(malformed);
+                ProviderCallbackResult result = adapter.normalizeResult(malformed);
                 assertThat(result.getOutcome()).isEqualTo(ProviderCallbackOutcome.UNKNOWN);
                 assertThat(result.getProviderCorrelationId()).isNull();
             }

@@ -8,7 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 @UtilityClass
 public class ManualIntervention {
     public void report(Long payoutId, String providerCode, String reference, String reason) {
-        Guidance guidance = guidance(reason);
+        Guidance guidance = resolveGuidance(reason);
         log.error("[Payout][ManualIntervention] {} Next step: {} payoutId={}, providerCode={}, reference={}, reason={}",
                 guidance.happened(), guidance.nextStep(), payoutId, providerCode, reference, reason);
     }
@@ -22,7 +22,7 @@ public class ManualIntervention {
                 eventType, eventId, businessKey);
     }
 
-    private Guidance guidance(String reason) {
+    private Guidance resolveGuidance(String reason) {
         return switch (reason) {
             case "NOT_SENT" -> new Guidance(
                     "Payout FAILED because retries ran out; nothing reached the provider.",

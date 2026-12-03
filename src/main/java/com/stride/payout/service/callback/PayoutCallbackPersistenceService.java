@@ -58,7 +58,7 @@ public class PayoutCallbackPersistenceService {
         callback.setProviderRequestId(result.getProviderCorrelationId());
         callback.setProviderTransactionId(result.getProviderTransactionId());
         callback.setResultCode(result.getResultCode());
-        callback.setPayload(safeSummary(result));
+        callback.setPayload(serializeCallbackSummary(result));
         callback.setPayloadSha256(DigestUtils.sha256(rawPayload));
         callback.setDecision("UNMATCHED");
         callbacks.saveAndFlush(callback);
@@ -101,6 +101,10 @@ public class PayoutCallbackPersistenceService {
         // reference field.
         log.info("[PayoutCallback][Matched] Callback correlation matched a payout. payoutId={}, reference={}",
                 payout.getId(), correlationId);
+        applyPendingCallbacks(accountId, correlationId, payout, attempt);
+    }
+
+    private void applyPendingCallbacks(Long accountId, String correlationId, Payout payout, PayoutAttempt attempt) {
         var pending = callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(
                 accountId, correlationId, "UNMATCHED");
         for (ProviderPayoutCallback callback : pending) {
@@ -128,7 +132,7 @@ public class PayoutCallbackPersistenceService {
                     payout.getId());
             return false;
         }
-        ProviderCallbackOutcome outcome = outcomeOf(callback);
+        ProviderCallbackOutcome outcome = resolveOutcome(callback);
         if (outcome == ProviderCallbackOutcome.SUCCESS) {
             applySuccess(payout, attempt, callback);
         } else if (outcome == ProviderCallbackOutcome.FAILURE) {
@@ -138,22 +142,22 @@ public class PayoutCallbackPersistenceService {
     }
 
     /** Rows stored without an outcome are Daraja results, where only code zero is success. */
-    private ProviderCallbackOutcome outcomeOf(ProviderPayoutCallback callback) {
-        JsonNode outcome = summary(callback).get("outcome");
+    private ProviderCallbackOutcome resolveOutcome(ProviderPayoutCallback callback) {
+        JsonNode outcome = parseSummary(callback).get("outcome");
         if (outcome != null) return ProviderCallbackOutcome.valueOf(outcome.asText());
         return "0".equals(callback.getResultCode())
                 ? ProviderCallbackOutcome.SUCCESS : ProviderCallbackOutcome.FAILURE;
     }
 
     private void applySuccess(Payout payout, PayoutAttempt attempt, ProviderPayoutCallback callback) {
-        BigDecimal expectedAmount = recipientAmount(payout);
-        BigDecimal reportedAmount = callbackAmount(callback);
-        if (amountReported(callback)
+        BigDecimal expectedAmount = calculateRecipientAmount(payout);
+        BigDecimal reportedAmount = extractCallbackAmount(callback);
+        if (isAmountReported(callback)
                 && (reportedAmount == null || reportedAmount.compareTo(expectedAmount) != 0)) {
             retainUnknownAmountMismatch(payout, attempt, callback, expectedAmount, reportedAmount);
             return;
         }
-        payout.setVerifiedName(beneficiaryName(callback));
+        payout.setVerifiedName(extractBeneficiaryName(callback));
 
         attempt.setState(PayoutAttemptState.SETTLED);
         attempt.setProviderTransactionId(callback.getProviderTransactionId());
@@ -166,7 +170,7 @@ public class PayoutCallbackPersistenceService {
                 payout.getId());
     }
 
-    private BigDecimal recipientAmount(Payout payout) {
+    private BigDecimal calculateRecipientAmount(Payout payout) {
         BigDecimal customerCharges = payout.getCustomerCharges() == null
                 ? BigDecimal.ZERO : payout.getCustomerCharges();
         return payout.getAmount().subtract(customerCharges);
@@ -203,7 +207,7 @@ public class PayoutCallbackPersistenceService {
         payout.setStatusDescription(status.description());
     }
 
-    private String safeSummary(ProviderCallbackResult result) {
+    private String serializeCallbackSummary(ProviderCallbackResult result) {
         try {
             Map<String, Object> summary = new HashMap<>();
             summary.put("outcome", result.getOutcome().name());
@@ -217,22 +221,22 @@ public class PayoutCallbackPersistenceService {
         }
     }
 
-    private BigDecimal callbackAmount(ProviderPayoutCallback callback) {
-        JsonNode amount = summary(callback).get("amount");
+    private BigDecimal extractCallbackAmount(ProviderPayoutCallback callback) {
+        JsonNode amount = parseSummary(callback).get("amount");
         return amount == null || amount.isNull() ? null : amount.decimalValue();
     }
 
-    private boolean amountReported(ProviderPayoutCallback callback) {
-        JsonNode reported = summary(callback).get("amountReported");
+    private boolean isAmountReported(ProviderPayoutCallback callback) {
+        JsonNode reported = parseSummary(callback).get("amountReported");
         return reported == null || reported.asBoolean();
     }
 
-    private String beneficiaryName(ProviderPayoutCallback callback) {
-        JsonNode name = summary(callback).get("beneficiaryName");
+    private String extractBeneficiaryName(ProviderPayoutCallback callback) {
+        JsonNode name = parseSummary(callback).get("beneficiaryName");
         return name == null || name.isNull() ? null : name.asText();
     }
 
-    private JsonNode summary(ProviderPayoutCallback callback) {
+    private JsonNode parseSummary(ProviderPayoutCallback callback) {
         try {
             return json.readTree(callback.getPayload());
         } catch (JsonProcessingException exception) {

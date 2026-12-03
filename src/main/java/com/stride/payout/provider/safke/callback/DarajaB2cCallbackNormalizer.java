@@ -21,10 +21,10 @@ public class DarajaB2cCallbackNormalizer {
             return ProviderCallbackResult.builder()
                     .providerCorrelationId(result.getConversationId())
                     .outcome(ProviderCallbackOutcome.SUCCESS)
-                    .providerTransactionId(receipt(result))
+                    .providerTransactionId(resolveReceipt(result))
                     .resultCode("0")
                     .description(result.getResultDescription())
-                    .amount(amount(result))
+                    .amount(extractAmount(result))
                     .build();
         }
         return ProviderCallbackResult.builder()
@@ -35,7 +35,7 @@ public class DarajaB2cCallbackNormalizer {
                 .build();
     }
 
-    private BigDecimal amount(DarajaResult result) {
+    private BigDecimal extractAmount(DarajaResult result) {
         DarajaResultParameters parameters = result.getResultParameters();
         if (parameters != null && parameters.getParameters() != null) {
             for (DarajaResultParameter parameter : parameters.getParameters()) {
@@ -66,7 +66,7 @@ public class DarajaB2cCallbackNormalizer {
         }
     }
 
-    private String receipt(DarajaResult result) {
+    private String resolveReceipt(DarajaResult result) {
         String receipt = result.getTransactionId();
         DarajaResultParameters parameters = result.getResultParameters();
         if (parameters != null && parameters.getParameters() != null) {

@@ -25,7 +25,7 @@ public class DarajaB2cCallbackProcessor {
     public void process(String body) {
         ProviderCallbackResult result;
         try {
-            result = adapter.result(body);
+            result = adapter.normalizeResult(body);
         } catch (IllegalArgumentException | ResponseStatusException invalid) {
             log.warn("[DarajaB2cCallback][Dropped] Callback could not be understood and is not stored; nothing "
                     + "will be retried for it. If Safaricom reports this payout as paid, reconcile it by hand. "

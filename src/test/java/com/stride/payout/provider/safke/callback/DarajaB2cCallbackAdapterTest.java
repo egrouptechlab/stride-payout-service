@@ -39,7 +39,7 @@ class DarajaB2cCallbackAdapterTest {
                     "Value":"https://internalsandbox.safaricom.co.ke/mpesa/b2cresults/v1/submit"}}}}
                     """;
 
-            var result = adapter.result(body);
+            var result = adapter.normalizeResult(body);
 
             assertThat(result.getOutcome()).isEqualTo(ProviderCallbackOutcome.SUCCESS);
             assertThat(result.getProviderCorrelationId()).isEqualTo("AG_20240706_2010364430d9bbdaf872");
@@ -49,7 +49,7 @@ class DarajaB2cCallbackAdapterTest {
 
         @Test
         void resultMapsSuppliedFailurePayload() {
-            var result = adapter.result("""
+            var result = adapter.normalizeResult("""
                     {"Result":{"ResultType":0,"ResultCode":2001,
                     "ResultDesc":"The initiator information is invalid.",
                     "OriginatorConversationID":"53e3-4aa8-9fe0-8fb5e4092cdd3544366",
@@ -70,20 +70,20 @@ class DarajaB2cCallbackAdapterTest {
         @Test
         void resultCodeIsRequired() {
             String body = "{\"Result\":{\"ConversationID\":\"C1\"}}";
-            assertThatThrownBy(() -> adapter.result(body)).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> adapter.normalizeResult(body)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("ResultCode");
         }
 
         @Test
         void successRequiresAmount() {
             String body = "{\"Result\":{\"ResultCode\":0,\"ConversationID\":\"C1\",\"TransactionID\":\"R1\"}}";
-            assertThatThrownBy(() -> adapter.result(body)).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> adapter.normalizeResult(body)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("TransactionAmount");
         }
 
         @Test
         void malformedJsonIsRejected() {
-            assertThatThrownBy(() -> adapter.result("{invalid"))
+            assertThatThrownBy(() -> adapter.normalizeResult("{invalid"))
                     .isInstanceOf(ResponseStatusException.class)
                     .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
                             .isEqualTo(HttpStatus.BAD_REQUEST));

@@ -24,7 +24,7 @@ public class DarajaB2cCallbackAdapter {
      * Parses a ResultURL body and returns the correlation, outcome, receipt, and amount needed for
      * durable matching. Malformed JSON or incomplete settlement evidence is rejected.
      */
-    public ProviderCallbackResult result(String body) {
+    public ProviderCallbackResult normalizeResult(String body) {
         return normalizer.normalizeResult(parse(body));
     }
 

@@ -47,7 +47,7 @@ public class ImBankProvider implements PayoutProvider {
 
     @Override
     public Optional<String> reference(long payoutId, String sourceIdentifier) {
-        long sequence = payoutId + account(sourceIdentifier).getReferenceOffset();
+        long sequence = payoutId + resolveAccount(sourceIdentifier).getReferenceOffset();
         if (sequence <= 0 || sequence > MAX_REFERENCE_SEQUENCE) {
             throw new IllegalStateException("I&M reference sequence is out of range");
         }
@@ -60,7 +60,7 @@ public class ImBankProvider implements PayoutProvider {
             throw new PreDispatchException(new IllegalStateException("I&M payouts are disabled"));
         }
         command.validate();
-        ImBankAccountSettings account = account(command.getSourceIdentifier());
+        ImBankAccountSettings account = resolveAccount(command.getSourceIdentifier());
         String reference = reference(command.getPayoutId(), command.getSourceIdentifier()).orElseThrow();
         try {
             ImBankReply reply = gateway.pay(account, reference, payments.create(command, account));
@@ -77,7 +77,7 @@ public class ImBankProvider implements PayoutProvider {
         }
     }
 
-    private ImBankAccountSettings account(String sourceIdentifier) {
+    private ImBankAccountSettings resolveAccount(String sourceIdentifier) {
         ImBankAccountSettings account = config.findByAccountNumber(sourceIdentifier);
         if (account == null) {
             throw new PreDispatchException(new IllegalStateException("no I&M account configured for source"));
@@ -88,20 +88,20 @@ public class ImBankProvider implements PayoutProvider {
     private ProviderDispatchResult classify(ImBankReply reply, String reference) {
         if (reply.getStatus() >= 500) return new UncertainPayout("provider server error");
         String code = reply.getResponseCode();
-        if (code == null) return withoutCode(reply);
-        if ("FAILED".equals(code)) return new RejectedPayout("FAILED", description(reply));
-        if (reply.getStatus() < 300 && "SUCCESS".equals(code)) return settled(reply);
+        if (code == null) return classifyMissingCode(reply);
+        if ("FAILED".equals(code)) return new RejectedPayout("FAILED", extractDescription(reply));
+        if (reply.getStatus() < 300 && "SUCCESS".equals(code)) return classifySettlement(reply);
         if (reply.getStatus() < 300 && "ACCEPTED".equals(code)) return new AcceptedPayout(reference);
         return new UncertainPayout("unrecognised provider reply");
     }
 
-    private ProviderDispatchResult withoutCode(ImBankReply reply) {
+    private ProviderDispatchResult classifyMissingCode(ImBankReply reply) {
         return REFUSALS.contains(reply.getStatus())
                 ? new RejectedPayout("HTTP_" + reply.getStatus(), "provider refused the request")
                 : new UncertainPayout("provider reply lacks responseCode");
     }
 
-    private ProviderDispatchResult settled(ImBankReply reply) {
+    private ProviderDispatchResult classifySettlement(ImBankReply reply) {
         String id = reply.getTargetTransactionId();
         if (id == null || id.length() > MAX_RECEIPT_ID) {
             return new UncertainPayout("provider success lacks a usable transaction ID");
@@ -109,7 +109,7 @@ public class ImBankProvider implements PayoutProvider {
         return new SettledPayout("IM-" + id);
     }
 
-    private String description(ImBankReply reply) {
+    private String extractDescription(ImBankReply reply) {
         String message = reply.getResponseMessage();
         return message == null ? null : message.substring(0, Math.min(message.length(), 255));
     }

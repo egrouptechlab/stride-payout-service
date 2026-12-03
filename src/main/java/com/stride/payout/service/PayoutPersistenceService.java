@@ -11,6 +11,8 @@ import com.stride.payout.messaging.publish.PayoutOutcomePublisher;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.messaging.consume.PayoutRequestedEvent;
+import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -52,24 +54,39 @@ public class PayoutPersistenceService {
         Payout payout = createPayout(command);
         persistChargeSnapshots(payout, command);
         PayoutAttempt attempt = createFirstAttempt(payout, command);
-        return preparedPayout(payout, attempt, command);
+        return buildPreparedPayout(payout, attempt, command);
     }
 
     private Payout createPayout(PayoutCreationCommand command) {
-        var event = command.getEvent();
-        var chargeResult = command.getChargeResult();
         Payout payout = new Payout();
+        applyRequestIdentity(payout, command);
+        applyDestination(payout, command.getEvent(), command.getDestination());
+        applyPaymentDetails(payout, command);
+        setStatus(payout, PayoutStatus.PENDING);
+        return payouts.saveAndFlush(payout);
+    }
+
+    private void applyRequestIdentity(Payout payout, PayoutCreationCommand command) {
+        var event = command.getEvent();
         payout.setPublicId(event.getPayoutId() != null ? event.getPayoutId() : UuidV7Generator.generate());
         payout.setMerchantId(event.getMerchantId());
         payout.setMerchantServiceId(event.getMerchantServiceId());
         payout.setMerchantTransactionReference(event.getOriginReference());
         payout.setRequestSha256(command.getFingerprint());
         payout.setPayoutAccountId(event.getPayoutAccountId());
-        payout.setDestinationType(command.getDestination().getDestinationType());
-        payout.setDestinationAccount(command.getDestination().getRecipientIdentifier());
+    }
+
+    private void applyDestination(Payout payout, PayoutRequestedEvent event, PayoutDestination destination) {
+        payout.setDestinationType(destination.getDestinationType());
+        payout.setDestinationAccount(destination.getRecipientIdentifier());
         payout.setRecipientName(event.getRecipientName());
-        payout.setDestinationReference(command.getDestination().getDestinationReference());
-        payout.setBankId(command.getDestination().getBankId());
+        payout.setDestinationReference(destination.getDestinationReference());
+        payout.setBankId(destination.getBankId());
+    }
+
+    private void applyPaymentDetails(Payout payout, PayoutCreationCommand command) {
+        var event = command.getEvent();
+        var chargeResult = command.getChargeResult();
         payout.setAmount(event.getAmount());
         payout.setCustomerCharges(chargeResult.getCustomerCharges());
         payout.setMerchantCharges(chargeResult.getMerchantCharges());
@@ -78,8 +95,6 @@ public class PayoutPersistenceService {
         payout.setPaymentPurpose(command.getDestination().getPurpose());
         payout.setDeliveryMethod(command.getDestination().getDeliveryMethod());
         payout.setChannel(event.getChannel() == null ? "SYSTEM" : event.getChannel());
-        setStatus(payout, PayoutStatus.PENDING);
-        return payouts.saveAndFlush(payout);
     }
 
     private void persistChargeSnapshots(Payout payout, PayoutCreationCommand command) {
@@ -116,7 +131,7 @@ public class PayoutPersistenceService {
         return attempts.saveAndFlush(attempt);
     }
 
-    private PreparedPayout preparedPayout(Payout payout, PayoutAttempt attempt, PayoutCreationCommand command) {
+    private PreparedPayout buildPreparedPayout(Payout payout, PayoutAttempt attempt, PayoutCreationCommand command) {
         var route = command.getRoute();
         var recipientAmount = payout.getAmount().subtract(payout.getCustomerCharges());
         return new PreparedPayout(payout.getId(), attempt.getId(), route.getProviderCode(),

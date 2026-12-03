@@ -106,23 +106,7 @@ public final class HttpPayloadSanitizer {
             return TextNode.valueOf("[depth-limit]");
         }
         if (node.isObject()) {
-            String itemKeyValue = itemKeyValue(node);
-            boolean redactItem = isNameField(itemKeyValue);
-            boolean maskItem = !redactItem && isMaskedField(itemKeyValue);
-            ObjectNode result = MAPPER.createObjectNode();
-            node.properties().forEach(entry -> {
-                String name = normalize(entry.getKey());
-                if (SENSITIVE.contains(name)) {
-                    result.set(entry.getKey(), TextNode.valueOf(REDACTED));
-                } else if (isNameField(name) || (redactItem && ITEM_VALUE_FIELD.equals(name))) {
-                    result.set(entry.getKey(), TextNode.valueOf(REDACTED));
-                } else if (isMaskedField(name) || (maskItem && ITEM_VALUE_FIELD.equals(name))) {
-                    result.set(entry.getKey(), maskPhone(entry.getValue()));
-                } else {
-                    result.set(entry.getKey(), redactSensitiveFields(entry.getValue(), depth + 1));
-                }
-            });
-            return result;
+            return redactObject(node, depth);
         }
         if (node.isArray()) {
             ArrayNode result = MAPPER.createArrayNode();
@@ -132,8 +116,26 @@ public final class HttpPayloadSanitizer {
         return node;
     }
 
+    private static ObjectNode redactObject(JsonNode node, int depth) {
+        String itemKey = findItemKeyValue(node);
+        boolean redactItem = isNameField(itemKey);
+        boolean maskItem = !redactItem && isMaskedField(itemKey);
+        ObjectNode result = MAPPER.createObjectNode();
+        node.properties().forEach(entry -> {
+            String name = normalize(entry.getKey());
+            if (SENSITIVE.contains(name) || isNameField(name) || (redactItem && ITEM_VALUE_FIELD.equals(name))) {
+                result.set(entry.getKey(), TextNode.valueOf(REDACTED));
+            } else if (isMaskedField(name) || (maskItem && ITEM_VALUE_FIELD.equals(name))) {
+                result.set(entry.getKey(), maskPhone(entry.getValue()));
+            } else {
+                result.set(entry.getKey(), redactSensitiveFields(entry.getValue(), depth + 1));
+            }
+        });
+        return result;
+    }
+
     /** The value of this object's {@code Name}/{@code Key} sibling field, or {@code ""} if it has none. */
-    private static String itemKeyValue(JsonNode node) {
+    private static String findItemKeyValue(JsonNode node) {
         for (var names = node.fieldNames(); names.hasNext();) {
             String name = names.next();
             if (ITEM_KEY_FIELDS.contains(normalize(name))) {

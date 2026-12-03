@@ -140,7 +140,7 @@ public class PayoutDispatchWorker {
             Payout payout = payouts.findById(attempt.getPayoutId()).orElseThrow();
             LogContext.putPayoutId(payout.getId());
             PayoutAccount account = accounts.findById(attempt.getSourceAccountId()).orElseThrow();
-            request = request(payout, account);
+            request = buildProviderRequest(payout, account);
             prepared = new PreparedPayout(payout.getId(), attemptId, attempt.getProviderCode(),
                     account.getIdentifier(), request.getAmount());
             providers.require(attempt.getProviderCode());
@@ -151,14 +151,14 @@ public class PayoutDispatchWorker {
                 attempt.getSourceAccountId());
     }
 
-    private PayoutProviderRequest request(Payout payout, PayoutAccount account) {
+    private PayoutProviderRequest buildProviderRequest(Payout payout, PayoutAccount account) {
         PayoutProviderRequest request = new PayoutProviderRequest();
         request.setPayoutId(payout.getId());
         request.setOriginReference(payout.getMerchantTransactionReference());
         request.setSourceIdentifier(account.getIdentifier());
         request.setRecipientIdentifier(payout.getDestinationAccount());
         request.setRecipientName(payout.getRecipientName());
-        request.setAmount(recipientAmount(payout));
+        request.setAmount(calculateRecipientAmount(payout));
         request.setCurrency(payout.getCurrency());
         request.setPurpose(payout.getPaymentPurpose());
         request.setReference(payout.getDescription());
@@ -170,7 +170,7 @@ public class PayoutDispatchWorker {
         return request;
     }
 
-    private BigDecimal recipientAmount(Payout payout) {
+    private BigDecimal calculateRecipientAmount(Payout payout) {
         BigDecimal charges = payout.getCustomerCharges() == null ? BigDecimal.ZERO : payout.getCustomerCharges();
         return payout.getAmount().subtract(charges);
     }

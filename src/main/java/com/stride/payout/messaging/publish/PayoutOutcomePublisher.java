@@ -40,26 +40,34 @@ public class PayoutOutcomePublisher {
             return;
         }
         String key = payout.getPublicId() + ":" + payout.getStatus();
-        Long organisationId = merchants.findById(payout.getMerchantId())
-                .orElseThrow(() -> new IllegalStateException("payout merchant missing for Finance result"))
-                .getOrganisationId();
-        outbox.write(PayoutMessageEvent.builder().eventType(FINANCE_EVENT).businessKey(key)
-                .payload(PayoutEventPayloads.finance(payout, organisationId,
-                        charges.findByPayoutIdOrderByIdAsc(payout.getId()))).build());
+        writeFinanceResult(payout, key);
         outbox.write(PayoutMessageEvent.builder().eventType(NOTIFICATION_EVENT).businessKey(key)
-                .payload(PayoutEventPayloads.notification(payout)).build());
+                .payload(PayoutEventPayloads.buildNotificationResult(payout)).build());
         List<String> eventTypes = new ArrayList<>(List.of(FINANCE_EVENT, NOTIFICATION_EVENT));
-        if ("SYSTEM".equals(payout.getChannel()) && payout.getMerchantTransactionReference() != null
-                && payout.getMerchantTransactionReference().startsWith(SUSPENSE_CASE_PREFIX)) {
+        if (isSuspenseRefund(payout)) {
             outbox.write(PayoutMessageEvent.builder().eventType(COLLECTION_EVENT).businessKey(key)
-                    .payload(collectionResult(payout)).build());
+                    .payload(buildCollectionResult(payout)).build());
             eventTypes.add(COLLECTION_EVENT);
         }
         log.info("[Payout][ResultPublished] Final result published. payoutId={}, status={}, key={}, eventTypes={}",
                 payout.getId(), payout.getStatus(), key, eventTypes);
     }
 
-    private CollectionPayoutResult collectionResult(Payout payout) {
+    private void writeFinanceResult(Payout payout, String key) {
+        Long organisationId = merchants.findById(payout.getMerchantId())
+                .orElseThrow(() -> new IllegalStateException("payout merchant missing for Finance result"))
+                .getOrganisationId();
+        outbox.write(PayoutMessageEvent.builder().eventType(FINANCE_EVENT).businessKey(key)
+                .payload(PayoutEventPayloads.buildFinanceResult(payout, organisationId,
+                        charges.findByPayoutIdOrderByIdAsc(payout.getId()))).build());
+    }
+
+    private boolean isSuspenseRefund(Payout payout) {
+        return "SYSTEM".equals(payout.getChannel()) && payout.getMerchantTransactionReference() != null
+                && payout.getMerchantTransactionReference().startsWith(SUSPENSE_CASE_PREFIX);
+    }
+
+    private CollectionPayoutResult buildCollectionResult(Payout payout) {
         CollectionPayoutResult result = new CollectionPayoutResult();
         result.setPayoutId(payout.getPublicId());
         result.setOriginReference(payout.getMerchantTransactionReference());

@@ -74,7 +74,7 @@ public class PayoutLookupService {
      * that day, via an exclusive upper bound one day later.
      */
     public PageResponse<PayoutSummaryResponse> list(Long organisationId, PayoutFilterDto filters) {
-        Merchant merchant = merchant(organisationId);
+        Merchant merchant = resolveMerchant(organisationId);
         LocalDateTime submittedFrom = startOfDay(filters.getSubmittedFrom());
         LocalDateTime submittedTo = endOfDayExclusive(filters.getSubmittedTo());
         LocalDateTime completedFrom = startOfDay(filters.getCompletedFrom());
@@ -96,7 +96,7 @@ public class PayoutLookupService {
      * Lists every provider submission for a payout, oldest first. A payout the dispatch worker
      * has not yet picked up has none; this returns an empty list, not an error.
      */
-    public List<PayoutAttemptResponse> attempts(Long organisationId, UUID payoutId) {
+    public List<PayoutAttemptResponse> listAttempts(Long organisationId, UUID payoutId) {
         Payout payout = ownedPayout(organisationId, payoutId);
         return attemptRepository.findAttemptResponsesByPayoutId(payout.getId());
     }
@@ -105,7 +105,7 @@ public class PayoutLookupService {
      * Lists every charge line applied to a payout at creation time, with each charge type's code
      * and name joined in.
      */
-    public List<PayoutChargeResponse> charges(Long organisationId, UUID payoutId) {
+    public List<PayoutChargeResponse> listCharges(Long organisationId, UUID payoutId) {
         Payout payout = ownedPayout(organisationId, payoutId);
         return chargeRepository.findChargeResponsesByPayoutId(payout.getId());
     }
@@ -115,8 +115,8 @@ public class PayoutLookupService {
      * and provider. The account/currency/provider catalogs are batch-loaded by the distinct IDs
      * on the merchant's assignments rather than queried per assignment.
      */
-    public List<MerchantPayoutAccountResponse> accounts(Long organisationId) {
-        Merchant merchant = merchant(organisationId);
+    public List<MerchantPayoutAccountResponse> listAccounts(Long organisationId) {
+        Merchant merchant = resolveMerchant(organisationId);
         List<MerchantPayoutAccount> assignments = assignmentRepository.findByMerchantId(merchant.getId());
         List<Long> accountIds = assignments.stream().map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
         Map<Long, PayoutAccount> accountsById = payoutAccountRepository.findAllById(accountIds).stream()
@@ -128,11 +128,11 @@ public class PayoutLookupService {
         Map<Long, PaymentProvider> providersById = paymentProviderRepository.findAllById(providerIds).stream()
                 .collect(Collectors.toMap(PaymentProvider::getId, Function.identity()));
         return assignments.stream()
-                .map(assignment -> accountResponse(assignment, accountsById, currenciesById, providersById))
+                .map(assignment -> buildAccountResponse(assignment, accountsById, currenciesById, providersById))
                 .toList();
     }
 
-    private MerchantPayoutAccountResponse accountResponse(MerchantPayoutAccount assignment,
+    private MerchantPayoutAccountResponse buildAccountResponse(MerchantPayoutAccount assignment,
             Map<Long, PayoutAccount> accountsById, Map<Short, Currency> currenciesById,
             Map<Long, PaymentProvider> providersById) {
         PayoutAccount account = accountsById.get(assignment.getPayoutAccountId());
@@ -150,12 +150,12 @@ public class PayoutLookupService {
      * check, not a duplicated one.
      */
     Payout ownedPayout(Long organisationId, UUID payoutId) {
-        Merchant merchant = merchant(organisationId);
+        Merchant merchant = resolveMerchant(organisationId);
         return payouts.findByPublicIdAndMerchantId(payoutId, merchant.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
     }
 
-    private Merchant merchant(Long organisationId) {
+    private Merchant resolveMerchant(Long organisationId) {
         return merchants.findByOrganisationId(organisationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant not found"));
     }
@@ -167,7 +167,7 @@ public class PayoutLookupService {
     private Function<Payout, PayoutSummaryResponse> summaryMapper(List<Payout> rows) {
         Map<Long, PayoutLookupNames> names = lookupNamesById(rows);
         // Null-safe: an immutable map rejects a null key, and an unsaved row has no id.
-        return payout -> summary(payout, payout.getId() == null ? null : names.get(payout.getId()));
+        return payout -> buildSummary(payout, payout.getId() == null ? null : names.get(payout.getId()));
     }
 
     /** One joined read for every row's names; a row with no id (never persisted) gets none. */
@@ -178,7 +178,7 @@ public class PayoutLookupService {
                         .collect(Collectors.toMap(PayoutLookupNames::getPayoutId, Function.identity()));
     }
 
-    private PayoutSummaryResponse summary(Payout payout, PayoutLookupNames names) {
+    private PayoutSummaryResponse buildSummary(Payout payout, PayoutLookupNames names) {
         return new PayoutSummaryResponse(payout.getPublicId(), payout.getMerchantTransactionReference(),
                 payout.getStatus(), payout.getStatusDescription(), payout.getDestinationType(),
                 payout.getDestinationAccount(),
@@ -195,14 +195,14 @@ public class PayoutLookupService {
     /**
      * Lists every provider callback received for a payout, in the order received.
      */
-    public List<PayoutCallbackResponse> callbacks(Long organisationId, UUID payoutId) {
+    public List<PayoutCallbackResponse> listCallbacks(Long organisationId, UUID payoutId) {
         Payout payout = ownedPayout(organisationId, payoutId);
         return callbackRepository.findByPayoutIdOrderByIdAsc(payout.getId()).stream()
-                .map(this::callbackResponse)
+                .map(this::buildCallbackResponse)
                 .toList();
     }
 
-    private PayoutCallbackResponse callbackResponse(ProviderPayoutCallback callback) {
+    private PayoutCallbackResponse buildCallbackResponse(ProviderPayoutCallback callback) {
         return new PayoutCallbackResponse(callback.getMessageType(), callback.getProviderRequestId(),
                 callback.getProviderTransactionId(), callback.getResultCode(), callback.getDecision(),
                 callback.getReasonCode(), callback.getCreatedAt());

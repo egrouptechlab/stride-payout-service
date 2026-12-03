@@ -4,6 +4,7 @@ import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.model.ChargeType;
+import com.stride.payout.model.FeePlanTier;
 import com.stride.payout.model.MerchantServiceCharge;
 import com.stride.payout.repository.ChargeTypeRepository;
 import com.stride.payout.repository.FeePlanTierRepository;
@@ -33,15 +34,26 @@ public class PayoutChargeResolver {
     private final Clock clock;
 
     public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount) {
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), clock.getZone());
         List<ChargeType> activeTypes = chargeTypes.findByStatus(ACTIVE_STATUS);
-        List<MerchantServiceCharge> currentOverrides = serviceCharges.findCurrentlyEffective(merchantServiceId, now)
+        List<MerchantServiceCharge> currentOverrides = selectCurrentOverrides(merchantServiceId);
+        List<Long> feePlanIds = resolveFeePlanIds(activeTypes, currentOverrides);
+        Map<Long, List<FeePlanTier>> tiersByPlan = tiers.findByFeePlanIdIn(feePlanIds)
+                .stream().collect(Collectors.groupingBy(FeePlanTier::getFeePlanId));
+        return ChargeCalculator.calculate(amount, activeTypes, currentOverrides, tiersByPlan);
+    }
+
+    private List<MerchantServiceCharge> selectCurrentOverrides(Long merchantServiceId) {
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), clock.getZone());
+        return serviceCharges.findCurrentlyEffective(merchantServiceId, now)
                 .stream()
                 .collect(Collectors.toMap(MerchantServiceCharge::getChargeTypeId, charge -> charge,
                         (first, second) -> Comparator.comparing(MerchantServiceCharge::getEffectiveFrom)
                                 .thenComparing(MerchantServiceCharge::getId).compare(first, second) >= 0
                                 ? first : second))
                 .values().stream().toList();
+    }
+
+    private List<Long> resolveFeePlanIds(List<ChargeType> activeTypes, List<MerchantServiceCharge> currentOverrides) {
         Map<Long, Long> planByType = currentOverrides.stream().collect(Collectors.toMap(
                 MerchantServiceCharge::getChargeTypeId, MerchantServiceCharge::getFeePlanId));
         List<Long> feePlanIds = activeTypes.stream()
@@ -52,8 +64,6 @@ public class PayoutChargeResolver {
         if (feePlanIds.stream().anyMatch(id -> id == null)) {
             throw new IllegalStateException("active mandatory payout charge has no fee plan");
         }
-        Map<Long, List<com.stride.payout.model.FeePlanTier>> tiersByPlan = tiers.findByFeePlanIdIn(feePlanIds)
-                .stream().collect(Collectors.groupingBy(com.stride.payout.model.FeePlanTier::getFeePlanId));
-        return ChargeCalculator.calculate(amount, activeTypes, currentOverrides, tiersByPlan);
+        return feePlanIds;
     }
 }

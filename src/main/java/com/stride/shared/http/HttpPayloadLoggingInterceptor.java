@@ -66,11 +66,11 @@ public class HttpPayloadLoggingInterceptor implements ClientHttpRequestIntercept
     public HttpPayloadLoggingInterceptor(String client, String oauthPath, String defaultOperation,
             Map<String, String> operationsByPath) {
         this.client = client;
-        this.oauthPath = pathOnly(oauthPath);
+        this.oauthPath = extractPath(oauthPath);
         this.defaultOperation = defaultOperation;
         Map<String, String> operations = new LinkedHashMap<>();
         operationsByPath.forEach((path, operation) -> {
-            String normalized = pathOnly(path);
+            String normalized = extractPath(path);
             if (normalized != null) {
                 operations.put(normalized, operation);
             }
@@ -78,11 +78,11 @@ public class HttpPayloadLoggingInterceptor implements ClientHttpRequestIntercept
         this.operationsByPath = Map.copyOf(operations);
     }
 
-    private static String pathOnly(String path) {
+    private static String extractPath(String path) {
         return path == null || path.isBlank() ? null : URI.create(path.strip()).getPath();
     }
 
-    private String operationFor(HttpRequest request) {
+    private String resolveOperation(HttpRequest request) {
         String path = request.getURI().getPath();
         return operationsByPath.entrySet().stream()
                 .filter(entry -> path.endsWith(entry.getKey()))
@@ -98,7 +98,7 @@ public class HttpPayloadLoggingInterceptor implements ClientHttpRequestIntercept
             return execution.execute(request, body);
         }
         long started = System.nanoTime();
-        String operation = operationFor(request);
+        String operation = resolveOperation(request);
         log.info("[HTTP][Outbound][Request] {} sending: payoutId={}, client={}, method={}, payload={}",
                 operation, MDC.get(LogContext.PAYOUT_ID), client, request.getMethod(),
                 HttpPayloadSanitizer.summarize(body, request.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE)));

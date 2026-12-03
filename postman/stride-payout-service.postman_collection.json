@@ -43,17 +43,85 @@
       "name": "Payouts (merchant, proxy claims)",
       "item": [
         {
-          "name": "Create payout",
+          "name": "Quote payout",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('merchantTransactionId', 'pm-' + Date.now());"
+                  "// Fresh keys per run, so Quote payout and the items after it price and create the same request.",
+                  "pm.collectionVariables.set('merchantTransactionId', 'pm-' + Date.now());",
+                  "pm.collectionVariables.set('payoutId', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('prices the request without saving it', function () {",
+                  "  pm.expect(body.totalDebit).to.be.a('number');",
+                  "  pm.expect(body.existingPayoutId).to.be.null;",
+                  "});",
+                  "pm.collectionVariables.set('quotedCustomerCharges', String(body.customerCharges));",
+                  "pm.collectionVariables.set('quotedMerchantCharges', String(body.merchantCharges));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "quote"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Prices the request exactly as POST /payout would, without saving anything: no payoutId or quoted charges in the body, because those do not exist yet. Generates merchantTransactionId and payoutId and stores quotedCustomerCharges/quotedMerchantCharges, so run this before \"Create payout\" - it sends all four. This is the call Finance makes before it holds funds and forwards the request with those fields filled in."
+          }
+        },
+        {
+          "name": "Create payout",
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -103,14 +171,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\",\n  \"payoutId\": \"{{payoutId}}\",\n  \"quotedCustomerCharges\": {{quotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{quotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Generates a new merchantTransactionId, stores payoutId. 202 means accepted for processing, not paid."
+            "description": "Runs after \"Quote payout\", reusing its merchantTransactionId, payoutId and quoted charges exactly as Finance would. 202 means accepted for processing, not paid."
           }
         },
         {
@@ -162,13 +230,76 @@
             },
             "body": {
               "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\",\n  \"payoutId\": \"{{payoutId}}\",\n  \"quotedCustomerCharges\": {{quotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{quotedMerchantCharges}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The reference is the idempotency key: resubmitting the same merchantTransactionId, payoutId and quoted charges does not create a second payout."
+          }
+        },
+        {
+          "name": "Re-quote existing transaction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('names the already-saved payout', function () {",
+                  "  pm.expect(pm.response.json().existingPayoutId).to.eql(pm.collectionVariables.get('payoutId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout",
+                "quote"
+              ]
+            },
+            "body": {
+              "mode": "raw",
               "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "The same merchantTransactionId as \"Create payout\", quoted again: existingPayoutId names the payout already saved for it, so Finance can tell a replay from a brand-new request before it holds any funds."
           }
         },
         {
@@ -179,7 +310,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 400/409', function () { pm.expect(pm.response.code).to.be.oneOf([400, 409]); });"
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
                 ]
               }
             }
@@ -219,13 +350,75 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\",\n  \"payoutId\": \"{{payoutId}}\",\n  \"quotedCustomerCharges\": {{quotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{quotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            },
+            "description": "Same merchantTransactionId and payoutId as \"Create payout\", but a changed amount: the stored request's fingerprint no longer matches, so this is refused with 400 before anything changes."
+          }
+        },
+        {
+          "name": "Reuse id with different payoutId (rejected)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 PAYOUT_ID_CONFLICT', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('PAYOUT_ID_CONFLICT');",
+                  "});"
+                ]
+              }
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\",\n  \"payoutId\": \"{{$guid}}\",\n  \"quotedCustomerCharges\": {{quotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{quotedMerchantCharges}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Same merchantTransactionId, amount and charges as \"Create payout\", but a fresh payoutId: the request itself is unchanged, yet the caller's payoutId does not match the one already stored for it, so this is 409 PAYOUT_ID_CONFLICT before anything changes."
           }
         },
         {
@@ -708,13 +901,81 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"pm-over-limit\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 99999999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"pm-over-limit\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"pm-over-limit\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": 99999999.00,\n  \"currency\": \"KES\",\n  \"reference\": \"pm-over-limit\",\n  \"payoutId\": \"{{$guid}}\",\n  \"quotedCustomerCharges\": 0,\n  \"quotedMerchantCharges\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            },
+            "description": "payoutId and quoted charges are dummy values just to get past the required-fields check; this amount is rejected by the service's own limits before charges are ever resolved."
+          }
+        },
+        {
+          "name": "Create payout - missing quoted fields (validation)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('missingQuotedFieldsTransactionId', 'pm-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{missingQuotedFieldsTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{missingQuotedFieldsTransactionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Otherwise-valid new request with no payoutId or quoted charges at all: refused with 400 before anything is saved, because only Finance's earlier quote call is supposed to produce them."
           }
         },
         {
@@ -1031,15 +1292,6 @@
           "name": "M-PESA phone",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1085,7 +1337,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa\",\n  \"recipientIdentifier\": \"254712345678\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa\",\n  \"recipientIdentifier\": \"254712345678\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1098,15 +1350,6 @@
           "name": "M-PESA till",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1152,7 +1395,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_till\",\n  \"recipientIdentifier\": \"123456\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_till\",\n  \"recipientIdentifier\": \"123456\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1165,15 +1408,6 @@
           "name": "M-PESA paybill",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1219,7 +1453,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_paybill\",\n  \"recipientIdentifier\": \"4116125\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"accountReference\": \"ACC-001\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"MOBILE_MONEY\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"mpesa_paybill\",\n  \"recipientIdentifier\": \"4116125\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"accountReference\": \"ACC-001\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1232,15 +1466,6 @@
           "name": "I&M account",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1286,7 +1511,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"im_account\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"im_account\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1299,15 +1524,6 @@
           "name": "PesaLink",
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -1353,7 +1569,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"01\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"01\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1365,15 +1581,6 @@
         {
           "name": "PesaLink to I&M is rejected",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -1419,7 +1626,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"57\"\n}",
+              "raw": "{\n  \"merchantTransactionId\": \"{{imTransactionId}}\",\n  \"serviceCode\": \"BANK_TRANSFER\",\n  \"payoutAccountIdentifier\": \"{{imPayoutAccountIdentifier}}\",\n  \"method\": \"pesalink\",\n  \"recipientIdentifier\": \"2044699985\",\n  \"amount\": 200,\n  \"currency\": \"KES\",\n  \"reference\": \"{{imTransactionId}}\",\n  \"recipientName\": \"Jane Doe\",\n  \"bankCode\": \"57\",\n  \"payoutId\": \"{{imRequestPayoutId}}\",\n  \"quotedCustomerCharges\": {{imQuotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{imQuotedMerchantCharges}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1611,6 +1818,51 @@
                 }
               }
             }
+          }
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Quotes the exact request about to be sent, as Finance would before forwarding it,",
+              "// so every create in this folder carries a real payoutId and quoted charges. Only",
+              "// applies to the payout-creation items (POST .../payout); callbacks and reads skip it.",
+              "if (pm.request.method !== 'POST' || pm.request.url.getPath() !== '/payout') return;",
+              "",
+              "pm.collectionVariables.set('imTransactionId', 'im-' + Date.now());",
+              "pm.collectionVariables.set('imRequestPayoutId', pm.variables.replaceIn('{{$guid}}'));",
+              "",
+              "const quoteBody = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+              "delete quoteBody.payoutId;",
+              "delete quoteBody.quotedCustomerCharges;",
+              "delete quoteBody.quotedMerchantCharges;",
+              "",
+              "pm.sendRequest({",
+              "  url: pm.variables.replaceIn('{{baseUrl}}/payout/quote'),",
+              "  method: 'POST',",
+              "  header: {",
+              "    'Content-Type': 'application/json',",
+              "    'X-User-Id': pm.variables.replaceIn('{{userId}}'),",
+              "    'X-User-Roles': 'ROLE_MERCHANT',",
+              "    'X-User-Grants': pm.variables.replaceIn('{\"organisationId\":{{organisationId}},\"roleGrants\":[]}')",
+              "  },",
+              "  body: { mode: 'raw', raw: JSON.stringify(quoteBody) }",
+              "}, function (err, response) {",
+              "  if (err || !response || response.code !== 200) {",
+              "    console.log('[I&M][Quote] quote failed, creating with zero charges:',",
+              "      err ? err.message : ('HTTP ' + response.code));",
+              "    pm.collectionVariables.set('imQuotedCustomerCharges', '0');",
+              "    pm.collectionVariables.set('imQuotedMerchantCharges', '0');",
+              "    return;",
+              "  }",
+              "  const quoted = response.json();",
+              "  pm.collectionVariables.set('imQuotedCustomerCharges', String(quoted.customerCharges));",
+              "  pm.collectionVariables.set('imQuotedMerchantCharges', String(quoted.merchantCharges));",
+              "});"
+            ]
           }
         }
       ]
@@ -3284,6 +3536,18 @@
       "value": ""
     },
     {
+      "key": "quotedCustomerCharges",
+      "value": "0",
+      "type": "string",
+      "description": "Set by the run; defaults to 0 so a first run's own quote body stays valid JSON."
+    },
+    {
+      "key": "quotedMerchantCharges",
+      "value": "0",
+      "type": "string",
+      "description": "Set by the run; defaults to 0 so a first run's own quote body stays valid JSON."
+    },
+    {
       "key": "suffix",
       "value": ""
     },
@@ -3334,6 +3598,30 @@
     {
       "key": "imPayoutId",
       "value": ""
+    },
+    {
+      "key": "imRequestPayoutId",
+      "value": "",
+      "type": "string",
+      "description": "Set by the run."
+    },
+    {
+      "key": "imQuotedCustomerCharges",
+      "value": "0",
+      "type": "string",
+      "description": "Set by the run; defaults to 0 so a first run's own quote body stays valid JSON."
+    },
+    {
+      "key": "imQuotedMerchantCharges",
+      "value": "0",
+      "type": "string",
+      "description": "Set by the run; defaults to 0 so a first run's own quote body stays valid JSON."
+    },
+    {
+      "key": "missingQuotedFieldsTransactionId",
+      "value": "",
+      "type": "string",
+      "description": "Set by the run."
     }
   ]
 }

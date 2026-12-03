@@ -62,18 +62,18 @@ public class PayoutRequestService {
      */
     public PayoutRequestResponse create(Long organisationId, CreatePayoutRequest request) {
         requireNotReservedReference(organisationId, request);
-        Merchant merchant = merchant(organisationId, request);
+        Merchant merchant = resolveMerchant(organisationId, request);
         PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
                         merchant.getId(), request.getMerchantTransactionId())
-                .flatMap(stored -> replayEvent(merchant, stored, request))
-                .orElseGet(() -> newRequestEvent(organisationId, merchant, request));
+                .flatMap(stored -> buildReplayEvent(merchant, stored, request))
+                .orElseGet(() -> buildNewRequestEvent(organisationId, merchant, request));
         dispatch.accept(event);
         Payout payout = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId()).orElseThrow();
-        return response(payout);
+        return buildResponse(payout);
     }
 
-    private PayoutRequestedEvent newRequestEvent(Long organisationId, Merchant merchant, CreatePayoutRequest request) {
+    private PayoutRequestedEvent buildNewRequestEvent(Long organisationId, Merchant merchant, CreatePayoutRequest request) {
         requireMerchantCreationEnabled(organisationId, request);
         PreparedRequest prepared = prepareFor(merchant, request);
         return toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request);
@@ -87,7 +87,7 @@ public class PayoutRequestService {
      * different service or account is not this payout's replay: it takes the new-request path,
      * where the pre-checks or the fingerprint refuse it exactly as before.
      */
-    private Optional<PayoutRequestedEvent> replayEvent(Merchant merchant, Payout stored, CreatePayoutRequest request) {
+    private Optional<PayoutRequestedEvent> buildReplayEvent(Merchant merchant, Payout stored, CreatePayoutRequest request) {
         boolean sameService = services.findById(stored.getMerchantServiceId())
                 .map(MerchantService::getServiceCode)
                 .filter(code -> code.equals(request.getServiceCode()))
@@ -122,11 +122,16 @@ public class PayoutRequestService {
         UUID existingPayoutId = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId())
                 .map(Payout::getPublicId).orElse(null);
+        return buildQuoteResponse(organisationId, request, prepared, chargeResult, existingPayoutId);
+    }
+
+    private PayoutQuoteResponse buildQuoteResponse(Long organisationId, CreatePayoutRequest request,
+            PreparedRequest prepared, ChargeCalculationResult chargeResult, UUID existingPayoutId) {
         return PayoutQuoteResponse.builder()
                 .organisationId(organisationId)
-                .merchantId(merchant.getId())
-                .merchantServiceId(service.getId())
-                .payoutAccountId(payoutAccountId)
+                .merchantId(prepared.getMerchant().getId())
+                .merchantServiceId(prepared.getService().getId())
+                .payoutAccountId(prepared.getPayoutAccountId())
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
                 .customerCharges(chargeResult.getCustomerCharges())
@@ -141,14 +146,14 @@ public class PayoutRequestService {
     private PreparedRequest prepareRequest(Long organisationId, CreatePayoutRequest request) {
         requireMerchantCreationEnabled(organisationId, request);
         requireNotReservedReference(organisationId, request);
-        return prepareFor(merchant(organisationId, request), request);
+        return prepareFor(resolveMerchant(organisationId, request), request);
     }
 
     /** Resolves the service code and payout account identifier against the merchant's current setup. */
     private PreparedRequest prepareFor(Merchant merchant, CreatePayoutRequest request) {
         var service = services.findByMerchantIdAndServiceCode(merchant.getId(), request.getServiceCode())
-                .orElseThrow(() -> unknownService(merchant, request));
-        Long payoutAccountId = payoutAccountId(merchant, request);
+                .orElseThrow(() -> createUnknownServiceException(merchant, request));
+        Long payoutAccountId = resolvePayoutAccountId(merchant, request);
         return new PreparedRequest(merchant, service, payoutAccountId);
     }
 
@@ -172,7 +177,7 @@ public class PayoutRequestService {
         }
     }
 
-    private Merchant merchant(Long organisationId, CreatePayoutRequest request) {
+    private Merchant resolveMerchant(Long organisationId, CreatePayoutRequest request) {
         return merchants.findByOrganisationId(organisationId).orElseThrow(() -> {
             log.warn("[Payout][UnknownMerchant] Request refused before anything was saved; no merchant found "
                     + "for this organisation. organisationId={}, merchantTransactionId={}",
@@ -181,7 +186,7 @@ public class PayoutRequestService {
         });
     }
 
-    private ResponseStatusException unknownService(Merchant merchant, CreatePayoutRequest request) {
+    private ResponseStatusException createUnknownServiceException(Merchant merchant, CreatePayoutRequest request) {
         log.warn("[Payout][UnknownService] Request refused before anything was saved; merchant has no such "
                 + "service. merchantId={}, serviceCode={}, merchantTransactionId={}",
                 merchant.getId(), request.getServiceCode(), request.getMerchantTransactionId());
@@ -194,23 +199,23 @@ public class PayoutRequestService {
      * providers is never guessed. Assignment and status checks stay in
      * {@link PayoutEligibilityResolver}, so the event and its replay fingerprint are unchanged.
      */
-    private Long payoutAccountId(Merchant merchant, CreatePayoutRequest request) {
+    private Long resolvePayoutAccountId(Merchant merchant, CreatePayoutRequest request) {
         String identifier = request.getPayoutAccountIdentifier().strip();
         List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
                 .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
         List<PayoutAccount> matches = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
                 .filter(account -> identifier.equals(account.getIdentifier())).toList();
         if (matches.isEmpty()) {
-            throw badRequest(PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT, merchant, request, identifier);
+            throw createInvalidAccountException(PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT, merchant, request, identifier);
         }
         if (matches.size() > 1) {
-            throw badRequest("payoutAccountIdentifier matches more than one payout account", merchant, request,
+            throw createInvalidAccountException("payoutAccountIdentifier matches more than one payout account", merchant, request,
                     identifier);
         }
         return matches.getFirst().getId();
     }
 
-    private ResponseStatusException badRequest(String reason, Merchant merchant, CreatePayoutRequest request,
+    private ResponseStatusException createInvalidAccountException(String reason, Merchant merchant, CreatePayoutRequest request,
             String payoutAccountIdentifier) {
         log.warn("[Payout][InvalidAccount] Request refused before anything was saved; reason={}. merchantId={}, "
                 + "payoutAccountIdentifier={}, merchantTransactionId={}",
@@ -240,7 +245,7 @@ public class PayoutRequestService {
         return event;
     }
 
-    private PayoutRequestResponse response(Payout payout) {
+    private PayoutRequestResponse buildResponse(Payout payout) {
         return new PayoutRequestResponse(payout.getPublicId(), payout.getMerchantTransactionReference(), payout.getStatus());
     }
 
