@@ -29,18 +29,28 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 class PayoutDispatchServiceTest {
     private final PayoutRequestedEvent event = request("origin-1", "100.00");
+
     private final PayoutEligibilityResolver eligibility = mock(PayoutEligibilityResolver.class);
+
     private final PayoutChargeResolver charges = mock(PayoutChargeResolver.class);
+
     private final PayoutPersistenceService persistence = mock(PayoutPersistenceService.class);
+
     private final PayoutRepository payouts = mock(PayoutRepository.class);
+
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
+
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+
     private final PayoutProvider provider = mock(PayoutProvider.class);
+
     private final PayoutDispatchWorker worker = mock(PayoutDispatchWorker.class);
 
     private PayoutDispatchService service() {
@@ -69,144 +79,6 @@ class PayoutDispatchServiceTest {
         when(persistence.create(any()))
                 .thenReturn(new PreparedPayout(5L, 7L, "SAF_KE", "600000",
                         new BigDecimal("100.00").subtract(customerCharges)));
-    }
-
-    @Test
-    void replayDoesNotRequireSourceToRemainEligibleForNewPayouts() {
-        existingPayout();
-
-        service().accept(event);
-
-        verifyNoInteractions(eligibility);
-        verify(worker).dispatchNow(7L);
-    }
-
-    @Test
-    void concurrentReplayUsesTheAttemptSavedByTheWinningRequest() {
-        prepareNewRequest();
-        Payout payout = new Payout();
-        payout.setId(5L);
-        payout.setAmount(new BigDecimal("100.00"));
-        payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
-        PayoutAttempt attempt = new PayoutAttempt();
-        attempt.setId(7L);
-        attempt.setSourceAccountId(3L);
-        attempt.setProviderCode("SAF_KE");
-        PayoutAccount account = new PayoutAccount();
-        account.setIdentifier("saved-shortcode");
-        account.setAccountType("B2C_SHORTCODE");
-        when(persistence.create(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
-        when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
-                .thenReturn(Optional.empty(), Optional.of(payout));
-        when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
-        when(accounts.findById(3L)).thenReturn(Optional.of(account));
-
-        service().accept(event);
-
-        verify(worker).dispatchNow(7L);
-    }
-
-    @Test
-    void fractionalAmountIsRejectedBeforePersistence() {
-        var invalid = request("origin-2", "100.01");
-        when(eligibility.resolve(invalid)).thenReturn(new PayoutRoute("600000", "SAF_KE", "B2C_SHORTCODE"));
-        assertThatThrownBy(() -> service().accept(invalid))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole-unit");
-        verifyNoInteractions(persistence);
-        verifyNoInteractions(worker);
-    }
-
-    @Test
-    void disabledProviderCreatesNothing() {
-        prepareNewRequest();
-        when(provider.sendingDisabled()).thenReturn(true);
-        assertThatThrownBy(() -> service().accept(event)).isInstanceOf(ProviderDisabledException.class);
-        verifyNoInteractions(persistence);
-        verifyNoInteractions(worker);
-    }
-
-    @Test
-    void acceptSavesANewPayoutAndHandsItToTheWorkerWithoutCallingDownstream() {
-        prepareNewRequest();
-        service().accept(event);
-        verify(persistence).create(any());
-        verify(persistence, never()).claim(any());
-        verify(provider, never()).dispatch(any());
-        verify(worker).dispatchNow(7L);
-    }
-
-    @Test
-    void acceptOnAReplayNeitherSendsNorReportsADisabledProvider() {
-        existingPayout();
-        when(provider.sendingDisabled()).thenReturn(true);
-        service().accept(event);
-        verify(persistence, never()).create(any());
-        verify(persistence, never()).claim(any());
-    }
-
-    @Test
-    void quoteOfANewRequestPricesItWithoutSaving() {
-        prepareNewRequest(new BigDecimal("5.00"), new BigDecimal("2.00"));
-
-        var result = service().quote(event);
-
-        assertThat(result.getCustomerCharges()).isEqualTo(new BigDecimal("5.00"));
-        assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("2.00"));
-        verifyNoInteractions(persistence);
-    }
-
-    @Test
-    void quoteOfAReplayReturnsTheStoredChargesWithoutCheckingEligibility() {
-        existingPayout(new BigDecimal("5.00"), new BigDecimal("2.00"));
-
-        var result = service().quote(event);
-
-        assertThat(result.getCustomerCharges()).isEqualTo(new BigDecimal("5.00"));
-        assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("2.00"));
-        verifyNoInteractions(eligibility, charges);
-    }
-
-    @Test
-    void quoteRefusesADisabledProviderLikeCreate() {
-        prepareNewRequest();
-        when(provider.sendingDisabled()).thenReturn(true);
-        assertThatThrownBy(() -> service().quote(event)).isInstanceOf(ProviderDisabledException.class);
-    }
-
-    @Test
-    void createRefusesChargesThatNoLongerMatchTheQuote() {
-        prepareNewRequest(BigDecimal.ZERO, new BigDecimal("3.00"));
-        event.setQuotedMerchantCharges(new BigDecimal("2.00"));
-
-        assertThatThrownBy(() -> service().accept(event))
-                .isInstanceOf(PayoutRequestConflictException.class)
-                .extracting("code")
-                .isEqualTo("CHARGES_CHANGED");
-        verify(persistence, never()).create(any());
-    }
-
-    @Test
-    void createWithMatchingQuotedChargesSaves() {
-        event.setQuotedCustomerCharges(new BigDecimal("5.00"));
-        event.setQuotedMerchantCharges(new BigDecimal("2.00"));
-        prepareNewRequest(new BigDecimal("5.00"), new BigDecimal("2.00"));
-
-        service().accept(event);
-
-        verify(persistence).create(any());
-        verify(worker).dispatchNow(7L);
-    }
-
-    @Test
-    void aReplayWithAnotherPayoutIdIsAConflict() {
-        existingPayout(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal.ZERO);
-        event.setPayoutId(UUID.randomUUID());
-
-        assertThatThrownBy(() -> service().accept(event))
-                .isInstanceOf(PayoutRequestConflictException.class)
-                .extracting("code")
-                .isEqualTo("PAYOUT_ID_CONFLICT");
-        verify(persistence, never()).create(any());
     }
 
     private void existingPayout() {
@@ -254,25 +126,183 @@ class PayoutDispatchServiceTest {
         return requested;
     }
 
-    @Test
-    void theRoutedProvidersHandlerIsChosenIgnoringTheMethodsCase() {
-        prepareNewRequest();
-        event.setMethod("MPESA");
+    @Nested
+    @DisplayName("A new request is saved and handed to the worker without calling the provider, using the routed provider's handler for its method")
+    class NewRequest {
+        @Test
+        void acceptSavesANewPayoutAndHandsItToTheWorkerWithoutCallingDownstream() {
+            prepareNewRequest();
+            service().accept(event);
+            verify(persistence).create(any());
+            verify(persistence, never()).claim(any());
+            verify(provider, never()).dispatch(any());
+            verify(worker).dispatchNow(7L);
+        }
 
-        service().accept(event);
+        @Test
+        void theRoutedProvidersHandlerIsChosenIgnoringTheMethodsCase() {
+            prepareNewRequest();
+            event.setMethod("MPESA");
 
-        verify(persistence).create(any());
-        verify(worker).dispatchNow(7L);
+            service().accept(event);
+
+            verify(persistence).create(any());
+            verify(worker).dispatchNow(7L);
+        }
     }
 
-    @Test
-    void aMethodTheRoutedProviderDoesNotSupportIsRejectedBeforePersistence() {
-        prepareNewRequest();
-        event.setMethod("bank_transfer");
+    @Nested
+    @DisplayName("A fractional amount, a method the provider does not support or a disabled provider is refused before anything is saved")
+    class Refusals {
+        @Test
+        void fractionalAmountIsRejectedBeforePersistence() {
+            var invalid = request("origin-2", "100.01");
+            when(eligibility.resolve(invalid)).thenReturn(new PayoutRoute("600000", "SAF_KE", "B2C_SHORTCODE"));
+            assertThatThrownBy(() -> service().accept(invalid))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("whole-unit");
+            verifyNoInteractions(persistence);
+            verifyNoInteractions(worker);
+        }
 
-        assertThatThrownBy(() -> service().accept(event))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsupported payout method");
-        verifyNoInteractions(persistence);
-        verifyNoInteractions(worker);
+        @Test
+        void aMethodTheRoutedProviderDoesNotSupportIsRejectedBeforePersistence() {
+            prepareNewRequest();
+            event.setMethod("bank_transfer");
+
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsupported payout method");
+            verifyNoInteractions(persistence);
+            verifyNoInteractions(worker);
+        }
+
+        @Test
+        void disabledProviderCreatesNothing() {
+            prepareNewRequest();
+            when(provider.sendingDisabled()).thenReturn(true);
+            assertThatThrownBy(() -> service().accept(event)).isInstanceOf(ProviderDisabledException.class);
+            verifyNoInteractions(persistence);
+            verifyNoInteractions(worker);
+        }
+    }
+
+    @Nested
+    @DisplayName("A replay reuses the saved payout without re-checking eligibility or the provider switch, and another payoutId is a conflict")
+    class Replay {
+        @Test
+        void replayDoesNotRequireSourceToRemainEligibleForNewPayouts() {
+            existingPayout();
+
+            service().accept(event);
+
+            verifyNoInteractions(eligibility);
+            verify(worker).dispatchNow(7L);
+        }
+
+        @Test
+        void concurrentReplayUsesTheAttemptSavedByTheWinningRequest() {
+            prepareNewRequest();
+            Payout payout = new Payout();
+            payout.setId(5L);
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setSourceAccountId(3L);
+            attempt.setProviderCode("SAF_KE");
+            PayoutAccount account = new PayoutAccount();
+            account.setIdentifier("saved-shortcode");
+            account.setAccountType("B2C_SHORTCODE");
+            when(persistence.create(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
+            when(accounts.findById(3L)).thenReturn(Optional.of(account));
+
+            service().accept(event);
+
+            verify(worker).dispatchNow(7L);
+        }
+
+        @Test
+        void acceptOnAReplayNeitherSendsNorReportsADisabledProvider() {
+            existingPayout();
+            when(provider.sendingDisabled()).thenReturn(true);
+            service().accept(event);
+            verify(persistence, never()).create(any());
+            verify(persistence, never()).claim(any());
+        }
+
+        @Test
+        void aReplayWithAnotherPayoutIdIsAConflict() {
+            existingPayout(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal.ZERO);
+            event.setPayoutId(UUID.randomUUID());
+
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(PayoutRequestConflictException.class)
+                    .extracting("code")
+                    .isEqualTo("PAYOUT_ID_CONFLICT");
+            verify(persistence, never()).create(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("A quote prices a new request without saving, returns a replay's stored charges, and refuses a disabled provider like create")
+    class Quote {
+        @Test
+        void quoteOfANewRequestPricesItWithoutSaving() {
+            prepareNewRequest(new BigDecimal("5.00"), new BigDecimal("2.00"));
+
+            var result = service().quote(event);
+
+            assertThat(result.getCustomerCharges()).isEqualTo(new BigDecimal("5.00"));
+            assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("2.00"));
+            verifyNoInteractions(persistence);
+        }
+
+        @Test
+        void quoteOfAReplayReturnsTheStoredChargesWithoutCheckingEligibility() {
+            existingPayout(new BigDecimal("5.00"), new BigDecimal("2.00"));
+
+            var result = service().quote(event);
+
+            assertThat(result.getCustomerCharges()).isEqualTo(new BigDecimal("5.00"));
+            assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("2.00"));
+            verifyNoInteractions(eligibility, charges);
+        }
+
+        @Test
+        void quoteRefusesADisabledProviderLikeCreate() {
+            prepareNewRequest();
+            when(provider.sendingDisabled()).thenReturn(true);
+            assertThatThrownBy(() -> service().quote(event)).isInstanceOf(ProviderDisabledException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Create saves only when the quoted charges still match the current price")
+    class QuotedCharges {
+        @Test
+        void createRefusesChargesThatNoLongerMatchTheQuote() {
+            prepareNewRequest(BigDecimal.ZERO, new BigDecimal("3.00"));
+            event.setQuotedMerchantCharges(new BigDecimal("2.00"));
+
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(PayoutRequestConflictException.class)
+                    .extracting("code")
+                    .isEqualTo("CHARGES_CHANGED");
+            verify(persistence, never()).create(any());
+        }
+
+        @Test
+        void createWithMatchingQuotedChargesSaves() {
+            event.setQuotedCustomerCharges(new BigDecimal("5.00"));
+            event.setQuotedMerchantCharges(new BigDecimal("2.00"));
+            prepareNewRequest(new BigDecimal("5.00"), new BigDecimal("2.00"));
+
+            service().accept(event);
+
+            verify(persistence).create(any());
+            verify(worker).dispatchNow(7L);
+        }
     }
 }

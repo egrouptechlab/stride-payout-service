@@ -26,6 +26,8 @@ import com.stride.shared.dto.TokenClaims;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,50 +37,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestControllerTest {
     private final PayoutRequestService service = mock(PayoutRequestService.class);
+
     private final PayoutLookupService lookups = mock(PayoutLookupService.class);
+
     private final PayoutRequestController controller = new PayoutRequestController(service, lookups);
+
     private final ObjectMapper json = new ObjectMapper();
-
-    @Test
-    void submitsForAuthenticatedOrganisation() {
-        CreatePayoutRequest request = quotedRequest();
-        var response = new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING);
-        when(service.create(12L, request)).thenReturn(response);
-
-        assertThat(controller.create(request, authentication(12L)).getBody()).isSameAs(response);
-        verify(service).create(12L, request);
-    }
-
-    @Test
-    void rejectsMissingOrganisationClaim() {
-        assertThatThrownBy(() -> controller.create(new CreatePayoutRequest(), authentication(null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-    }
-
-    @Test
-    void chargesChangedAnswers409WithItsCode() throws Exception {
-        when(service.create(anyLong(), any())).thenThrow(new PayoutRequestConflictException("CHARGES_CHANGED"));
-        var mvc = mvc();
-
-        mvc.perform(post("/payout").principal(authentication(12L))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(quotedRequest())))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("CHARGES_CHANGED"));
-    }
-
-    @Test
-    void missingPayoutIdIsABadRequest() throws Exception {
-        CreatePayoutRequest request = quotedRequest();
-        request.setPayoutId(null);
-        var mvc = mvc();
-
-        mvc.perform(post("/payout").principal(authentication(12L))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("payoutId and quoted charges are required"));
-    }
 
     private MockMvc mvc() {
         return MockMvcBuilders.standaloneSetup(controller)
@@ -107,16 +71,65 @@ class PayoutRequestControllerTest {
         return authentication;
     }
 
-    @Test
-    void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
-        when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
-        var mvc = MockMvcBuilders.standaloneSetup(controller)
-                .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
-                .build();
+    @Nested
+    @DisplayName("Creating a payout uses the organisation from the caller's token claims and refuses a caller without one with 403")
+    class Submission {
+        @Test
+        void submitsForAuthenticatedOrganisation() {
+            CreatePayoutRequest request = quotedRequest();
+            var response = new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING);
+            when(service.create(12L, request)).thenReturn(response);
 
-        mvc.perform(get("/payout/{id}", UUID.randomUUID()).principal(authentication(1001L)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.detail").value(
-                        "payout provider is temporarily unavailable; retry later with the same merchantTransactionId"));
+            assertThat(controller.create(request, authentication(12L)).getBody()).isSameAs(response);
+            verify(service).create(12L, request);
+        }
+
+        @Test
+        void rejectsMissingOrganisationClaim() {
+            assertThatThrownBy(() -> controller.create(new CreatePayoutRequest(), authentication(null)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusals keep their meaning over HTTP: changed charges are 409 with their code, a missing payoutId is 400, a disabled provider is 503 despite the global handler")
+    class Refusals {
+        @Test
+        void chargesChangedAnswers409WithItsCode() throws Exception {
+            when(service.create(anyLong(), any())).thenThrow(new PayoutRequestConflictException("CHARGES_CHANGED"));
+            var mvc = mvc();
+
+            mvc.perform(post("/payout").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(quotedRequest())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CHARGES_CHANGED"));
+        }
+
+        @Test
+        void missingPayoutIdIsABadRequest() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setPayoutId(null);
+            var mvc = mvc();
+
+            mvc.perform(post("/payout").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("payoutId and quoted charges are required"));
+        }
+
+        @Test
+        void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
+            when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
+            var mvc = MockMvcBuilders.standaloneSetup(controller)
+                    .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
+                    .build();
+
+            mvc.perform(get("/payout/{id}", UUID.randomUUID()).principal(authentication(1001L)))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.detail").value(
+                            "payout provider is temporarily unavailable; retry later with the same merchantTransactionId"));
+        }
     }
 }

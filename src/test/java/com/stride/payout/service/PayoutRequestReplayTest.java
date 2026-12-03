@@ -33,6 +33,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -47,21 +49,35 @@ import org.springframework.web.server.ResponseStatusException;
  */
 class PayoutRequestReplayTest {
     private static final long MERCHANT_ID = 5L;
+
     private static final long SERVICE_ID = 7L;
+
     private static final long ACCOUNT_ID = 3L;
+
     private static final UUID PAYOUT_ID = UUID.fromString("01900000-0000-7000-8000-0000000000c1");
 
     private final MerchantRepository merchants = mock(MerchantRepository.class);
+
     private final MerchantServiceRepository services = mock(MerchantServiceRepository.class);
+
     private final PayoutRepository payouts = mock(PayoutRepository.class);
+
     private final MerchantPayoutAccountRepository assignments = mock(MerchantPayoutAccountRepository.class);
+
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
+
     private final PayoutEligibilityResolver eligibility = mock(PayoutEligibilityResolver.class);
+
     private final PayoutChargeResolver charges = mock(PayoutChargeResolver.class);
+
     private final PayoutPersistenceService persistence = mock(PayoutPersistenceService.class);
+
     private final PayoutDispatchWorker worker = mock(PayoutDispatchWorker.class);
+
     private final PayoutProvider provider = mock(PayoutProvider.class);
+
     private PayoutRequestService service;
 
     @BeforeEach
@@ -75,84 +91,6 @@ class PayoutRequestReplayTest {
         Merchant merchant = new Merchant();
         merchant.setId(MERCHANT_ID);
         when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-    }
-
-    @Test
-    void anIdenticalReplaySucceedsWithMerchantCreationSwitchedOff() {
-        storedPayout();
-        creationEnabled(false);
-
-        var result = service.create(12L, request());
-
-        assertThat(result.getPayoutId()).isEqualTo(PAYOUT_ID);
-        assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
-        verify(worker).dispatchNow(70L);
-        verify(persistence, never()).create(any());
-    }
-
-    @Test
-    void anIdenticalReplaySucceedsAfterTheServiceCodeStopsResolvingAndTheAccountIsUnassigned() {
-        storedPayout();
-        creationEnabled(true);
-        when(services.findByMerchantIdAndServiceCode(MERCHANT_ID, "payouts")).thenReturn(Optional.empty());
-        when(assignments.findByMerchantId(MERCHANT_ID)).thenReturn(List.of());
-
-        var result = service.create(12L, request());
-
-        assertThat(result.getPayoutId()).isEqualTo(PAYOUT_ID);
-        verify(worker).dispatchNow(70L);
-        verify(persistence, never()).create(any());
-        verifyNoInteractions(eligibility, charges);
-    }
-
-    @Test
-    void aReplayWithAnotherPayoutIdIsStillAConflict() {
-        storedPayout();
-        creationEnabled(false);
-        CreatePayoutRequest request = request();
-        request.setPayoutId(UUID.randomUUID());
-
-        assertThatThrownBy(() -> service.create(12L, request))
-                .isInstanceOf(PayoutRequestConflictException.class)
-                .extracting("code")
-                .isEqualTo("PAYOUT_ID_CONFLICT");
-        verifyNoInteractions(worker, persistence);
-    }
-
-    @Test
-    void aReplayWithChangedDetailsIsStillRefused() {
-        storedPayout();
-        creationEnabled(true);
-        CreatePayoutRequest request = request();
-        request.setAmount(new BigDecimal("200.00"));
-
-        assertThatThrownBy(() -> service.create(12L, request))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("different payout details");
-        verifyNoInteractions(worker, persistence);
-    }
-
-    @Test
-    void aReplayNamingAnotherServiceCodeTakesTheNewRequestChecks() {
-        storedPayout();
-        creationEnabled(false);
-        CreatePayoutRequest request = request();
-        request.setServiceCode("other");
-
-        assertThatThrownBy(() -> service.create(12L, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
-        verifyNoInteractions(worker, persistence);
-    }
-
-    @Test
-    void aNewRequestWithMerchantCreationSwitchedOffIsStill503() {
-        when(payouts.findByMerchantIdAndMerchantTransactionReference(MERCHANT_ID, "merchant-1"))
-                .thenReturn(Optional.empty());
-        creationEnabled(false);
-
-        assertThatThrownBy(() -> service.create(12L, request()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
-        verifyNoInteractions(worker, persistence, services, assignments);
     }
 
     private void creationEnabled(boolean enabled) {
@@ -218,5 +156,95 @@ class PayoutRequestReplayTest {
         request.setQuotedCustomerCharges(new BigDecimal("5.00"));
         request.setQuotedMerchantCharges(new BigDecimal("2.00"));
         return request;
+    }
+
+    @Nested
+    @DisplayName("An identical replay of a saved payout is answered from it even after merchant creation is switched off, the service code stops resolving or the account is unassigned")
+    class IdenticalReplay {
+        @Test
+        void anIdenticalReplaySucceedsWithMerchantCreationSwitchedOff() {
+            storedPayout();
+            creationEnabled(false);
+
+            var result = service.create(12L, request());
+
+            assertThat(result.getPayoutId()).isEqualTo(PAYOUT_ID);
+            assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
+            verify(worker).dispatchNow(70L);
+            verify(persistence, never()).create(any());
+        }
+
+        @Test
+        void anIdenticalReplaySucceedsAfterTheServiceCodeStopsResolvingAndTheAccountIsUnassigned() {
+            storedPayout();
+            creationEnabled(true);
+            when(services.findByMerchantIdAndServiceCode(MERCHANT_ID, "payouts")).thenReturn(Optional.empty());
+            when(assignments.findByMerchantId(MERCHANT_ID)).thenReturn(List.of());
+
+            var result = service.create(12L, request());
+
+            assertThat(result.getPayoutId()).isEqualTo(PAYOUT_ID);
+            verify(worker).dispatchNow(70L);
+            verify(persistence, never()).create(any());
+            verifyNoInteractions(eligibility, charges);
+        }
+    }
+
+    @Nested
+    @DisplayName("A replay with another payoutId is a conflict and one with changed details is refused")
+    class ChangedReplay {
+        @Test
+        void aReplayWithAnotherPayoutIdIsStillAConflict() {
+            storedPayout();
+            creationEnabled(false);
+            CreatePayoutRequest request = request();
+            request.setPayoutId(UUID.randomUUID());
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(PayoutRequestConflictException.class)
+                    .extracting("code")
+                    .isEqualTo("PAYOUT_ID_CONFLICT");
+            verifyNoInteractions(worker, persistence);
+        }
+
+        @Test
+        void aReplayWithChangedDetailsIsStillRefused() {
+            storedPayout();
+            creationEnabled(true);
+            CreatePayoutRequest request = request();
+            request.setAmount(new BigDecimal("200.00"));
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("different payout details");
+            verifyNoInteractions(worker, persistence);
+        }
+    }
+
+    @Nested
+    @DisplayName("A request naming another service code, or a genuinely new request, still gets the new-request checks and is 503 while creation is off")
+    class NewRequestChecks {
+        @Test
+        void aReplayNamingAnotherServiceCodeTakesTheNewRequestChecks() {
+            storedPayout();
+            creationEnabled(false);
+            CreatePayoutRequest request = request();
+            request.setServiceCode("other");
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            verifyNoInteractions(worker, persistence);
+        }
+
+        @Test
+        void aNewRequestWithMerchantCreationSwitchedOffIsStill503() {
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(MERCHANT_ID, "merchant-1"))
+                    .thenReturn(Optional.empty());
+            creationEnabled(false);
+
+            assertThatThrownBy(() -> service.create(12L, request()))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            verifyNoInteractions(worker, persistence, services, assignments);
+        }
     }
 }

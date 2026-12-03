@@ -26,122 +26,29 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestServiceTest {
     private static final UUID PAYOUT_ID = UUID.randomUUID();
+
     private final MerchantRepository merchants = mock(MerchantRepository.class);
+
     private final MerchantServiceRepository services = mock(MerchantServiceRepository.class);
+
     private final PayoutRepository payouts = mock(PayoutRepository.class);
+
     private final PayoutDispatchService dispatch = mock(PayoutDispatchService.class);
+
     private final MerchantPayoutAccountRepository assignments = mock(MerchantPayoutAccountRepository.class);
+
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+
     private final PayoutRequestService service =
             new PayoutRequestService(merchants, services, payouts, dispatch, assignments, accounts);
-
-    @Test
-    void rejectsANewRequestWhileMerchantCreationIsOffBeforeDispatch() {
-        Merchant merchant = new Merchant();
-        merchant.setId(5L);
-        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-        when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
-                .thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.create(12L, request()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
-        verifyNoInteractions(services, assignments, accounts, dispatch);
-    }
-
-    @Test
-    void createsApiRequestForClaimedMerchant() {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        Merchant merchant = new Merchant();
-        merchant.setId(5L);
-        MerchantService merchantService = new MerchantService();
-        merchantService.setId(7L);
-        Payout payout = new Payout();
-        payout.setPublicId(UUID.randomUUID());
-        payout.setMerchantTransactionReference("merchant-1");
-        payout.setStatus(PayoutStatus.SUBMITTED);
-        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-        when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
-        when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
-                .thenReturn(Optional.empty(), Optional.of(payout));
-        when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
-        when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
-
-        var result = service.create(12L, request());
-
-        ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
-        verify(dispatch).accept(captured.capture());
-        assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
-        assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(7L);
-        assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
-        assertThat(captured.getValue().getChannel()).isEqualTo("API");
-        assertThat(captured.getValue().getMethod()).isEqualTo("mpesa");
-        assertThat(captured.getValue().getRecipientIdentifier()).isEqualTo("0712345678");
-        assertThat(captured.getValue().getPayoutId()).isEqualTo(PAYOUT_ID);
-        assertThat(captured.getValue().getQuotedCustomerCharges()).isEqualByComparingTo("5.00");
-        assertThat(captured.getValue().getQuotedMerchantCharges()).isEqualByComparingTo("2.00");
-        assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
-    }
-
-    @Test
-    void quoteReturnsTheIdsAndTotalsFinanceHolds() {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        Merchant merchant = new Merchant();
-        merchant.setId(5L);
-        MerchantService merchantService = new MerchantService();
-        merchantService.setId(7L);
-        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-        when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
-        when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
-        when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
-        when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
-                .customerCharges(new BigDecimal("5.00")).merchantCharges(new BigDecimal("2.00"))
-                .resolvedCharges(List.of()).build());
-
-        var result = service.quote(12L, request());
-
-        assertThat(result.getOrganisationId()).isEqualTo(12L);
-        assertThat(result.getMerchantId()).isEqualTo(5L);
-        assertThat(result.getMerchantServiceId()).isEqualTo(7L);
-        assertThat(result.getPayoutAccountId()).isEqualTo(3L);
-        assertThat(result.getTotalDebit()).isEqualTo(new BigDecimal("102.00"));
-        assertThat(result.getRecipientAmount()).isEqualTo(new BigDecimal("95.00"));
-        assertThat(result.getExistingPayoutId()).isNull();
-    }
-
-    @Test
-    void quoteRejectsReservedSuspenseReferences() {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        CreatePayoutRequest request = request();
-        request.setMerchantTransactionId("SUSPENSE_CASE:42");
-
-        assertThatThrownBy(() -> service.quote(12L, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        verifyNoInteractions(dispatch);
-    }
-
-    @Test
-    void rejectsUnknownOrganisationBeforeDispatch() {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        assertThatThrownBy(() -> service.create(12L, request())).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(dispatch);
-    }
-
-    @Test
-    void rejectsReservedSuspenseReferencesEvenWhenCreationEnabled() {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        CreatePayoutRequest request = request();
-        request.setMerchantTransactionId("SUSPENSE_CASE:42");
-
-        assertThatThrownBy(() -> service.create(12L, request))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        verifyNoInteractions(dispatch);
-    }
 
     /** Merchant 5 is assigned account 1 (identifier 600111) and account 3 (identifier 700333). */
     private void enabledWithTwoAssignedAccounts(String firstIdentifier, String secondIdentifier) {
@@ -182,35 +89,6 @@ class PayoutRequestServiceTest {
         return request;
     }
 
-    @Test
-    void resolvesPayoutAccountIdentifierAgainstTheMerchantsOwnAssignments() {
-        enabledWithTwoAssignedAccounts("600111", "700333");
-
-        service.create(12L, requestFor(" 700333 "));
-
-        ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
-        verify(dispatch).accept(captured.capture());
-        assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
-    }
-
-    @Test
-    void rejectsIdentifierThatIsNotAssignedToTheMerchant() {
-        enabledWithTwoAssignedAccounts("600111", "700333");
-
-        assertThatThrownBy(() -> service.create(12L, requestFor("999999")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        verifyNoInteractions(dispatch);
-    }
-
-    @Test
-    void neverGuessesBetweenTwoAssignedAccountsSharingAnIdentifier() {
-        enabledWithTwoAssignedAccounts("600111", "600111");
-
-        assertThatThrownBy(() -> service.create(12L, requestFor("600111")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        verifyNoInteractions(dispatch);
-    }
-
     private CreatePayoutRequest request() {
         CreatePayoutRequest request = new CreatePayoutRequest();
         request.setMerchantTransactionId("merchant-1");
@@ -224,5 +102,148 @@ class PayoutRequestServiceTest {
         request.setQuotedCustomerCharges(new BigDecimal("5.00"));
         request.setQuotedMerchantCharges(new BigDecimal("2.00"));
         return request;
+    }
+
+    @Nested
+    @DisplayName("A request from a known organisation is dispatched as an API payout; an unknown organisation, creation switched off or a reserved suspense reference is refused first")
+    class Create {
+        @Test
+        void createsApiRequestForClaimedMerchant() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            Payout payout = new Payout();
+            payout.setPublicId(UUID.randomUUID());
+            payout.setMerchantTransactionReference("merchant-1");
+            payout.setStatus(PayoutStatus.SUBMITTED);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+
+            var result = service.create(12L, request());
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
+            assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(7L);
+            assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
+            assertThat(captured.getValue().getChannel()).isEqualTo("API");
+            assertThat(captured.getValue().getMethod()).isEqualTo("mpesa");
+            assertThat(captured.getValue().getRecipientIdentifier()).isEqualTo("0712345678");
+            assertThat(captured.getValue().getPayoutId()).isEqualTo(PAYOUT_ID);
+            assertThat(captured.getValue().getQuotedCustomerCharges()).isEqualByComparingTo("5.00");
+            assertThat(captured.getValue().getQuotedMerchantCharges()).isEqualByComparingTo("2.00");
+            assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
+        }
+
+        @Test
+        void rejectsUnknownOrganisationBeforeDispatch() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            assertThatThrownBy(() -> service.create(12L, request())).isInstanceOf(ResponseStatusException.class);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void rejectsANewRequestWhileMerchantCreationIsOffBeforeDispatch() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
+                    .thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.create(12L, request()))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            verifyNoInteractions(services, assignments, accounts, dispatch);
+        }
+
+        @Test
+        void rejectsReservedSuspenseReferencesEvenWhenCreationEnabled() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            CreatePayoutRequest request = request();
+            request.setMerchantTransactionId("SUSPENSE_CASE:42");
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            verifyNoInteractions(dispatch);
+        }
+    }
+
+    @Nested
+    @DisplayName("A quote returns the IDs and total debit Finance holds, and refuses reserved suspense references")
+    class Quote {
+        @Test
+        void quoteReturnsTheIdsAndTotalsFinanceHolds() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(new BigDecimal("5.00")).merchantCharges(new BigDecimal("2.00"))
+                    .resolvedCharges(List.of()).build());
+
+            var result = service.quote(12L, request());
+
+            assertThat(result.getOrganisationId()).isEqualTo(12L);
+            assertThat(result.getMerchantId()).isEqualTo(5L);
+            assertThat(result.getMerchantServiceId()).isEqualTo(7L);
+            assertThat(result.getPayoutAccountId()).isEqualTo(3L);
+            assertThat(result.getTotalDebit()).isEqualTo(new BigDecimal("102.00"));
+            assertThat(result.getRecipientAmount()).isEqualTo(new BigDecimal("95.00"));
+            assertThat(result.getExistingPayoutId()).isNull();
+        }
+
+        @Test
+        void quoteRejectsReservedSuspenseReferences() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            CreatePayoutRequest request = request();
+            request.setMerchantTransactionId("SUSPENSE_CASE:42");
+
+            assertThatThrownBy(() -> service.quote(12L, request))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            verifyNoInteractions(dispatch);
+        }
+    }
+
+    @Nested
+    @DisplayName("The payout account identifier resolves only among the merchant's own assignments, never another's and never by guessing between two")
+    class PayoutAccountResolution {
+        @Test
+        void resolvesPayoutAccountIdentifierAgainstTheMerchantsOwnAssignments() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+
+            service.create(12L, requestFor(" 700333 "));
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
+        }
+
+        @Test
+        void rejectsIdentifierThatIsNotAssignedToTheMerchant() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+
+            assertThatThrownBy(() -> service.create(12L, requestFor("999999")))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void neverGuessesBetweenTwoAssignedAccountsSharingAnIdentifier() {
+            enabledWithTwoAssignedAccounts("600111", "600111");
+
+            assertThatThrownBy(() -> service.create(12L, requestFor("600111")))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            verifyNoInteractions(dispatch);
+        }
     }
 }

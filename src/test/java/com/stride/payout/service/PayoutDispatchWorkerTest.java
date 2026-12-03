@@ -29,103 +29,28 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageRequest;
 
 class PayoutDispatchWorkerTest {
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
+
     private final PayoutRepository payouts = mock(PayoutRepository.class);
+
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+
     private final PayoutProvider provider = mock(PayoutProvider.class);
+
     private final PayoutPersistenceService persistence = mock(PayoutPersistenceService.class);
+
     private final PayoutSender sender = mock(PayoutSender.class);
+
     private final PayoutDeferralService deferral = mock(PayoutDeferralService.class);
+
     private final HeldExecutor executor = new HeldExecutor();
-
-    @Test
-    void sendsAClaimedPayoutRebuiltFromStoredData() {
-        stored();
-        when(persistence.claimDue(7L)).thenReturn(true);
-        worker(20).send(7L);
-        var command = ArgumentCaptor.forClass(PayoutProviderRequest.class);
-        verify(sender).send(eq(provider), any(), command.capture(), eq(3L));
-        assertThat(command.getValue().getAmount()).isEqualByComparingTo("95.00");
-        assertThat(command.getValue().getRecipientIdentifier()).isEqualTo("+254712345678");
-        assertThat(command.getValue().getReference()).isEqualTo("invoice-1");
-        assertThat(command.getValue().getSourceIdentifier()).isEqualTo("600000");
-    }
-
-    @Test
-    void aLostClaimSendsNothing() {
-        worker(20).send(7L);
-        verifyNoInteractions(sender, deferral);
-    }
-
-    @Test
-    void anUnsentPayoutIsDeferredWithItsCause() {
-        stored();
-        when(persistence.claimDue(7L)).thenReturn(true);
-        var cause = new IllegalStateException("finance down");
-        doThrow(new PayoutNotSentException(cause)).when(sender).send(any(), any(), any(), any());
-        worker(20).send(7L);
-        verify(deferral).defer(7L, cause);
-    }
-
-    @Test
-    void anErrorAfterSendingIsNeverDeferred() {
-        stored();
-        when(persistence.claimDue(7L)).thenReturn(true);
-        doThrow(new IllegalStateException("db down")).when(sender).send(any(), any(), any(), any());
-        worker(20).send(7L);
-        verify(deferral, never()).defer(any(), any());
-    }
-
-    @Test
-    void takesNoMorePayoutsThanItsLimit() {
-        when(attempts.findDueIds(any(), any(), eq(PageRequest.of(0, 2)))).thenReturn(List.of(1L, 2L));
-        var worker = worker(2);
-        worker.poll();
-        worker.poll();
-        assertThat(executor.tasks).hasSize(2);
-    }
-
-    @Test
-    void aNewPayoutIsSentStraightAwayWithoutWaitingForAPoll() {
-        stored();
-        when(persistence.claimDue(7L)).thenReturn(true);
-        worker(20).dispatchNow(7L);
-        verifyNoInteractions(sender);
-        executor.tasks.getFirst().run();
-        verify(sender).send(eq(provider), any(), any(), eq(3L));
-    }
-
-    @Test
-    void aNewPayoutBeyondTheLimitIsPickedUpAsSoonAsASendFinishes() {
-        when(attempts.findDueIds(any(), any(), eq(PageRequest.of(0, 1)))).thenReturn(List.of(2L));
-        var worker = worker(1);
-        worker.dispatchNow(1L);
-        worker.dispatchNow(2L);
-        assertThat(executor.tasks).hasSize(1);
-
-        executor.tasks.getFirst().run();
-
-        assertThat(executor.tasks).hasSize(2);
-    }
-
-    @Test
-    void aStoppingWorkerStartsNothingNew() {
-        var worker = worker(20);
-        worker.stop();
-        worker.dispatchNow(7L);
-        assertThat(executor.tasks).isEmpty();
-    }
-
-    @Test
-    void aLimitBelowOneIsRejectedInsteadOfSilentlySendingNothing() {
-        assertThatThrownBy(() -> new PayoutDispatchSettings().setMaxInFlight(0))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
 
     private PayoutDispatchWorker worker(int limit) {
         var settings = new PayoutDispatchSettings();
@@ -168,5 +93,101 @@ class PayoutDispatchWorkerTest {
         @Override public boolean isShutdown() { return false; }
         @Override public boolean isTerminated() { return false; }
         @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return true; }
+    }
+
+    @Nested
+    @DisplayName("A claimed payout is rebuilt from stored data and sent; a lost claim sends nothing")
+    class Sending {
+        @Test
+        void sendsAClaimedPayoutRebuiltFromStoredData() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            worker(20).send(7L);
+            var command = ArgumentCaptor.forClass(PayoutProviderRequest.class);
+            verify(sender).send(eq(provider), any(), command.capture(), eq(3L));
+            assertThat(command.getValue().getAmount()).isEqualByComparingTo("95.00");
+            assertThat(command.getValue().getRecipientIdentifier()).isEqualTo("+254712345678");
+            assertThat(command.getValue().getReference()).isEqualTo("invoice-1");
+            assertThat(command.getValue().getSourceIdentifier()).isEqualTo("600000");
+        }
+
+        @Test
+        void aLostClaimSendsNothing() {
+            worker(20).send(7L);
+            verifyNoInteractions(sender, deferral);
+        }
+    }
+
+    @Nested
+    @DisplayName("A failure before sending defers the payout with its cause, and an error after sending is never deferred")
+    class Failures {
+        @Test
+        void anUnsentPayoutIsDeferredWithItsCause() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            var cause = new IllegalStateException("finance down");
+            doThrow(new PayoutNotSentException(cause)).when(sender).send(any(), any(), any(), any());
+            worker(20).send(7L);
+            verify(deferral).defer(7L, cause);
+        }
+
+        @Test
+        void anErrorAfterSendingIsNeverDeferred() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            doThrow(new IllegalStateException("db down")).when(sender).send(any(), any(), any(), any());
+            worker(20).send(7L);
+            verify(deferral, never()).defer(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("The worker sends no more than its in-flight limit, starts a new payout at once or as soon as a slot frees, starts nothing while stopping, and refuses a limit below one")
+    class Capacity {
+        @Test
+        void takesNoMorePayoutsThanItsLimit() {
+            when(attempts.findDueIds(any(), any(), eq(PageRequest.of(0, 2)))).thenReturn(List.of(1L, 2L));
+            var worker = worker(2);
+            worker.poll();
+            worker.poll();
+            assertThat(executor.tasks).hasSize(2);
+        }
+
+        @Test
+        void aNewPayoutIsSentStraightAwayWithoutWaitingForAPoll() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            worker(20).dispatchNow(7L);
+            verifyNoInteractions(sender);
+            executor.tasks.getFirst().run();
+            verify(sender).send(eq(provider), any(), any(), eq(3L));
+        }
+
+        @Test
+        void aNewPayoutBeyondTheLimitIsPickedUpAsSoonAsASendFinishes() {
+            when(attempts.findDueIds(any(), any(), eq(PageRequest.of(0, 1)))).thenReturn(List.of(2L));
+            var worker = worker(1);
+            worker.dispatchNow(1L);
+            worker.dispatchNow(2L);
+            assertThat(executor.tasks).hasSize(1);
+
+            executor.tasks.getFirst().run();
+
+            assertThat(executor.tasks).hasSize(2);
+        }
+
+        @Test
+        void aStoppingWorkerStartsNothingNew() {
+            var worker = worker(20);
+            worker.stop();
+            worker.dispatchNow(7L);
+            assertThat(executor.tasks).isEmpty();
+        }
+
+        @Test
+        void aLimitBelowOneIsRejectedInsteadOfSilentlySendingNothing() {
+            assertThatThrownBy(() -> new PayoutDispatchSettings().setMaxInFlight(0))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

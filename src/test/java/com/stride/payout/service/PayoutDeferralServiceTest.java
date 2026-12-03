@@ -20,52 +20,22 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class PayoutDeferralServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 25, 12, 0);
+
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
+
     private final PayoutRepository payouts = mock(PayoutRepository.class);
+
     private final PayoutOutcomePublisher outcomes = mock(PayoutOutcomePublisher.class);
+
     private final Payout payout = new Payout();
+
     private final PayoutAttempt attempt = new PayoutAttempt();
-
-    @Test
-    void firstFailureIsRetriedWithBackoff() {
-        defer(new IllegalStateException("finance down"));
-        assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.PREPARED);
-        assertThat(attempt.getFirstFailedAt()).isEqualTo(NOW);
-        assertThat(attempt.getNextAttemptAt()).isEqualTo(NOW.plusSeconds(5));
-        assertThat(payout.getStatus()).isEqualTo(PayoutStatus.PENDING);
-    }
-
-    @Test
-    void failsOnceTheRetryWindowHasPassed() {
-        attempt.setFirstFailedAt(NOW.minusMinutes(5));
-        attempt.setTryCount(7);
-        defer(new IllegalStateException("finance down"));
-        assertThat(payout.getStatus()).isEqualTo(PayoutStatus.FAILED);
-        assertThat(payout.getResultCode()).isEqualTo("NOT_SENT");
-        assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.REJECTED);
-        verify(outcomes).publishFinalResult(payout);
-    }
-
-    @Test
-    void aDisabledProviderNeverFailsThePayout() {
-        attempt.setFirstFailedAt(NOW.minusHours(1));
-        defer(new ProviderDisabledException("IM_KE"));
-        assertThat(payout.getStatus()).isEqualTo(PayoutStatus.PENDING);
-        assertThat(attempt.getFirstFailedAt()).isNull();
-        assertThat(attempt.getNextAttemptAt()).isEqualTo(NOW.plusSeconds(60));
-    }
-
-    @Test
-    void doesNothingToAnAttemptThatIsNoLongerCalling() {
-        attempt.setState(PayoutAttemptState.UNKNOWN);
-        defer(new IllegalStateException());
-        assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.UNKNOWN);
-        assertThat(attempt.getNextAttemptAt()).isNull();
-    }
 
     private void defer(RuntimeException cause) {
         payout.setId(5L);
@@ -78,5 +48,50 @@ class PayoutDeferralServiceTest {
         new PayoutDeferralService(attempts, payouts, outcomes,
                 Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC), new PayoutDispatchSettings())
                 .defer(7L, cause);
+    }
+
+    @Nested
+    @DisplayName("An unsent payout is retried with backoff and fails as NOT_SENT once the retry window has passed")
+    class Backoff {
+        @Test
+        void firstFailureIsRetriedWithBackoff() {
+            defer(new IllegalStateException("finance down"));
+            assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.PREPARED);
+            assertThat(attempt.getFirstFailedAt()).isEqualTo(NOW);
+            assertThat(attempt.getNextAttemptAt()).isEqualTo(NOW.plusSeconds(5));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.PENDING);
+        }
+
+        @Test
+        void failsOnceTheRetryWindowHasPassed() {
+            attempt.setFirstFailedAt(NOW.minusMinutes(5));
+            attempt.setTryCount(7);
+            defer(new IllegalStateException("finance down"));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.FAILED);
+            assertThat(payout.getResultCode()).isEqualTo("NOT_SENT");
+            assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.REJECTED);
+            verify(outcomes).publishFinalResult(payout);
+        }
+    }
+
+    @Nested
+    @DisplayName("A disabled provider never fails the payout, and an attempt that is no longer calling is left alone")
+    class Exceptions {
+        @Test
+        void aDisabledProviderNeverFailsThePayout() {
+            attempt.setFirstFailedAt(NOW.minusHours(1));
+            defer(new ProviderDisabledException("IM_KE"));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.PENDING);
+            assertThat(attempt.getFirstFailedAt()).isNull();
+            assertThat(attempt.getNextAttemptAt()).isEqualTo(NOW.plusSeconds(60));
+        }
+
+        @Test
+        void doesNothingToAnAttemptThatIsNoLongerCalling() {
+            attempt.setState(PayoutAttemptState.UNKNOWN);
+            defer(new IllegalStateException());
+            assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.UNKNOWN);
+            assertThat(attempt.getNextAttemptAt()).isNull();
+        }
     }
 }
