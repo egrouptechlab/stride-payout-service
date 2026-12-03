@@ -12,6 +12,7 @@ import com.stride.payout.provider.spi.PreDispatchException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -35,8 +36,10 @@ class HttpImBankGateway implements ImBankGateway {
     @Autowired
     HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock) {
         this(config, json, clock,
-                ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getTokenTimeoutMs())),
-                ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getPaymentTimeoutMs())));
+                ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getTokenTimeoutMs()),
+                        "imbank", null, "I&M OAuth token", Map.of()),
+                ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getPaymentTimeoutMs()),
+                        "imbank", null, "I&M MakePayment", Map.of()));
     }
 
     HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock, RestClient tokenHttp,

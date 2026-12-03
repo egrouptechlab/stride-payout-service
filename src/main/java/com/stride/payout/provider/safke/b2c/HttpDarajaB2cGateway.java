@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
@@ -29,7 +30,8 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock) {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
-                Duration.ofMillis(properties.getTimeoutMs())));
+                Duration.ofMillis(properties.getTimeoutMs()), "daraja-b2c", properties.getOauthPath(),
+                "Daraja B2C call", Map.of(properties.getB2cPaymentPath(), "Daraja B2C payment")));
     }
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {
