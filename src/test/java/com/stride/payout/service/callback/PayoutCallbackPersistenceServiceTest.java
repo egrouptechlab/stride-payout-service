@@ -17,15 +17,23 @@ import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
+import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 
 class PayoutCallbackPersistenceServiceTest {
+    @AfterEach
+    void clearMdc() {
+        MDC.clear();
+    }
+
     private ProviderPayoutCallback callback(String type, String code, String receipt) {
         return callback(type, code, receipt, null);
     }
@@ -76,6 +84,35 @@ class PayoutCallbackPersistenceServiceTest {
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.SUCCESS);
             assertThat(payout.getProviderTransactionId()).isEqualTo("R1");
             assertThat(result.getDecision()).isEqualTo("APPLIED");
+        }
+
+        @Test
+        void applyUnmatchedSetsPayoutIdInMdcOnceTheCorrelationIdMatchesAnAttempt() {
+            var callbacks = mock(ProviderPayoutCallbackRepository.class);
+            var attempts = mock(PayoutAttemptRepository.class);
+            var payouts = mock(PayoutRepository.class);
+            var outcomes = mock(PayoutOutcomePublisher.class);
+            var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+            Payout payout = new Payout();
+            payout.setId(5L);
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setCustomerCharges(new BigDecimal("5.00"));
+            payout.setStatus(PayoutStatus.SUBMITTED);
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setPayoutId(5L);
+            attempt.setState(PayoutAttemptState.ACCEPTED);
+            when(attempts.findBySourceAccountIdAndProviderCorrelationId(3L, "C1")).thenReturn(Optional.of(attempt));
+            when(attempts.findByIdForUpdate(7L)).thenReturn(Optional.of(attempt));
+            when(payouts.findByIdForUpdate(5L)).thenReturn(Optional.of(payout));
+            ProviderPayoutCallback result = callback("RESULT", "0", "R1", "95.00");
+            when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
+                    .thenReturn(List.of(result));
+
+            service.applyUnmatched(3L, "C1");
+
+            assertThat(MDC.get(LogContext.PAYOUT_ID)).isEqualTo("5");
         }
 
         @Test

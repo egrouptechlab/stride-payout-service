@@ -16,6 +16,7 @@ import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.payout.util.DigestUtils;
+import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -92,6 +93,7 @@ public class PayoutCallbackPersistenceService {
         }
         PayoutAttempt attempt = attempts.findByIdForUpdate(candidate.get().getId()).orElseThrow();
         Payout payout = payouts.findByIdForUpdate(attempt.getPayoutId()).orElseThrow();
+        LogContext.putPayoutId(payout.getId());
         var pending = callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(
                 accountId, correlationId, "UNMATCHED");
         for (ProviderPayoutCallback callback : pending) {
