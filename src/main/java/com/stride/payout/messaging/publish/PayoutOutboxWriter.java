@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class PayoutOutboxWriter {
     private final PayoutOutboxRepository outbox;
     private final PayoutMessagePublisher publisher;
@@ -42,6 +44,9 @@ public class PayoutOutboxWriter {
             throw new IllegalStateException("payout event cannot be serialized", error);
         }
         PayoutOutboxEvent saved = outbox.save(row);
+        log.info("[PayoutOutbox][Written] Outbox row saved, publishing after commit. eventType={}, "
+                + "eventId={}, businessKey={}",
+                saved.getEventType(), saved.getEventId(), saved.getBusinessKey());
         afterCommit(() -> publisher.publish(saved));
     }
 

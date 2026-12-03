@@ -5,7 +5,9 @@ import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PayoutRecoveryService {
     private final PayoutAttemptRepository attempts;
     private final PayoutPersistenceService persistence;
@@ -24,8 +27,13 @@ public class PayoutRecoveryService {
 
     public void sweepStaleCalls() {
         LocalDateTime cutoff = LocalDateTime.now(clock).minus(settings.getStaleAfter());
-        attempts.findStaleIds(PayoutAttemptState.CALLING, cutoff)
-                .forEach(attemptId -> persistence.markStale(attemptId, cutoff));
+        List<Long> staleIds = attempts.findStaleIds(PayoutAttemptState.CALLING, cutoff);
+        if (!staleIds.isEmpty()) {
+            log.info("[PayoutDispatch][StaleSweep] Found calls abandoned before the cutoff; each is "
+                    + "reported separately as it is marked. count={}, cutoff={}",
+                    staleIds.size(), cutoff);
+        }
+        staleIds.forEach(attemptId -> persistence.markStale(attemptId, cutoff));
     }
 
     @EventListener(ApplicationReadyEvent.class)

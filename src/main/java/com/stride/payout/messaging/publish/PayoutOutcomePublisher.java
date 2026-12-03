@@ -5,7 +5,10 @@ import com.stride.payout.model.Payout;
 import com.stride.payout.util.PayoutEventPayloads;
 import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,6 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class PayoutOutcomePublisher {
     public static final String FINANCE_EVENT = "finance.payout.result.v1";
     public static final String NOTIFICATION_EVENT = "notification.payout.result.v1";
@@ -42,11 +46,15 @@ public class PayoutOutcomePublisher {
                         charges.findByPayoutIdOrderByIdAsc(payout.getId()))).build());
         outbox.write(PayoutMessageEvent.builder().eventType(NOTIFICATION_EVENT).businessKey(key)
                 .payload(PayoutEventPayloads.notification(payout)).build());
+        List<String> eventTypes = new ArrayList<>(List.of(FINANCE_EVENT, NOTIFICATION_EVENT));
         if ("SYSTEM".equals(payout.getChannel()) && payout.getMerchantTransactionReference() != null
                 && payout.getMerchantTransactionReference().startsWith("suspense_case:")) {
             outbox.write(PayoutMessageEvent.builder().eventType(COLLECTION_EVENT).businessKey(key)
                     .payload(collectionResult(payout)).build());
+            eventTypes.add(COLLECTION_EVENT);
         }
+        log.info("[Payout][ResultPublished] Final result published. payoutId={}, status={}, key={}, eventTypes={}",
+                payout.getId(), payout.getStatus(), key, eventTypes);
     }
 
     private CollectionPayoutResult collectionResult(Payout payout) {

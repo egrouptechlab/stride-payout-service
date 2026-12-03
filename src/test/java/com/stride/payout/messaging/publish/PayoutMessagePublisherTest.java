@@ -56,6 +56,7 @@ class PayoutMessagePublisherTest {
     class Outbox {
         @Test
         void eventIsSerializedToTheTransactionalOutbox() {
+            when(outbox.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
             writer.write(PayoutMessageEvent.builder().eventType("payout.test")
                     .businessKey("payout-42:SUCCESS").payload(Map.of("amount", 100)).build());
 

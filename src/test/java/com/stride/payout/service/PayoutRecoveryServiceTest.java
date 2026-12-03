@@ -41,6 +41,8 @@ class PayoutRecoveryServiceTest {
             Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC), settings);
     private Logger logger;
     private ListAppender<ILoggingEvent> logs;
+    private Logger recoveryLogger;
+    private ListAppender<ILoggingEvent> recoveryLogs;
 
     @BeforeEach
     void captureManualInterventionLogs() {
@@ -48,11 +50,22 @@ class PayoutRecoveryServiceTest {
         logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
+        recoveryLogger = (Logger) LoggerFactory.getLogger(PayoutRecoveryService.class);
+        recoveryLogger.setLevel(ch.qos.logback.classic.Level.DEBUG);
+        recoveryLogs = new ListAppender<>();
+        recoveryLogs.start();
+        recoveryLogger.addAppender(recoveryLogs);
     }
 
     @AfterEach
     void stopCapturing() {
         logger.detachAppender(logs);
+        recoveryLogger.detachAppender(recoveryLogs);
+    }
+
+    private String recoveryLogMessages() {
+        return recoveryLogs.list.stream().map(ILoggingEvent::getFormattedMessage)
+                .collect(java.util.stream.Collectors.joining("\n"));
     }
 
     @Nested
@@ -85,6 +98,16 @@ class PayoutRecoveryServiceTest {
             recovery.sweepStaleCalls();
 
             verifyNoInteractions(persistence);
+        }
+
+        @Test
+        void sweepStaleCallsLogsHowManyStaleAttemptsItFound() {
+            LocalDateTime cutoff = NOW.minusMinutes(10);
+            when(attempts.findStaleIds(PayoutAttemptState.CALLING, cutoff)).thenReturn(List.of(7L, 8L));
+
+            recovery.sweepStaleCalls();
+
+            assertThat(recoveryLogMessages()).contains("[PayoutDispatch][StaleSweep]", "count=2");
         }
     }
 

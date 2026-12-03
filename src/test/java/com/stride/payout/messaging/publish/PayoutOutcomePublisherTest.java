@@ -6,6 +6,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.Merchant;
@@ -17,10 +21,13 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 class PayoutOutcomePublisherTest {
     private final PayoutOutboxWriter outbox = mock(PayoutOutboxWriter.class);
@@ -30,6 +37,29 @@ class PayoutOutcomePublisherTest {
     private final PayoutChargeRepository charges = mock(PayoutChargeRepository.class);
 
     private final PayoutOutcomePublisher publisher = new PayoutOutcomePublisher(outbox, merchants, charges);
+
+    private Logger logger;
+
+    private ListAppender<ILoggingEvent> logs;
+
+    @BeforeEach
+    void captureLogs() {
+        logger = (Logger) LoggerFactory.getLogger(PayoutOutcomePublisher.class);
+        logger.setLevel(Level.DEBUG);
+        logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+    @AfterEach
+    void stopCapturing() {
+        logger.detachAppender(logs);
+    }
+
+    private String logMessages() {
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage)
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
 
     private Payout payout() {
         Payout payout = new Payout();
@@ -79,6 +109,21 @@ class PayoutOutcomePublisherTest {
             assertThat(finance.getCharges()).hasSize(1);
             assertThat(finance.getCharges().getFirst().ledgerAccountCode()).isEqualTo("FEE_REVENUE");
             assertThat(notification.getRecipientIdentifier()).isEqualTo("+254712345678");
+        }
+
+        @Test
+        void publishFinalResultLogsWhichEventTypesWereRaised() {
+            Payout payout = payout();
+            payout.setStatus(PayoutStatus.SUCCESS);
+            payout.setCustomerCharges(new BigDecimal("5.00"));
+            payout.setMerchantCharges(new BigDecimal("2.00"));
+            when(charges.findByPayoutIdOrderByIdAsc(42L)).thenReturn(List.of());
+
+            publisher.publishFinalResult(payout);
+
+            assertThat(logMessages()).contains("[Payout][ResultPublished]", String.valueOf(payout.getId()),
+                    payout.getStatus().name(), PayoutOutcomePublisher.FINANCE_EVENT,
+                    PayoutOutcomePublisher.NOTIFICATION_EVENT);
         }
 
         @Test
