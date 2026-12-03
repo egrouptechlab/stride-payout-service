@@ -23,6 +23,10 @@ import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.shared.util.LogContext;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -32,17 +36,32 @@ import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.data.domain.PageRequest;
 
 class PayoutDispatchWorkerTest {
+    private final Logger logger = (Logger) LoggerFactory.getLogger(PayoutDispatchWorker.class);
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
+    @BeforeEach
+    void captureLogs() {
+        logger.setLevel(Level.DEBUG);
+        logs.start();
+        logger.addAppender(logs);
+    }
+
     @AfterEach
     void clearMdc() {
         MDC.clear();
+        logger.detachAppender(logs);
+        logs.stop();
     }
 
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
@@ -162,6 +181,38 @@ class PayoutDispatchWorkerTest {
             doThrow(new IllegalStateException("db down")).when(sender).send(any(), any(), any(), any());
             worker(20).send(7L);
             verify(deferral, never()).defer(any(), any());
+        }
+
+        @Test
+        void thePayoutIdIsStillInMdcWhenAnErrorAfterSendingIsLogged() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            doThrow(new IllegalStateException("db down")).when(sender).send(any(), any(), any(), any());
+
+            worker(20).send(7L);
+
+            assertThat(logs.list).filteredOn(event -> event.getFormattedMessage().contains("[PayoutDispatch][Error]"))
+                    .extracting(event -> event.getMDCPropertyMap().get(LogContext.PAYOUT_ID))
+                    .containsExactly("5");
+            assertThat(MDC.get(LogContext.PAYOUT_ID)).isNull();
+        }
+
+        @Test
+        void thePayoutIdIsStillInMdcWhenTheDeferralIsRecorded() {
+            stored();
+            when(persistence.claimDue(7L)).thenReturn(true);
+            var cause = new IllegalStateException("finance down");
+            doThrow(new PayoutNotSentException(cause)).when(sender).send(any(), any(), any(), any());
+            var capturedPayoutIdDuringDefer = new AtomicReference<String>();
+            org.mockito.Mockito.doAnswer(invocation -> {
+                capturedPayoutIdDuringDefer.set(MDC.get(LogContext.PAYOUT_ID));
+                return null;
+            }).when(deferral).defer(any(), any());
+
+            worker(20).send(7L);
+
+            assertThat(capturedPayoutIdDuringDefer.get()).isEqualTo("5");
+            assertThat(MDC.get(LogContext.PAYOUT_ID)).isNull();
         }
     }
 

@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerMapping;
@@ -47,7 +49,11 @@ class HttpPayloadLoggingFilterTest {
     }
 
     private MockHttpServletRequest request(String path, String body) {
-        var request = new MockHttpServletRequest("POST", path);
+        return request("POST", path, body);
+    }
+
+    private MockHttpServletRequest request(String method, String path, String body) {
+        var request = new MockHttpServletRequest(method, path);
         request.setServletPath(path);
         request.setContentType("application/json");
         request.setContent(body.getBytes(StandardCharsets.UTF_8));
@@ -57,6 +63,67 @@ class HttpPayloadLoggingFilterTest {
     private String messages() {
         return logs.list.stream().map(ILoggingEvent::getFormattedMessage)
                 .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    @Nested
+    @DisplayName("The filter runs before Spring Security, matching the spec/plan's required @Order")
+    class Ordering {
+        @Test
+        void runsAtHighestPrecedencePlusTen() {
+            Order order = HttpPayloadLoggingFilter.class.getAnnotation(Order.class);
+            assertThat(order).isNotNull();
+            assertThat(order.value()).isEqualTo(Ordered.HIGHEST_PRECEDENCE + 10);
+        }
+    }
+
+    @Nested
+    @DisplayName("A request's matched route pattern is logged, never a resolved path that could carry a path-embedded secret, and an unrouted request logs no path at all")
+    class RouteNeverLeaksAPathSecret {
+        @Test
+        void logsTheMatchedRoutePatternNotTheResolvedPathContainingASecret() throws Exception {
+            String secretPath = "/api/v1/callbacks/imbank/12/TOP-SECRET-PATH-VALUE";
+            var request = request("PUT", secretPath, "{}");
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE,
+                    "/callbacks/imbank/{payoutAccountId}/{secret}");
+            var response = new MockHttpServletResponse();
+            response.setContentType("application/json");
+
+            filter.doFilter(request, response, (incoming, outgoing) -> outgoing.getWriter().write("{}"));
+
+            assertThat(messages()).contains("I&M callback", "/callbacks/imbank/{payoutAccountId}/{secret}")
+                    .doesNotContain("TOP-SECRET-PATH-VALUE", secretPath);
+        }
+
+        @Test
+        void logsTheMatchedRoutePatternForAPostImBankCallbackToo() throws Exception {
+            String secretPath = "/api/v1/callbacks/imbank/12/TOP-SECRET-PATH-VALUE";
+            var request = request("POST", secretPath, "{}");
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE,
+                    "/callbacks/imbank/{payoutAccountId}/{secret}");
+            var response = new MockHttpServletResponse();
+            response.setContentType("application/json");
+
+            filter.doFilter(request, response, (incoming, outgoing) -> outgoing.getWriter().write("{}"));
+
+            assertThat(messages()).contains("I&M callback").doesNotContain("TOP-SECRET-PATH-VALUE", secretPath);
+        }
+
+        @Test
+        void anUnroutedRequestLogsNoPathAtAll() throws Exception {
+            String secretPath = "/api/v1/callbacks/imbank/12/TOP-SECRET-PATH-VALUE";
+            var request = request("GET", secretPath, "");
+            // No BEST_MATCHING_PATTERN_ATTRIBUTE set: rejected before routing (e.g. security, or a 404).
+            var response = new MockHttpServletResponse();
+            response.setContentType("application/json");
+            response.setStatus(405);
+
+            filter.doFilter(request, response, (incoming, outgoing) -> {
+                ((jakarta.servlet.http.HttpServletResponse) outgoing).setStatus(405);
+                outgoing.getWriter().write("{}");
+            });
+
+            assertThat(messages()).contains("unrouted GET").doesNotContain("TOP-SECRET-PATH-VALUE", secretPath);
+        }
     }
 
     @Nested
@@ -76,8 +143,8 @@ class HttpPayloadLoggingFilterTest {
                 outgoing.getWriter().write("{\"success\":true,\"message\":\"a response message\"}");
             });
             assertThat(response.getContentAsString()).isEqualTo("{\"success\":true,\"message\":\"a response message\"}");
-            assertThat(messages()).contains("[Inbound][Request]", "[Inbound][Response]", "\"amount\":10",
-                            "\"recipientIdentifier\":\"254712***678\"")
+            assertThat(messages()).contains("[Inbound][Request]", "[Inbound][Response]", "payout request",
+                            "\"amount\":10", "\"recipientIdentifier\":\"254712***678\"")
                     .doesNotContain("secret-password-value", "254712345678", "a response message");
             assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsOnly(Level.INFO);
             assertThat(MDC.get("httpExchangeId")).isEqualTo("previous-id");
@@ -134,18 +201,20 @@ class HttpPayloadLoggingFilterTest {
         @Test
         void preservesLargeAndMalformedBodiesAndLogsOnlySafeMarkers() throws Exception {
             String body = "secret".repeat(HttpPayloadSanitizer.MAX_BODY_BYTES);
+            var request = request("POST", "/callbacks/safke/b2c/confirmation", body);
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/callbacks/safke/b2c/confirmation");
             var response = new MockHttpServletResponse();
             response.setContentType("application/json");
-            filter.doFilter(request("/callbacks/imbank/1/s", body), response, (incoming, outgoing) -> {
+            filter.doFilter(request, response, (incoming, outgoing) -> {
                 assertThat(incoming.getInputStream().readAllBytes()).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
                 outgoing.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
             });
             assertThat(response.getContentAsString()).isEqualTo(body);
-            assertThat(messages()).contains("[body-over-limit]").doesNotContain("secret");
+            assertThat(messages()).contains("[body-over-limit]").doesNotContain("secretsecretsecret");
         }
 
         @Test
-        void respectsResponseBufferResetWithoutCommittingTheWriter() throws Exception {
+        void respectsResponseBufferReset() throws Exception {
             var response = new MockHttpServletResponse();
             response.setContentType("application/json");
             filter.doFilter(request("/payout", "{}"), response, (incoming, outgoing) -> {

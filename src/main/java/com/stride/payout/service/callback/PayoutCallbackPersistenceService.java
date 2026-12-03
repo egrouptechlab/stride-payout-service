@@ -94,6 +94,13 @@ public class PayoutCallbackPersistenceService {
         PayoutAttempt attempt = attempts.findByIdForUpdate(candidate.get().getId()).orElseThrow();
         Payout payout = payouts.findByIdForUpdate(attempt.getPayoutId()).orElseThrow();
         LogContext.putPayoutId(payout.getId());
+        // Logged explicitly (not relying on MDC alone): a Daraja callback is applied off the
+        // request thread (see DarajaB2cCallbackProcessor), so this payoutId never reaches that
+        // thread's own deferred HTTP log line. This line is the one place both values appear
+        // together, so the two can still be joined by hand from [PayoutCallback][Received]'s own
+        // reference field.
+        log.info("[PayoutCallback][Matched] Callback correlation matched a payout. payoutId={}, reference={}",
+                payout.getId(), correlationId);
         var pending = callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(
                 accountId, correlationId, "UNMATCHED");
         for (ProviderPayoutCallback callback : pending) {

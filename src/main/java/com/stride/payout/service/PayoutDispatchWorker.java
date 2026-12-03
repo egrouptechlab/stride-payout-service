@@ -125,16 +125,18 @@ public class PayoutDispatchWorker {
 
     void send(Long attemptId) {
         if (stopping || !persistence.claimDue(attemptId)) return;
-        try {
-            submit(attemptId);
-        } catch (PayoutNotSentException unsent) {
-            deferral.defer(attemptId, unsent.getCause());
-        } catch (RuntimeException unexpected) {
-            // The provider may have been called, so the claim stays for the crash sweep or a callback.
-            log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
-                    + "have been called, so the attempt stays CALLING until a callback or the stale-call sweep. "
-                    + "attemptId={}, failure={}",
-                    attemptId, FailureSummary.of(unexpected));
+        try (var ignored = LogContext.payoutIdScope()) {
+            try {
+                submit(attemptId);
+            } catch (PayoutNotSentException unsent) {
+                deferral.defer(attemptId, unsent.getCause());
+            } catch (RuntimeException unexpected) {
+                // The provider may have been called, so the claim stays for the crash sweep or a callback.
+                log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
+                        + "have been called, so the attempt stays CALLING until a callback or the stale-call sweep. "
+                        + "attemptId={}, failure={}",
+                        attemptId, FailureSummary.of(unexpected));
+            }
         }
     }
 
@@ -145,6 +147,7 @@ public class PayoutDispatchWorker {
         try {
             attempt = attempts.findById(attemptId).orElseThrow();
             Payout payout = payouts.findById(attempt.getPayoutId()).orElseThrow();
+            LogContext.putPayoutId(payout.getId());
             PayoutAccount account = accounts.findById(attempt.getSourceAccountId()).orElseThrow();
             request = request(payout, account);
             prepared = new PreparedPayout(payout.getId(), attemptId, attempt.getProviderCode(),
@@ -153,10 +156,8 @@ public class PayoutDispatchWorker {
         } catch (RuntimeException unsent) {
             throw new PayoutNotSentException(unsent);
         }
-        try (var ignored = LogContext.withPayoutId(prepared.getPayoutId())) {
-            sender.send(providers.require(prepared.getProviderCode()), prepared, request,
-                    attempt.getSourceAccountId());
-        }
+        sender.send(providers.require(prepared.getProviderCode()), prepared, request,
+                attempt.getSourceAccountId());
     }
 
     private PayoutProviderRequest request(Payout payout, PayoutAccount account) {
