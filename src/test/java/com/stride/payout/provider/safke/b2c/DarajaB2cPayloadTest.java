@@ -26,6 +26,7 @@ class DarajaB2cPayloadTest {
         assertThat(tree.get("QueueTimeOutURL").asText()).isEqualTo("https://example.test/timeout");
         assertThat(payload.toString()).doesNotContain("encrypted-secret", "254712345678");
         assertThat(account.toString()).doesNotContain("encrypted-secret");
+        assertThat(command.toString()).doesNotContain("254712345678");
     }
 
     @Test

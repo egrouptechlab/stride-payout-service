@@ -1,5 +1,13 @@
 package com.stride.payout.service;
 
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.slf4j.LoggerFactory;
+import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.Logger;
+import java.time.LocalDateTime;
+import com.stride.payout.provider.spi.SettledPayout;
 import com.stride.payout.provider.spi.AcceptedPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 
@@ -170,5 +178,73 @@ class PayoutPersistenceServiceTest {
         attempt.setSourceAccountId(3L);
         attempt.setState(PayoutAttemptState.CALLING);
         return attempt;
+    }
+
+    @Nested
+    @DisplayName("A worker call abandoned before the cutoff becomes UNKNOWN and is flagged for ops; a late reply still settles it unless it was quarantined")
+    class StaleCalls {
+        private final LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        private final Payout payout = new Payout();
+        private final PayoutAttempt attempt = new PayoutAttempt();
+
+        @Test
+        void anAbandonedCallBecomesUnknownAndALateReplyIsStillRecorded() {
+            calling(now.minusMinutes(11));
+            service.markStale(7L, now.minusMinutes(10));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.UNKNOWN);
+            assertThat(attempt.getResponseCode()).isEqualTo("STALE_CALL");
+
+            service.record(5L, 7L, new SettledPayout("R1"));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.SUCCESS);
+        }
+
+        @Test
+        void aLateReplyNeverOverridesAQuarantine() {
+            calling(now.minusMinutes(11));
+            service.markStale(7L, now.minusMinutes(10));
+            payout.setResultCode("AMOUNT_MISMATCH");
+            service.record(5L, 7L, new SettledPayout("R1"));
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.UNKNOWN);
+        }
+
+        @Test
+        void aRecentCallIsLeftAlone() {
+            calling(now.minusMinutes(1));
+            service.markStale(7L, now.minusMinutes(10));
+            assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.CALLING);
+        }
+
+        @Test
+        void anAbandonedCallTellsOpsMoneyMayHaveMovedWithTheSearchableFields() {
+            calling(now.minusMinutes(11));
+            attempt.setProviderCode("IM_KE");
+            attempt.setProviderCorrelationId("900000000005");
+            Logger logger = (Logger) LoggerFactory.getLogger(ManualIntervention.class);
+            ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+            try {
+                service.markStale(7L, now.minusMinutes(10));
+            } finally {
+                logger.detachAppender(appender);
+            }
+
+            assertThat(appender.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                    .startsWith("[Payout][ManualIntervention]")
+                    .contains("money may have moved", "Next step:", "payoutId=5", "providerCode=IM_KE",
+                            "reference=900000000005", "reason=STALE_CALL");
+        }
+
+        private void calling(LocalDateTime startedAt) {
+            payout.setId(5L);
+            payout.setStatus(PayoutStatus.PENDING);
+            attempt.setId(7L);
+            attempt.setPayoutId(5L);
+            attempt.setState(PayoutAttemptState.CALLING);
+            attempt.setStartedAt(startedAt);
+            attempt.setNextAttemptAt(startedAt);
+            when(attempts.findByIdForUpdate(7L)).thenReturn(Optional.of(attempt));
+            when(payouts.findByIdForUpdate(5L)).thenReturn(Optional.of(payout));
+        }
     }
 }

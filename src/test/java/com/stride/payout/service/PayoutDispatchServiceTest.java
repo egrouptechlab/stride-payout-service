@@ -253,4 +253,26 @@ class PayoutDispatchServiceTest {
         requested.setQuotedMerchantCharges(BigDecimal.ZERO);
         return requested;
     }
+
+    @Test
+    void theRoutedProvidersHandlerIsChosenIgnoringTheMethodsCase() {
+        prepareNewRequest();
+        event.setMethod("MPESA");
+
+        service().accept(event);
+
+        verify(persistence).create(any());
+        verify(worker).dispatchNow(7L);
+    }
+
+    @Test
+    void aMethodTheRoutedProviderDoesNotSupportIsRejectedBeforePersistence() {
+        prepareNewRequest();
+        event.setMethod("bank_transfer");
+
+        assertThatThrownBy(() -> service().accept(event))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsupported payout method");
+        verifyNoInteractions(persistence);
+        verifyNoInteractions(worker);
+    }
 }

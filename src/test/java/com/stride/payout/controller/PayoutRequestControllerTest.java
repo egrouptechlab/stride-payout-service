@@ -1,5 +1,6 @@
 package com.stride.payout.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.advice.PayoutRequestExceptionHandler;
 import com.stride.payout.dto.CreatePayoutRequest;
@@ -103,5 +105,18 @@ class PayoutRequestControllerTest {
         var authentication = new UsernamePasswordAuthenticationToken("user", null, List.of());
         authentication.setDetails(TokenClaims.builder().organisationId(organisationId).build());
         return authentication;
+    }
+
+    @Test
+    void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
+        when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
+                .build();
+
+        mvc.perform(get("/payout/{id}", UUID.randomUUID()).principal(authentication(1001L)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value(
+                        "payout provider is temporarily unavailable; retry later with the same merchantTransactionId"));
     }
 }
