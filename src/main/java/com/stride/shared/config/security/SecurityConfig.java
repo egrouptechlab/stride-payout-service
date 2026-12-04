@@ -37,6 +37,7 @@ public class SecurityConfig {
      */
     static final String[] DASHBOARD_PATHS = {"/config/**", "/ops/**"};
 
+    private final FinanceTokenFilter financeTokenFilter;
     private final HeaderAuthFilter headerAuthFilter;
     private final DashboardApiKeyFilter dashboardApiKeyFilter;
 
@@ -51,6 +52,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                // Finance-only routes are closed to everyone else before merchant headers are even read.
+                .addFilterBefore(financeTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(headerAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(dashboardApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
