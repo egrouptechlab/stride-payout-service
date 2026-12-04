@@ -1,5 +1,6 @@
 package com.stride.payout.util;
 
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import java.math.RoundingMode;
@@ -18,6 +19,8 @@ public class PayoutRequestFingerprint {
     /**
      * Hashes canonical request details and the provider-normalized recipient. Reusing an origin
      * reference with changed details yields a different hash and is rejected before dispatch.
+     * {@code type} is included only when it isn't the default {@code PAYOUT}, so a fingerprint
+     * stored before that field existed still matches a replay that also doesn't set it.
      */
     public byte[] fingerprint(PayoutRequestedEvent event, String recipient) {
         StringBuilder canonical = new StringBuilder();
@@ -31,6 +34,9 @@ public class PayoutRequestFingerprint {
         add(canonical, event.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         add(canonical, event.getCurrency());
         add(canonical, event.getReference());
+        if (event.getType() != null && event.getType() != PayoutType.PAYOUT) {
+            add(canonical, event.getType().name());
+        }
         return DigestUtils.sha256(canonical.toString());
     }
 

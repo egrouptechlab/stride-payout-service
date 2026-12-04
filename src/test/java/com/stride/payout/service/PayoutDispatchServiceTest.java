@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Payout;
@@ -320,6 +321,18 @@ class PayoutDispatchServiceTest {
             service().accept(event);
             verify(persistence, never()).create(any());
             verify(persistence, never()).claim(any());
+        }
+
+        @Test
+        void aReplayWithAChangedTypeIsRejectedAsAFingerprintMismatch() {
+            existingPayout();
+            event.setType(PayoutType.REFUND);
+
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("reused with different payout details");
+            verify(persistence, never()).create(any());
+            verifyNoInteractions(worker);
         }
 
         @Test
