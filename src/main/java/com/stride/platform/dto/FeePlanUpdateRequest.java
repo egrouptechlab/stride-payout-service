@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.FeePlanStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -9,7 +10,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Supplies the editable fields of an existing fee plan. The plan code is fixed at creation and
- * therefore is not accepted in an update request.
+ * therefore is not accepted in an update request. {@code statusDescription} is not accepted here:
+ * it is always the fixed label for {@code status} (see {@link FeePlanStatus#description()}).
  */
 @Data
 @Builder
@@ -20,7 +22,6 @@ public final class FeePlanUpdateRequest {
     private String name;
     @NotNull
     private Short currencyId;
-    @NotBlank
-    private String status;
-    private String statusDescription;
+    @NotNull
+    private FeePlanStatus status;
 }

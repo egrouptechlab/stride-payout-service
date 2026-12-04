@@ -9,14 +9,16 @@ IF @account_number = N'REPLACE_WITH_SOURCE_ACCOUNT'
     THROW 50001, 'Set @account_number before running this script.', 1;
 
 IF NOT EXISTS (SELECT 1 FROM payment_provider WHERE code = N'IM_KE')
-    INSERT INTO payment_provider (code, name, provider_type, country_id, status)
-    SELECT N'IM_KE', N'I&M Bank', provider_type, country_id, N'ACTIVE'
+    INSERT INTO payment_provider (code, name, provider_type, country_id, status, status_description)
+    SELECT N'IM_KE', N'I&M Bank', provider_type, country_id, N'ACTIVE', N'Available for dispatch'
     FROM payment_provider WHERE code = N'KCB_KE';
 
 IF NOT EXISTS (SELECT 1 FROM payout_account a JOIN payment_provider p ON p.id = a.payment_provider_id
                WHERE p.code = N'IM_KE' AND a.identifier = @account_number)
-    INSERT INTO payout_account (payment_provider_id, account_type, identifier, name, currency_id, bank_id, status)
-    SELECT p.id, N'BANK_ACCOUNT', @account_number, N'I&M disbursement account', c.id, b.id, N'ACTIVE'
+    INSERT INTO payout_account (payment_provider_id, account_type, identifier, name, currency_id, bank_id,
+                                status, status_description)
+    SELECT p.id, N'BANK_ACCOUNT', @account_number, N'I&M disbursement account', c.id, b.id,
+           N'ACTIVE', N'Available for dispatch'
     FROM payment_provider p
     JOIN currency c ON c.currency_code = N'KES'
     JOIN bank b ON b.bank_code = N'57' AND b.country_id = p.country_id

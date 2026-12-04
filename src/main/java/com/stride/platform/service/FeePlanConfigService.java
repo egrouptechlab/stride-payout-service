@@ -1,13 +1,12 @@
 package com.stride.platform.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
 import com.stride.platform.mapper.FeePlanMapper;
 import com.stride.platform.dto.FeePlanCreateRequest;
 import com.stride.platform.dto.FeePlanDto;
 import com.stride.platform.dto.FeePlanUpdateRequest;
 import com.stride.shared.exception.DuplicateRecordException;
 import com.stride.shared.exception.MissingRecordException;
+import com.stride.payout.enums.FeePlanStatus;
 import com.stride.payout.model.FeePlan;
 import com.stride.payout.repository.FeePlanRepository;
 
@@ -54,7 +53,7 @@ public class FeePlanConfigService {
         feePlan.setCode(request.getCode());
         feePlan.setName(request.getName());
         feePlan.setCurrencyId(request.getCurrencyId());
-        feePlan.setStatus(ACTIVE_STATUS);
+        feePlan.applyStatus(FeePlanStatus.ACTIVE);
         return feePlanMapper.toDto(feePlanRepository.save(feePlan));
     }
 
@@ -68,8 +67,7 @@ public class FeePlanConfigService {
         FeePlan feePlan = findOrThrow(id);
         feePlan.setName(request.getName());
         feePlan.setCurrencyId(request.getCurrencyId());
-        feePlan.setStatus(request.getStatus());
-        feePlan.setStatusDescription(request.getStatusDescription());
+        feePlan.applyStatus(request.getStatus());
         return feePlanMapper.toDto(feePlanRepository.save(feePlan));
     }
 

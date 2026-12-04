@@ -104,7 +104,7 @@ WHERE NOT EXISTS (SELECT 1 FROM bank b WHERE b.country_id = c.id AND b.bank_code
 /* SAF_KE is the code the Daraja B2C handler registers under. KCB_KE is the row
  * imbank_seed_mssql.sql copies provider_type/country from when it creates IM_KE. */
 INSERT INTO payment_provider (code, name, provider_type, country_id, status, status_description)
-SELECT v.code, v.name, v.provider_type, c.id, N'ACTIVE', NULL
+SELECT v.code, v.name, v.provider_type, c.id, N'ACTIVE', N'Available for dispatch'
 FROM (VALUES
     (N'SAF_KE',   N'Safaricom M-Pesa', N'MOBILE_MONEY'),
     (N'AIRTELKE', N'Airtel Money',     N'MOBILE_MONEY'),
@@ -120,7 +120,7 @@ INSERT INTO payout_account (payment_provider_id, account_type, identifier, name,
                             credential_ref, low_balance_threshold, status, status_description,
                             created_by, updated_by)
 SELECT p.id, N'B2C_SHORTCODE', @b2c_shortcode, N'M-Pesa B2C float', cur.id, NULL,
-       NULL, 0.00, N'ACTIVE', NULL, NULL, NULL
+       NULL, 0.00, N'ACTIVE', N'Available for dispatch', NULL, NULL
 FROM payment_provider p
 JOIN currency cur ON cur.currency_code = N'KES'
 WHERE p.code = N'SAF_KE'
@@ -128,8 +128,9 @@ WHERE p.code = N'SAF_KE'
                   WHERE a.payment_provider_id = p.id AND a.identifier = @b2c_shortcode);
 
 /* ---------------------------------------------------------------- fee_plan */
+/* status_description matches FeePlanStatus.ACTIVE.description() in the Java enum. */
 INSERT INTO fee_plan (code, name, currency_id, status, status_description)
-SELECT v.code, v.name, cur.id, N'ACTIVE', NULL
+SELECT v.code, v.name, cur.id, N'ACTIVE', N'Available for new charge assignments'
 FROM (VALUES
     (N'B2C_MOBILE_STD_2026', N'Mobile money B2C - standard 2026'),
     (N'BANK_STD_2026',       N'Bank transfer - 0.5% (min 50, max 500)')
@@ -191,7 +192,7 @@ IF NOT EXISTS (SELECT 1 FROM merchant WHERE organisation_id = 1)
  * The I&M link only appears once imbank_seed_mssql.sql has run; re-run this script after it. */
 INSERT INTO merchant_payout_account (merchant_id, payout_account_id, status, status_description,
                                      created_by, updated_by)
-SELECT m.id, a.id, N'ACTIVE', NULL, NULL, NULL
+SELECT m.id, a.id, N'ACTIVE', N'Available for payouts', NULL, NULL
 FROM merchant m
 CROSS JOIN payout_account a
 JOIN payment_provider p ON p.id = a.payment_provider_id
@@ -208,7 +209,7 @@ WHERE m.organisation_id = 1
 INSERT INTO merchant_service (merchant_id, service_code, min_amount, max_amount, daily_limit,
                               approval_threshold, status, status_description, created_by, updated_by)
 SELECT m.id, v.service_code, v.min_amount, v.max_amount, v.daily_limit,
-       NULL, N'ACTIVE', NULL, NULL, NULL
+       NULL, N'ACTIVE', N'Available for payouts', NULL, NULL
 FROM (VALUES
     (1, N'MOBILE_MONEY',   10.00,  250000.00,  3000000.00),
     (2, N'BANK_TRANSFER', 100.00, 5000000.00, 10000000.00)

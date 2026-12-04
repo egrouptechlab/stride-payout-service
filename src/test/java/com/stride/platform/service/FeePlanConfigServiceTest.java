@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.enums.FeePlanStatus;
 import com.stride.payout.model.FeePlan;
 import com.stride.payout.repository.FeePlanRepository;
 import com.stride.platform.dto.FeePlanCreateRequest;
@@ -41,7 +42,7 @@ class FeePlanConfigServiceTest {
         plan.setCode("STANDARD");
         plan.setName("Standard");
         plan.setCurrencyId((short) 1);
-        plan.setStatus("ACTIVE");
+        plan.applyStatus(FeePlanStatus.ACTIVE);
         return plan;
     }
 
@@ -57,7 +58,8 @@ class FeePlanConfigServiceTest {
             ArgumentCaptor<FeePlan> saved = ArgumentCaptor.forClass(FeePlan.class);
             verify(feePlanRepository).save(saved.capture());
             assertThat(saved.getValue().getCode()).isEqualTo("STANDARD");
-            assertThat(saved.getValue().getStatus()).isEqualTo("ACTIVE");
+            assertThat(saved.getValue().getStatus()).isEqualTo(FeePlanStatus.ACTIVE);
+            assertThat(saved.getValue().getStatusDescription()).isEqualTo(FeePlanStatus.ACTIVE.description());
         }
 
         @Test
@@ -79,14 +81,15 @@ class FeePlanConfigServiceTest {
             when(feePlanRepository.findById(4L)).thenReturn(Optional.of(existingPlan()));
 
             service.update(4L, FeePlanUpdateRequest.builder().name("Premium").currencyId((short) 2)
-                    .status("INACTIVE").statusDescription("retired").build());
+                    .status(FeePlanStatus.INACTIVE).build());
 
             ArgumentCaptor<FeePlan> saved = ArgumentCaptor.forClass(FeePlan.class);
             verify(feePlanRepository).save(saved.capture());
             assertThat(saved.getValue().getCode()).isEqualTo("STANDARD");
             assertThat(saved.getValue().getName()).isEqualTo("Premium");
             assertThat(saved.getValue().getCurrencyId()).isEqualTo((short) 2);
-            assertThat(saved.getValue().getStatus()).isEqualTo("INACTIVE");
+            assertThat(saved.getValue().getStatus()).isEqualTo(FeePlanStatus.INACTIVE);
+            assertThat(saved.getValue().getStatusDescription()).isEqualTo(FeePlanStatus.INACTIVE.description());
         }
 
         @Test

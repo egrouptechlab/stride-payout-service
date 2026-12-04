@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.FeePlanStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,6 +19,6 @@ public final class FeePlanDto {
     private String code;
     private String name;
     private Short currencyId;
-    private String status;
+    private FeePlanStatus status;
     private String statusDescription;
 }

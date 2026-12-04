@@ -1,11 +1,15 @@
 package com.stride.payout.model;
 
+import com.stride.payout.enums.FeePlanStatus;
 import com.stride.shared.model.BaseEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -30,9 +34,18 @@ public class FeePlan extends BaseEntity {
     @Column(name = "currency_id", nullable = false)
     private Short currencyId;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private FeePlanStatus status;
 
     @Column(name = "status_description")
+    @Setter(AccessLevel.NONE)
     private String statusDescription;
+
+    /** Sets the status and keeps {@code statusDescription} as that status's fixed label. */
+    public void applyStatus(FeePlanStatus status) {
+        this.status = status;
+        this.statusDescription = status.description();
+    }
 }
