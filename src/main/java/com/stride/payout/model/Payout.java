@@ -1,6 +1,7 @@
 package com.stride.payout.model;
 
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.shared.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -83,4 +84,7 @@ public class Payout extends BaseEntity {
     private PayoutStatus status;
     @Column(name = "status_description")
     private String statusDescription;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payout_type", nullable = false)
+    private PayoutType payoutType = PayoutType.PAYOUT;
 }
