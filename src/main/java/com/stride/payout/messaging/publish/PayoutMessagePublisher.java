@@ -2,22 +2,30 @@ package com.stride.payout.messaging.publish;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.stride.payout.config.PayoutOutboxSettings;
 import com.stride.payout.messaging.queues.EventQueueFinder;
 import com.stride.payout.messaging.queues.RabbitDestination;
 import com.stride.shared.util.FailureSummary;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
-/** Publishes saved outbox rows to RabbitMQ and marks those the broker confirms. */
+/**
+ * Publishes saved outbox rows to RabbitMQ and marks those the broker confirms. Every row goes out
+ * in the shared cross-service envelope ({@code {"ref", "event", "payload": {"data"}}}), the same
+ * shape every other app publishing to these queues uses, so a consumer never special-cases which
+ * service an event came from.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -80,26 +88,28 @@ public class PayoutMessagePublisher {
 
     private boolean sendAndAwaitConfirmation(PayoutOutboxEvent row, RabbitDestination destination)
             throws JsonProcessingException {
-        Object payload = deserialize(row);
+        Message message = envelopeMessage(row);
         return Boolean.TRUE.equals(rabbitTemplate.invoke(operations -> {
-            operations.convertAndSend(destination.getExchange(), destination.getRoutingKey(), payload,
-                    message -> addHeaders(message, row));
+            operations.send(destination.getExchange(), destination.getRoutingKey(), message);
             return operations.waitForConfirms(CONFIRM_TIMEOUT_MS);
         }));
     }
 
-    private Object deserialize(PayoutOutboxEvent row) throws JsonProcessingException {
-        return switch (row.getEventType()) {
-            case PayoutOutcomePublisher.FINANCE_EVENT -> json.readValue(row.getPayload(), FinancePayoutResult.class);
-            case PayoutOutcomePublisher.NOTIFICATION_EVENT -> json.readValue(row.getPayload(), NotificationPayoutResult.class);
-            case PayoutOutcomePublisher.COLLECTION_EVENT -> json.readValue(row.getPayload(), CollectionPayoutResult.class);
-            default -> json.readTree(row.getPayload());
-        };
-    }
-
-    private Message addHeaders(Message message, PayoutOutboxEvent row) {
-        message.getMessageProperties().setHeader(EVENT_TYPE_HEADER, row.getEventType());
-        message.getMessageProperties().setHeader(EVENT_ID_HEADER, row.getEventId());
-        return message;
+    /**
+     * The shared cross-service envelope: {@code ref} is the stable event ID (same on every retry,
+     * so a consumer dedupes on it) and {@code data} is the stored payload unchanged.
+     */
+    private Message envelopeMessage(PayoutOutboxEvent row) throws JsonProcessingException {
+        ObjectNode envelope = json.createObjectNode();
+        envelope.put("ref", row.getEventId());
+        envelope.put("event", row.getEventType());
+        envelope.putObject("payload").set("data", json.readTree(row.getPayload()));
+        MessageProperties properties = new MessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        properties.setContentEncoding(StandardCharsets.UTF_8.name());
+        properties.setMessageId(row.getEventId());
+        properties.setHeader(EVENT_TYPE_HEADER, row.getEventType());
+        properties.setHeader(EVENT_ID_HEADER, row.getEventId());
+        return new Message(json.writeValueAsBytes(envelope), properties);
     }
 }

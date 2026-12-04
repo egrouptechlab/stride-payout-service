@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.config.PayoutOutboxSettings;
 import com.stride.payout.messaging.queues.EventQueueFinder;
@@ -21,8 +22,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageBuilder;
-import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.core.RabbitOperations;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
@@ -74,7 +73,7 @@ class PayoutMessagePublisherTest {
     @DisplayName("Publishing a row sends it with its stable event ID and marks it sent on confirmation; a missing route keeps it pending for retry")
     class Delivery {
         @Test
-        void confirmedDeliveryUsesTheStableEventIdAndMarksTheRowSent() {
+        void confirmedDeliveryWrapsThePayloadInTheSharedRefEventPayloadEnvelope() throws Exception {
             PayoutOutboxEvent row = row();
             when(outbox.findDue(eq(10), any(), any())).thenReturn(List.of(row));
             when(routes.findQueueFor("payout.test")).thenReturn(Optional.of(
@@ -87,10 +86,15 @@ class PayoutMessagePublisherTest {
 
             publisher.publishPending();
 
-            ArgumentCaptor<MessagePostProcessor> post = ArgumentCaptor.forClass(MessagePostProcessor.class);
-            verify(rabbit).convertAndSend(eq("payout"), eq("payout.test"), any(), post.capture());
-            Message message = post.getValue().postProcessMessage(MessageBuilder.withBody(new byte[0]).build());
+            ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+            verify(rabbit).send(eq("payout"), eq("payout.test"), sent.capture());
+            Message message = sent.getValue();
             assertThat(message.getMessageProperties().getHeaders()).containsEntry("event_id", "stable-event-id");
+            assertThat(message.getMessageProperties().getHeaders()).containsEntry("event_type", "payout.test");
+            JsonNode envelope = new ObjectMapper().readTree(message.getBody());
+            assertThat(envelope.get("ref").asText()).isEqualTo("stable-event-id");
+            assertThat(envelope.get("event").asText()).isEqualTo("payout.test");
+            assertThat(envelope.get("payload").get("data").get("amount").asInt()).isEqualTo(100);
             verify(state).confirmed(7L);
         }
 
