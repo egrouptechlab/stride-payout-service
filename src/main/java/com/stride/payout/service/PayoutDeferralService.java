@@ -9,11 +9,9 @@ import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
-import com.stride.shared.util.FailureSummary;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,8 +19,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Decides what happens to a worker payout that was provably not sent: retry with backoff, fail it
- * once the retry window passes, or hold it. A disabled provider never fails a payout.
+ * Decides what happens to a worker payout that was provably not sent: a disabled provider holds
+ * it, anything else fails it immediately as NOT_SENT. The caller is responsible for any retrying
+ * before this is reached.
  */
 @Service
 @RequiredArgsConstructor
@@ -30,8 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class PayoutDeferralService {
     private static final String NOT_SENT = "NOT_SENT";
     private static final Duration DISABLED_DELAY = Duration.ofSeconds(60);
-    private static final List<Duration> BACKOFF = List.of(Duration.ofSeconds(5), Duration.ofSeconds(15),
-            Duration.ofSeconds(45), Duration.ofSeconds(60));
 
     private final PayoutAttemptRepository attempts;
     private final PayoutRepository payouts;
@@ -48,7 +45,7 @@ public class PayoutDeferralService {
         if (cause instanceof ProviderDisabledException) {
             holdForDisabledProvider(attempt);
         } else {
-            retryOrGiveUp(attempt, cause);
+            fail(attempt, LocalDateTime.now(clock));
         }
     }
 
@@ -62,25 +59,6 @@ public class PayoutDeferralService {
         long reportAt = Math.max(1, settings.getRetryWindow().dividedBy(DISABLED_DELAY));
         if (attempt.getTryCount() == reportAt) {
             report(attempt, "PROVIDER_DISABLED");
-        }
-    }
-
-    private void retryOrGiveUp(PayoutAttempt attempt, RuntimeException cause) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        if (attempt.getFirstFailedAt() == null) {
-            attempt.setFirstFailedAt(now);
-            attempt.setTryCount(0);
-        }
-        attempt.setTryCount(attempt.getTryCount() + 1);
-        if (now.isBefore(attempt.getFirstFailedAt().plus(settings.getRetryWindow()))) {
-            Duration delay = BACKOFF.get(Math.min(attempt.getTryCount(), BACKOFF.size()) - 1);
-            attempt.setNextAttemptAt(now.plus(delay));
-            log.info("[PayoutDispatch][Retry] Payout not sent yet; will try again automatically. payoutId={}, "
-                    + "tryCount={}, delaySeconds={}, failure={}",
-                    attempt.getPayoutId(), attempt.getTryCount(), delay.toSeconds(),
-                    FailureSummary.of(cause));
-        } else {
-            fail(attempt, now);
         }
     }
 

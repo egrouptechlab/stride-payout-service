@@ -17,7 +17,7 @@ public class PayoutDispatchSettings {
     private Duration pollDelay = Duration.ofSeconds(5);
     /** Pause between sweeps for calls abandoned by a crash. */
     private Duration sweepDelay = Duration.ofSeconds(60);
-    /** How long a payout that cannot be sent is retried before it fails. */
+    /** How long a still-disabled provider is held before PROVIDER_DISABLED is escalated to ops. */
     private Duration retryWindow = Duration.ofMinutes(5);
     /** Age after which an unanswered call is treated as abandoned by a crash. */
     private Duration staleAfter = Duration.ofMinutes(10);

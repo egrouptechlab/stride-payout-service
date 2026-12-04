@@ -51,25 +51,15 @@ class PayoutDeferralServiceTest {
     }
 
     @Nested
-    @DisplayName("An unsent payout is retried with backoff and fails as NOT_SENT once the retry window has passed")
-    class Backoff {
+    @DisplayName("A non-disabled cause fails the payout immediately, with no backoff or retry window")
+    class Fails {
         @Test
-        void firstFailureIsRetriedWithBackoff() {
-            defer(new IllegalStateException("finance down"));
-            assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.PREPARED);
-            assertThat(attempt.getFirstFailedAt()).isEqualTo(NOW);
-            assertThat(attempt.getNextAttemptAt()).isEqualTo(NOW.plusSeconds(5));
-            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.PENDING);
-        }
-
-        @Test
-        void failsOnceTheRetryWindowHasPassed() {
-            attempt.setFirstFailedAt(NOW.minusMinutes(5));
-            attempt.setTryCount(7);
+        void nonDisabledCauseFailsImmediately() {
             defer(new IllegalStateException("finance down"));
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.FAILED);
             assertThat(payout.getResultCode()).isEqualTo("NOT_SENT");
             assertThat(attempt.getState()).isEqualTo(PayoutAttemptState.REJECTED);
+            assertThat(attempt.getNextAttemptAt()).isNull();
             verify(outcomes).publishFinalResult(payout);
         }
     }
