@@ -38,7 +38,7 @@ public final class HttpPayloadSanitizer {
      *  debugging value for a name the way it does for a phone or account number. */
     private static final Set<String> NAME_FIELDS = Set.of(
             "initiatorname", "sendername", "receiveraccountfullname", "beneficiaryname",
-            "receiverpartypublicname", "recipientname");
+            "receiverpartypublicname");
 
     /** Field names (underscore/case-insensitive) masked like a phone or account number
      *  ({@code 254712***678}): recipient/sender identifiers that are useful to support

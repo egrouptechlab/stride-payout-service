@@ -19,7 +19,7 @@ class ImBankPaymentFactory {
                 "senderName", account.getSenderName()));
         return switch (request.getDestinationType()) {
             case "MOBILE_MONEY" -> mobile(request, amount, body, "MPESA_B2C",
-                    "TransferFromBankToCustomer", "1", request.getRecipientIdentifier().replace("+", ""));
+                    "TransferFromBankToCustomer", "1", recipient(request));
             case "TILL" -> mobile(request, amount, body, "MPESA_B2B_TILL",
                     "FSItoMerchant", "2", request.getRecipientIdentifier());
             case "PAYBILL" -> mobile(request, amount, body, "MPESA_B2B_PAYBILL",
@@ -27,6 +27,14 @@ class ImBankPaymentFactory {
             case "BANK_ACCOUNT" -> bank(request, amount, body);
             default -> throw new IllegalArgumentException("unsupported I&M destination");
         };
+    }
+
+    private String recipient(PayoutProviderRequest request) {
+        String recipient = request.getRecipientIdentifier().replace("+", "");
+        if (!recipient.matches("254[0-9]{9}")) {
+            throw new IllegalArgumentException("invalid Kenyan recipient");
+        }
+        return recipient;
     }
 
     private ImBankPayment mobile(PayoutProviderRequest request, String amount, Map<String, Object> body,

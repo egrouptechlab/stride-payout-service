@@ -165,16 +165,16 @@ class HttpPayloadSanitizerTest {
         }
 
         @Test
-        void masksOrRedactsTheMerchantFacingPayoutRequestBodyRegardlessOfDestinationMethod() {
+        void masksTheMerchantFacingPayoutRequestBodyRegardlessOfDestinationMethodButKeepsTheRecipientName() {
             assertThat(summarize("""
                     {"method":"mpesa","recipientIdentifier":"254712345678","recipientName":"JOHN DOE","amount":500}
                     """))
-                    .contains("\"recipientIdentifier\":\"254712***678\"", "\"recipientName\":\"[redacted]\"",
+                    .contains("\"recipientIdentifier\":\"254712***678\"", "\"recipientName\":\"JOHN DOE\"",
                             "\"amount\":500")
-                    .doesNotContain("JOHN DOE");
+                    .doesNotContain("254712345678");
             assertThat(summarize("""
                     {"method":"im_account","phone":"7612345","recipientName":"JANE SMITH"}
-                    """)).doesNotContain("JANE SMITH", "7612345");
+                    """)).contains("JANE SMITH").doesNotContain("7612345");
         }
 
         @Test
