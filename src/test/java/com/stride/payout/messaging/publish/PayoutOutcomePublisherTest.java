@@ -11,6 +11,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.PayoutCharge;
@@ -86,6 +87,7 @@ class PayoutOutcomePublisherTest {
             payout.setStatus(PayoutStatus.SUCCESS);
             payout.setCustomerCharges(new BigDecimal("5.00"));
             payout.setMerchantCharges(new BigDecimal("2.00"));
+            payout.setPayoutType(PayoutType.REVERSAL);
             PayoutCharge charge = new PayoutCharge();
             charge.setChargeTypeId(1L);
             charge.setAmount(new BigDecimal("2.00"));
@@ -106,6 +108,7 @@ class PayoutOutcomePublisherTest {
             assertThat(finance.getTotalDebit()).isEqualByComparingTo("102.00");
             assertThat(finance.getOrganisationId()).isEqualTo(99L);
             assertThat(finance.getPayoutAccountId()).isEqualTo(3L);
+            assertThat(finance.getPayoutType()).isEqualTo(PayoutType.REVERSAL);
             assertThat(finance.getCharges()).hasSize(1);
             assertThat(finance.getCharges().getFirst().ledgerAccountCode()).isEqualTo("FEE_REVENUE");
             assertThat(notification.getRecipientIdentifier()).isEqualTo("+254712345678");

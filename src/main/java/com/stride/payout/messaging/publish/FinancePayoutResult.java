@@ -1,6 +1,7 @@
 package com.stride.payout.messaging.publish;
 
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,7 @@ public class FinancePayoutResult {
     private BigDecimal totalDebit;
     private String currency;
     private PayoutStatus status;
+    private PayoutType payoutType;
     private String providerTransactionId;
     private String failureCode;
     private List<Charge> charges;

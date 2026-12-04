@@ -29,6 +29,7 @@ public class PayoutEventPayloads {
         event.setTotalDebit(payout.getAmount().add(zeroIfNull(payout.getMerchantCharges())));
         event.setCurrency(payout.getCurrency());
         event.setStatus(payout.getStatus());
+        event.setPayoutType(payout.getPayoutType());
         event.setProviderTransactionId(payout.getProviderTransactionId());
         event.setFailureCode(payout.getResultCode());
         event.setCharges(charges.stream().map(charge -> new FinancePayoutResult.Charge(
