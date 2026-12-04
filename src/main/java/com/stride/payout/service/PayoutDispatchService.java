@@ -139,8 +139,8 @@ public class PayoutDispatchService {
         if (provider.sendingDisabled()) {
             log.warn("[Payout][ProviderDisabled] New payout refused and not saved because its provider is "
                     + "switched off; enable the provider and submit again. providerCode={}",
-                    provider.code());
-            throw new ProviderDisabledException(provider.code());
+                    provider.providerCode());
+            throw new ProviderDisabledException(provider.providerCode());
         }
     }
 

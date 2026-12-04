@@ -66,7 +66,7 @@ class PayoutDispatchServiceTest {
     private final PayoutDispatchWorker worker = mock(PayoutDispatchWorker.class);
 
     private PayoutDispatchService service() {
-        when(provider.code()).thenReturn("SAF_KE");
+        when(provider.providerCode()).thenReturn("SAF_KE");
         return new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
                 charges, persistence, payouts, attempts, accounts,
                 new PayoutProviderRegistry(List.of(provider)),

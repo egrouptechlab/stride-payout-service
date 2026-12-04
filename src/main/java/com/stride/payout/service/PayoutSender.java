@@ -47,8 +47,8 @@ public class PayoutSender {
             if (provider.sendingDisabled()) {
                 log.warn("[Payout][ProviderDisabled] Not sent because the provider is switched off; the payout stays "
                         + "unsent until it is enabled. payoutId={}, providerCode={}",
-                        prepared.getPayoutId(), provider.code());
-                throw new ProviderDisabledException(provider.code());
+                        prepared.getPayoutId(), provider.providerCode());
+                throw new ProviderDisabledException(provider.providerCode());
             }
             Optional<String> reference =
                     provider.reference(prepared.getPayoutId(), prepared.getSourceIdentifier());

@@ -7,9 +7,11 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * Routes each provider code and method alias to exactly one handler. Duplicate registrations
- * fail during startup, while an unsupported combination fails before the payout is persisted.
- * Method names are matched without case sensitivity; provider codes are matched exactly.
+ * Routes each provider code and method alias to exactly one {@link PayoutMethodHandler}, like the
+ * other registries in the platform. A duplicate or blank registration is a misconfigured
+ * application and stops it starting; an unsupported provider and method pair is the caller's input
+ * and is refused by {@link #require} with {@link IllegalArgumentException} (a 400) before the payout
+ * is persisted. Method names are matched without case sensitivity; provider codes are matched exactly.
  */
 @Component
 public class PayoutMethodRegistry {
@@ -20,13 +22,13 @@ public class PayoutMethodRegistry {
         for (PayoutMethodHandler handler : configuredHandlers) {
             String providerCode = required(handler.providerCode(), "provider code");
             if (handler.supportedMethods() == null || handler.supportedMethods().isEmpty()) {
-                throw new IllegalArgumentException("payout method handler requires a method");
+                throw new IllegalStateException("payout method handler requires a method");
             }
             Map<String, PayoutMethodHandler> byMethod = byProvider.computeIfAbsent(providerCode, ignored -> new HashMap<>());
             for (String method : handler.supportedMethods()) {
                 String key = required(method, "payout method").toLowerCase(Locale.ROOT);
                 if (byMethod.putIfAbsent(key, handler) != null) {
-                    throw new IllegalArgumentException("duplicate payout method handler: " + providerCode + "/" + key);
+                    throw new IllegalStateException("duplicate payout method handler: " + providerCode + "/" + key);
                 }
             }
         }
@@ -35,6 +37,11 @@ public class PayoutMethodRegistry {
         handlers = Map.copyOf(immutable);
     }
 
+    /**
+     * Resolves the handler for a provider code and method name.
+     *
+     * @throws IllegalArgumentException if the provider does not support the method (unsupported input)
+     */
     public PayoutMethodHandler require(String providerCode, String method) {
         Map<String, PayoutMethodHandler> methods = handlers.get(providerCode);
         PayoutMethodHandler handler = methods == null || method == null ? null : methods.get(method.toLowerCase(Locale.ROOT));
@@ -45,7 +52,7 @@ public class PayoutMethodRegistry {
     }
 
     private String required(String value, String field) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required");
+        if (value == null || value.isBlank()) throw new IllegalStateException(field + " is required");
         return value;
     }
 }

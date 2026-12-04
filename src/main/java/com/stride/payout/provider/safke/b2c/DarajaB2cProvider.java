@@ -38,7 +38,7 @@ public class DarajaB2cProvider implements PayoutProvider {
         this.enabled = enabled;
     }
 
-    @Override public String code() { return "SAF_KE"; }
+    @Override public String providerCode() { return "SAF_KE"; }
 
     @Override
     public boolean sendingDisabled() {

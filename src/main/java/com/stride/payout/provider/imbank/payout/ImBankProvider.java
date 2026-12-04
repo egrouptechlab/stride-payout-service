@@ -37,7 +37,7 @@ public class ImBankProvider implements PayoutProvider {
     private final ImBankGateway gateway;
 
     @Override
-    public String code() {
+    public String providerCode() {
         return CODE;
     }
 

@@ -8,7 +8,8 @@ import java.util.Optional;
  * results. A response must distinguish settlement, queue acceptance, rejection, and uncertainty.
  */
 public interface PayoutProvider {
-    String code();
+    /** The exact {@code payment_provider.code} this provider handles, such as {@code SAF_KE}; one provider per code. */
+    String providerCode();
 
     /**
      * Returns the correlation reference for a provider whose reference is chosen by this service.
