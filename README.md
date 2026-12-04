@@ -17,7 +17,7 @@ Merchants do not call this service directly: they call Finance's `POST /api/v1/p
 
 ## Outbound results
 
-When a payout reaches `SUCCESS` or `FAILED`, the transaction raises separate `finance.payout.result.v1` and `notification.payout.result.v1` events. Collection-origin suspense refunds whose origin reference begins `suspense_case:` also raise `payout.result_reported` for Collection; general reversal and merchant API payouts do not. The default Collection result exchange is `payout` and routing key is `payout.result_reported`; configure these and the queue to match Collection's actual environment. `PayoutMessagePublisher` sends them after commit using the configured RabbitMQ destinations. Finance receives payout ID, merchant ID, origin reference, requested amount, recipient amount, customer and merchant charges, total debit, currency, status, receipt, and failure code. Recipient amount is `amount - customer_charges` (the amount sent to Daraja); merchant charges are reported separately and included in total debit. Notification receives payout ID, merchant ID, origin reference, recipient, merchant reference, requested amount, recipient amount, currency, status, and receipt. Consumers should deduplicate by payout ID and status. Configure event destinations in Spring Cloud Config for nonlocal environments.
+When a payout reaches `SUCCESS` or `FAILED`, the transaction raises separate `finance.payout.result.v1` and `notification.payout.result.v1` events. Collection-origin suspense refunds whose origin reference begins `suspense_case:` also raise `payout.result_reported` for Collection; general reversal and merchant API payouts do not. **Nothing consumes `payout.result_reported`, and no route can create such a payout** (the merchant API rejects the reserved `suspense_case:` prefix), so it is a leftover slated for removal; see `docs/platform-operations-contract.md`. The default Collection result exchange is `payout` and routing key is `payout.result_reported`; configure these and the queue to match Collection's actual environment. `PayoutMessagePublisher` sends them after commit using the configured RabbitMQ destinations. Finance receives payout ID, merchant ID, origin reference, requested amount, recipient amount, customer and merchant charges, total debit, currency, status, receipt, and failure code. Recipient amount is `amount - customer_charges` (the amount sent to Daraja); merchant charges are reported separately and included in total debit. Notification receives payout ID, merchant ID, origin reference, recipient, merchant reference, requested amount, recipient amount, currency, status, and receipt. Consumers should deduplicate by payout ID and status. Configure event destinations in Spring Cloud Config for nonlocal environments.
 
 ## Fees and operational reconciliation
 
@@ -33,7 +33,7 @@ Production settings come from Spring Cloud Config. Local settings are in ignored
 
 Daraja sends its B2C settlement result to the configured `ResultURL`: `/api/v1/callbacks/safke/b2c/confirmation`. This single URL serves every shortcode; the result body carries no account of its own, so the account is resolved by looking up the ConversationID against the attempt it was given to. This controller accepts only definitive result payloads; the old `/result`, token, and `/timeout` paths are no longer served. Daraja still requires a separate `QueueTimeOutURL` in the outbound request. Configure that URL to an operational handler outside this controller; a queue timeout is not settlement evidence. Recipient identifiers remain plain text in `payout_request.destination_account` and are omitted from normal logs.
 
-Requires Java 25 and SQL Server 2025. Run `./gradlew --no-daemon build`. Flyway is disabled and its runtime dependency has been removed; Hibernate also has `ddl-auto: none`. The local profile connects to the SQL Server `payout` database on `localhost:1433` using `LOCAL_DB_USER` and `LOCAL_DB_PASSWORD`. Other environments can set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`; the URL must select the `payout` database. Set `FINANCE_BASE_URL` before enabling provider dispatch.
+Requires Java 25 and SQL Server 2025. Run `./gradlew --no-daemon build`. Flyway is disabled and its runtime dependency has been removed; Hibernate also has `ddl-auto: none`. The local profile connects to the SQL Server `payout` database on `localhost:1433` using `LOCAL_DB_USER` and `LOCAL_DB_PASSWORD`. Other environments can set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`; the URL must select the `payout` database. Payout never calls Finance: Finance calls Payout, and Payout only reports to Finance. The `app.finance.base-url` / `FINANCE_BASE_URL` setting in the sample configs is unused.
 
 The converted SQL Server schema is loaded separately. Its snapshot predates the durable outbox, so apply [database/payout_outbox_mssql.sql](database/payout_outbox_mssql.sql) once to each SQL Server `payout` database. It was applied to the local database. The payout table is named `payout_request`; on a database that still has `payout`, run [database/payout_request_rename_mssql.sql](database/payout_request_rename_mssql.sql) before deploying. The SQL files under `src/main/resources/db/migration` are historical MySQL scripts and must not be run on SQL Server. Existing remote Config Server documents must also use SQL Server datasource and dialect settings; deployment environment variables should override any older MySQL settings. Apply [database/payout_type_mssql.sql](database/payout_type_mssql.sql) before deploying: it adds `payout_request.payout_type`, defaulting existing rows to `PAYOUT`.
 
@@ -44,20 +44,19 @@ Bank/PesaLink providers, balance and status inquiries, batch approval, and merch
 
 **Apply `database/payout_async_mssql.sql` before deploying**: the service reads its columns.
 
-`POST /payouts` validates, saves and answers `202` with `PENDING`; it calls neither Finance nor a
+`POST /payout` validates, saves and answers `202` with `PENDING`; it calls neither Finance nor a
 provider. A worker (virtual threads, `app.payout.dispatch.max-in-flight`, default 20) sends it.
-Read the outcome from `GET /payouts/{id}` or the result events.
+Read the outcome from `GET /payout/{id}` or the result events.
 
 A payout that provably was not sent is retried for `app.payout.dispatch.retry-window` (default 5
-minutes) and then fails with `NOT_SENT`. A disabled provider never fails one. If the last try was a
-Finance timeout it stays `PENDING`, because a hold may still appear; that alert is raised once. New
+minutes) and then fails with `NOT_SENT`. A disabled provider never fails one. New
 payouts and result events are sent straight away. Backup timings: `poll-delay` (5s) and
 `sweep-delay` (60s), under the same prefix. Missed result events are republished every
 `app.outbox.poll-delay` (5s), once due:
 the first retry waits `app.outbox.retry-delay` (30s), doubling up to an hour, and after
 `app.outbox.max-attempts` (10) the event is given up and reported as `EVENT_UNDELIVERED`. Apply
 `database/payout_outbox_retry_mssql.sql` before deploying. Alert on
-`[Payout][ManualIntervention]`; its reasons are `NOT_SENT`, `FINANCE_TIMEOUT`, `OUTCOME_UNKNOWN`,
+`[Payout][ManualIntervention]`; its reasons are `NOT_SENT`, `OUTCOME_UNKNOWN`,
 `STALE_CALL` (abandoned by a crash, never resent), `PROVIDER_DISABLED`, `LEGACY_UNSENT` (left
 unsent before this change, never sent automatically) and `AMOUNT_MISMATCH`.
 
