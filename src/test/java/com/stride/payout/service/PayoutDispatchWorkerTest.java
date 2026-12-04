@@ -1,0 +1,147 @@
+package com.stride.payout.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.stride.payout.config.PayoutDispatchSettings;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.PayoutAccount;
+import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.provider.spi.PayoutProvider;
+import com.stride.payout.provider.spi.PayoutProviderRegistry;
+import com.stride.payout.provider.spi.ProviderDisabledException;
+import com.stride.payout.repository.BankRepository;
+import com.stride.payout.repository.PayoutAccountRepository;
+import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.Test;
+
+class PayoutDispatchWorkerTest {
+    private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
+    private final PayoutRepository payouts = mock(PayoutRepository.class);
+    private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
+    private final BankRepository banks = mock(BankRepository.class);
+    private final PayoutPersistenceService persistence = mock(PayoutPersistenceService.class);
+    private final PayoutSender sender = mock(PayoutSender.class);
+    private final PayoutDeferralService deferral = mock(PayoutDeferralService.class);
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    private PayoutDispatchWorker worker() {
+        PayoutProvider provider = mock(PayoutProvider.class);
+        when(provider.providerCode()).thenReturn("SAF_KE");
+        PayoutDispatchWorker worker = new PayoutDispatchWorker(attempts, payouts, accounts, banks,
+                new PayoutProviderRegistry(List.of(provider)), persistence, sender, deferral,
+                Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC),
+                new PayoutDispatchSettings(), executor);
+        return spy(worker);
+    }
+
+    private void prepareAttempt() {
+        when(persistence.claimDue(7L)).thenReturn(true);
+        PayoutAttempt attempt = new PayoutAttempt();
+        attempt.setId(7L);
+        attempt.setPayoutId(5L);
+        attempt.setSourceAccountId(3L);
+        attempt.setProviderCode("SAF_KE");
+        when(attempts.findById(7L)).thenReturn(Optional.of(attempt));
+        Payout payout = new Payout();
+        payout.setId(5L);
+        payout.setAmount(new java.math.BigDecimal("100.00"));
+        when(payouts.findById(5L)).thenReturn(Optional.of(payout));
+    }
+
+    @Test
+    void aMissingRowRaceIsRetriedAndSucceedsOnTheThirdAttempt() {
+        prepareAttempt();
+        PayoutAccount account = new PayoutAccount();
+        account.setIdentifier("600000");
+        when(accounts.findById(3L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(account));
+        PayoutDispatchWorker worker = worker();
+        doNothing().when(worker).sleep(any());
+
+        worker.send(7L);
+
+        verify(worker, times(2)).sleep(any());
+        verify(sender, times(1)).send(any(), any(), any(), eq(3L));
+        verifyNoInteractions(deferral);
+    }
+
+    @Test
+    void exhaustingAllAttemptsFailsThroughDeferral() {
+        prepareAttempt();
+        when(accounts.findById(3L)).thenReturn(Optional.empty());
+        PayoutDispatchWorker worker = worker();
+        doNothing().when(worker).sleep(any());
+
+        worker.send(7L);
+
+        verify(worker, times(2)).sleep(any());
+        verify(deferral, times(1)).defer(eq(7L), any(NoSuchElementException.class));
+        verifyNoInteractions(sender);
+    }
+
+    @Test
+    void aDisabledProviderBypassesRetryAndDefersImmediately() {
+        prepareAttempt();
+        PayoutAccount account = new PayoutAccount();
+        account.setIdentifier("600000");
+        when(accounts.findById(3L)).thenReturn(Optional.of(account));
+        ProviderDisabledException cause = new ProviderDisabledException("SAF_KE");
+        doThrow(new PayoutNotSentException(cause)).when(sender).send(any(), any(), any(), any());
+        PayoutDispatchWorker worker = worker();
+        doNothing().when(worker).sleep(any());
+
+        worker.send(7L);
+
+        verify(worker, never()).sleep(any());
+        verify(deferral, times(1)).defer(7L, cause);
+    }
+
+    @Test
+    void anUnexpectedFailureAfterProviderContactIsNeverRetriedOrDeferred() {
+        prepareAttempt();
+        PayoutAccount account = new PayoutAccount();
+        account.setIdentifier("600000");
+        when(accounts.findById(3L)).thenReturn(Optional.of(account));
+        doThrow(new IllegalStateException("ambiguous")).when(sender).send(any(), any(), any(), any());
+        PayoutDispatchWorker worker = worker();
+        doNothing().when(worker).sleep(any());
+
+        worker.send(7L);
+
+        verify(worker, never()).sleep(any());
+        verifyNoInteractions(deferral);
+        verify(sender, times(1)).send(any(), any(), any(), any());
+    }
+
+    @Test
+    void sleepReturnsPromptlyAndRestoresInterruptionWithoutThrowing() {
+        PayoutDispatchWorker worker = worker();
+        Thread.currentThread().interrupt();
+        try {
+            worker.sleep(Duration.ofMillis(50));
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted(); // clear the flag so it doesn't leak into later tests
+        }
+    }
+}

@@ -8,6 +8,7 @@ import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.PayoutProviderRegistry;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
+import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.repository.BankRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -17,6 +18,7 @@ import com.stride.shared.util.LogContext;
 import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +39,9 @@ import org.springframework.stereotype.Component;
 @Component
 @Slf4j
 public class PayoutDispatchWorker {
+    private static final int MAX_SEND_ATTEMPTS = 3;
+    private static final List<Duration> SEND_RETRY_GAPS = List.of(Duration.ofSeconds(1), Duration.ofSeconds(3));
+
     private final PayoutAttemptRepository attempts;
     private final PayoutRepository payouts;
     private final PayoutAccountRepository accounts;
@@ -117,17 +122,40 @@ public class PayoutDispatchWorker {
     void send(Long attemptId) {
         if (stopping || !persistence.claimDue(attemptId)) return;
         try (var ignored = LogContext.payoutIdScope()) {
+            submitWithInlineRetry(attemptId);
+        }
+    }
+
+    private void submitWithInlineRetry(Long attemptId) {
+        for (int attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
             try {
                 submit(attemptId);
+                return;
             } catch (PayoutNotSentException unsent) {
-                deferral.defer(attemptId, unsent.getCause());
+                boolean disabledProvider = unsent.getCause() instanceof ProviderDisabledException;
+                if (disabledProvider || attempt == MAX_SEND_ATTEMPTS) {
+                    deferral.defer(attemptId, unsent.getCause());
+                    return;
+                }
+                log.info("[PayoutDispatch][InlineRetry] Not sent yet; retrying within this attempt. attemptId={}, "
+                        + "tryCount={}, failure={}", attemptId, attempt, FailureSummary.of(unsent.getCause()));
+                sleep(SEND_RETRY_GAPS.get(attempt - 1));
             } catch (RuntimeException unexpected) {
                 // The provider may have been called, so the claim stays for the crash sweep or a callback.
                 log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
                         + "have been called, so the attempt stays CALLING until a callback or the stale-call sweep. "
                         + "attemptId={}, failure={}",
                         attemptId, FailureSummary.of(unexpected));
+                return;
             }
+        }
+    }
+
+    void sleep(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
