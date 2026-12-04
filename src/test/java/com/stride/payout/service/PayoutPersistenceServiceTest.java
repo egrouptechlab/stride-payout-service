@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.ResolvedCharge;
 import com.stride.payout.enums.PaidBy;
@@ -127,6 +128,34 @@ class PayoutPersistenceServiceTest {
             assertThat(snapshot.getValue().getPayoutId()).isEqualTo(5L);
             assertThat(snapshot.getValue().getChargeTypeId()).isEqualTo(4L);
             assertThat(snapshot.getValue().getAmount()).isEqualByComparingTo("5.00");
+        }
+
+        @Test
+        void savedPayoutCarriesTheEventsType() {
+            when(payouts.saveAndFlush(org.mockito.ArgumentMatchers.any(Payout.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            when(attempts.saveAndFlush(org.mockito.ArgumentMatchers.any(PayoutAttempt.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            PayoutRequestedEvent event = new PayoutRequestedEvent();
+            event.setMerchantId(1L);
+            event.setMerchantServiceId(2L);
+            event.setPayoutAccountId(3L);
+            event.setOriginReference("origin-1");
+            event.setRecipientIdentifier("254712345678");
+            event.setAmount(new BigDecimal("100.00"));
+            event.setCurrency("KES");
+            event.setType(PayoutType.REFUND);
+            ChargeCalculationResult chargeResult = ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO).resolvedCharges(List.of()).build();
+
+            service.create(new PayoutCreationCommand(event,
+                    PayoutDestination.builder().recipientIdentifier("recipient-123").destinationType("BANK_ACCOUNT")
+                            .deliveryMethod("BANK_TRANSFER").purpose("SALARY").build(),
+                    new byte[32], new PayoutRoute("600000", "SAF_KE", "B2C_SHORTCODE"), chargeResult));
+
+            ArgumentCaptor<Payout> savedPayout = ArgumentCaptor.forClass(Payout.class);
+            verify(payouts).saveAndFlush(savedPayout.capture());
+            assertThat(savedPayout.getValue().getPayoutType()).isEqualTo(PayoutType.REFUND);
         }
 
         @Test
