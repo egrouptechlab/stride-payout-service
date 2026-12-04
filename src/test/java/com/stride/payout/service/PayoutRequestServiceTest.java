@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantService;
@@ -138,7 +139,35 @@ class PayoutRequestServiceTest {
             assertThat(captured.getValue().getPayoutId()).isEqualTo(PAYOUT_ID);
             assertThat(captured.getValue().getQuotedCustomerCharges()).isEqualByComparingTo("5.00");
             assertThat(captured.getValue().getQuotedMerchantCharges()).isEqualByComparingTo("2.00");
+            assertThat(captured.getValue().getType()).isEqualTo(PayoutType.PAYOUT);
             assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
+        }
+
+        @Test
+        void createsRequestWithExplicitRefundType() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            Payout payout = new Payout();
+            payout.setPublicId(UUID.randomUUID());
+            payout.setMerchantTransactionReference("merchant-1");
+            payout.setStatus(PayoutStatus.SUBMITTED);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            CreatePayoutRequest request = request();
+            request.setType(PayoutType.REFUND);
+
+            service.create(12L, request);
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getType()).isEqualTo(PayoutType.REFUND);
         }
 
         @Test

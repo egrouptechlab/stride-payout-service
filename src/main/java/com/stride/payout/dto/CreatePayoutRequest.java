@@ -1,6 +1,7 @@
 package com.stride.payout.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.stride.payout.enums.PayoutType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -39,4 +40,5 @@ public class CreatePayoutRequest {
     private UUID payoutId;
     private BigDecimal quotedCustomerCharges;
     private BigDecimal quotedMerchantCharges;
+    private PayoutType type;
 }

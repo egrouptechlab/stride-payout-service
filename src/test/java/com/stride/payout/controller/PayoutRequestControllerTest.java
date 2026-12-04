@@ -120,6 +120,23 @@ class PayoutRequestControllerTest {
         }
 
         @Test
+        void unknownTypeValueIsABadRequest() throws Exception {
+            var mvc = mvc();
+            String body = """
+                    {"merchantTransactionId":"merchant-1","serviceCode":"payouts",
+                     "payoutAccountIdentifier":"700333","recipientIdentifier":"0712345678",
+                     "amount":100.00,"currency":"KES","reference":"invoice-1",
+                     "payoutId":"%s","quotedCustomerCharges":5.00,"quotedMerchantCharges":2.00,
+                     "type":"CHARGEBACK"}
+                    """.formatted(UUID.randomUUID());
+
+            mvc.perform(post("/payout").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
         void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
             when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
             var mvc = MockMvcBuilders.standaloneSetup(controller)

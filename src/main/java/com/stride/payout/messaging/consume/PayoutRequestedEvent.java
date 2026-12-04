@@ -1,5 +1,6 @@
 package com.stride.payout.messaging.consume;
 
+import com.stride.payout.enums.PayoutType;
 import java.math.BigDecimal;
 import java.util.UUID;
 import lombok.Data;
@@ -31,6 +32,7 @@ public class PayoutRequestedEvent {
     private BigDecimal quotedCustomerCharges;
     private BigDecimal quotedMerchantCharges;
     private String channel = "SYSTEM";
+    private PayoutType type = PayoutType.PAYOUT;
 
     @Override public String toString() {
         return "PayoutRequestedEvent[merchantId=" + merchantId + ", originReference=" + originReference

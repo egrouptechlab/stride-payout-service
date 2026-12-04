@@ -6,6 +6,7 @@ import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutQuoteResponse;
 import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantPayoutAccount;
@@ -241,6 +242,7 @@ public class PayoutRequestService {
         event.setQuotedCustomerCharges(request.getQuotedCustomerCharges());
         event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
         event.setChannel("API");
+        event.setType(request.getType() == null ? PayoutType.PAYOUT : request.getType());
         return event;
     }
 
