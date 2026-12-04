@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.PayoutLookupNames;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.model.Payout;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.platform.dto.PayoutReconciliationResponse;
@@ -52,6 +53,7 @@ class PayoutReconciliationServiceTest {
             payout.setPublicId(UUID.randomUUID());
             payout.setMerchantId(5L);
             payout.setStatus(PayoutStatus.UNKNOWN);
+            payout.setPayoutType(PayoutType.REVERSAL);
             when(payouts.findByStatusOrderBySubmittedAtAsc(eq(PayoutStatus.UNKNOWN), any()))
                     .thenReturn(new PageImpl<>(List.of(payout), PageRequest.of(0, 20), 1));
             when(payouts.findLookupNamesByIds(List.of(9L))).thenReturn(List.of(new PayoutLookupNames(
@@ -66,6 +68,7 @@ class PayoutReconciliationServiceTest {
             assertThat(row.getPayoutAccountIdentifier()).isEqualTo("600111");
             assertThat(row.getPayoutAccountName()).isEqualTo("Acme B2C float");
             assertThat(row.getProviderName()).isEqualTo("Safaricom");
+            assertThat(row.getPayoutType()).isEqualTo(PayoutType.REVERSAL);
         }
     }
 

@@ -53,7 +53,7 @@ public class PayoutReconciliationService {
                 payout.getMerchantTransactionReference(), payout.getDestinationType(), payout.getDestinationAccount(),
                 payout.getAmount(), payout.getCurrency(), payout.getProviderRequestId(),
                 payout.getProviderTransactionId(), payout.getSubmittedAt(), payout.getStatus(),
-                payout.getStatusDescription(),
+                payout.getStatusDescription(), payout.getPayoutType(),
                 names == null ? null : names.getPayoutAccountIdentifier(),
                 names == null ? null : names.getPayoutAccountName(),
                 names == null ? null : names.getProviderName());

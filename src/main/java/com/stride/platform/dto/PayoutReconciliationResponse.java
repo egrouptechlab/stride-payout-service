@@ -1,6 +1,7 @@
 package com.stride.platform.dto;
 
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -30,6 +31,7 @@ public class PayoutReconciliationResponse {
     private final LocalDateTime submittedAt;
     private final PayoutStatus status;
     private final String statusDescription;
+    private final PayoutType payoutType;
     private final String payoutAccountIdentifier;
     private final String payoutAccountName;
     private final String providerName;
