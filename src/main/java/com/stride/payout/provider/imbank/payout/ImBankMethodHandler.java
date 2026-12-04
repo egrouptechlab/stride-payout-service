@@ -49,12 +49,21 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
     @Override
     public PayoutDestination prepare(PayoutMethodRequest request, PayoutRoute route) {
         requireSource(route);
+        return prepareDestination(request, true);
+    }
+
+    @Override
+    public PayoutDestination prepareReplay(PayoutMethodRequest request) {
+        return prepareDestination(request, false);
+    }
+
+    private PayoutDestination prepareDestination(PayoutMethodRequest request, boolean requireActiveBank) {
         requireMoney(request);
         return switch (request.getMethod().toLowerCase(Locale.ROOT)) {
             case "mpesa_till" -> prepareTill(request);
             case "mpesa_paybill" -> preparePaybill(request);
-            case "im_account" -> prepareImAccount(request);
-            case "pesalink" -> preparePesalink(request);
+            case "im_account" -> prepareBankDestination(request, OWN_BANK_CODE, requireActiveBank).build();
+            case "pesalink" -> preparePesalink(request, requireActiveBank);
             default -> preparePhone(request);
         };
     }
@@ -96,11 +105,7 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
                 .build();
     }
 
-    private PayoutDestination prepareImAccount(PayoutMethodRequest request) {
-        return prepareBankDestination(request, findBank(OWN_BANK_CODE)).build();
-    }
-
-    private PayoutDestination preparePesalink(PayoutMethodRequest request) {
+    private PayoutDestination preparePesalink(PayoutMethodRequest request, boolean requireActiveBank) {
         String code = normalizeBankCode(request.getBankCode());
         if (OWN_BANK_CODE.equals(code)) {
             throw new IllegalArgumentException("use im_account to pay an I&M account");
@@ -108,10 +113,11 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         if (request.getAmount().compareTo(PESALINK_LIMIT) >= 0) {
             throw new IllegalArgumentException("PesaLink amounts must be below 1000000");
         }
-        return prepareBankDestination(request, findBank(code)).deliveryMethod("PESALINK").build();
+        return prepareBankDestination(request, code, requireActiveBank).deliveryMethod("PESALINK").build();
     }
 
-    private PayoutDestination.PayoutDestinationBuilder prepareBankDestination(PayoutMethodRequest request, Bank bank) {
+    private PayoutDestination.PayoutDestinationBuilder prepareBankDestination(
+            PayoutMethodRequest request, String code, boolean requireActiveBank) {
         String account = request.getRecipientIdentifier().strip();
         if (!ACCOUNT_NUMBER.matcher(account).matches()) {
             throw new IllegalArgumentException("account number must be 1 to 20 characters");
@@ -119,7 +125,9 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
         if (request.getRecipientName() == null || request.getRecipientName().isBlank()) {
             throw new IllegalArgumentException("recipientName is required for bank payouts");
         }
-        return buildDestination(account, "BANK_ACCOUNT").bankId(bank.getId()).bankCode(bank.getBankCode());
+        var destination = buildDestination(account, "BANK_ACCOUNT").bankCode(code);
+        if (requireActiveBank) destination.bankId(findBank(code).getId());
+        return destination;
     }
 
     private PayoutDestination.PayoutDestinationBuilder buildDestination(String recipient, String type) {

@@ -17,4 +17,7 @@ public interface PayoutMethodHandler {
      * destination fields. A rejection must happen before the first attempt is persisted.
      */
     PayoutDestination prepare(PayoutMethodRequest request, PayoutRoute route);
+
+    /** Normalizes replay identity without consulting current account or bank eligibility. */
+    PayoutDestination prepareReplay(PayoutMethodRequest request);
 }

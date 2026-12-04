@@ -137,12 +137,6 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
                 request.getMethod(), request.getRequestURI());
     }
 
-    private record ProxyHeaders(String userId, String roles, String grantsJson, String signedGrants) {
-        private boolean hasRequiredValues() {
-            return userId != null && roles != null && grantsJson != null;
-        }
-    }
-
     /**
      * Preserves upstream authority names; roles used with {@code hasRole()} must already
      * have the {@code ROLE_} prefix.

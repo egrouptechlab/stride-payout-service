@@ -20,7 +20,8 @@ public class PayoutOutboxState {
 
     @Transactional
     public void confirmed(Long id) {
-        PayoutOutboxEvent row = repository.findById(id).orElseThrow();
+        PayoutOutboxEvent row = repository.findByIdForUpdate(id).orElseThrow();
+        if (row.getPublishedAt() != null) return;
         row.setPublishedAt(LocalDateTime.now(clock));
         row.setAttemptCount(row.getAttemptCount() + 1);
         row.setNextAttemptAt(null);
@@ -30,8 +31,9 @@ public class PayoutOutboxState {
     /** Schedules the next try, or gives up and reports the event when no attempts are left. */
     @Transactional
     public void failed(Long id, String reason) {
-        PayoutOutboxEvent row = repository.findById(id).orElseThrow();
+        PayoutOutboxEvent row = repository.findByIdForUpdate(id).orElseThrow();
         if (row.getPublishedAt() != null) return;
+        if (row.getAttemptCount() >= settings.getMaxAttempts()) return;
         int attempts = row.getAttemptCount() + 1;
         row.setAttemptCount(attempts);
         row.setLastError(reason);

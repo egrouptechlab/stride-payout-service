@@ -4,10 +4,10 @@ import com.stride.payout.service.ManualIntervention;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.messaging.publish.PayoutOutcomePublisher;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.model.PayoutLifecycle;
 import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.ProviderCallbackOutcome;
@@ -159,13 +159,12 @@ public class PayoutCallbackPersistenceService {
         }
         payout.setVerifiedName(extractBeneficiaryName(callback));
 
-        attempt.setState(PayoutAttemptState.SETTLED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.SETTLED);
         attempt.setProviderTransactionId(callback.getProviderTransactionId());
         payout.setProviderTransactionId(callback.getProviderTransactionId());
         payout.setResultCode(null);
         payout.setResultDescription(null);
         payout.setCompletedAt(LocalDateTime.now(clock));
-        setStatus(payout, PayoutStatus.SUCCESS);
         log.info("[PayoutCallback][Success] Callback confirmed payment; payout is SUCCESS. payoutId={}",
                 payout.getId());
     }
@@ -179,11 +178,10 @@ public class PayoutCallbackPersistenceService {
     private void retainUnknownAmountMismatch(Payout payout, PayoutAttempt attempt,
             ProviderPayoutCallback callback, BigDecimal expectedAmount, BigDecimal reportedAmount) {
         callback.setReasonCode("AMOUNT_MISMATCH");
-        attempt.setState(PayoutAttemptState.UNKNOWN);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.UNKNOWN);
         attempt.setResponseDescription("Provider success amount did not match requested disbursement");
         payout.setResultCode("AMOUNT_MISMATCH");
         payout.setResultDescription("Provider success amount requires manual reconciliation");
-        setStatus(payout, PayoutStatus.UNKNOWN);
         log.error("[PayoutCallback][AmountMismatch] Provider reports success but the amount is missing or "
                 + "differs from what we sent; payout is UNKNOWN. payoutId={}, expected={}, reported={}",
                 payout.getId(), expectedAmount, reportedAmount);
@@ -192,19 +190,13 @@ public class PayoutCallbackPersistenceService {
     }
 
     private void applyFailure(Payout payout, PayoutAttempt attempt, ProviderPayoutCallback callback) {
-        attempt.setState(PayoutAttemptState.REJECTED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.REJECTED);
         attempt.setResponseCode(callback.getResultCode());
         payout.setResultCode(callback.getResultCode());
         payout.setCompletedAt(LocalDateTime.now(clock));
-        setStatus(payout, PayoutStatus.FAILED);
         log.warn("[PayoutCallback][Failed] Callback says the payment did not happen; payout is FAILED. "
                 + "payoutId={}, code={}",
                 payout.getId(), callback.getResultCode());
-    }
-
-    private void setStatus(Payout payout, PayoutStatus status) {
-        payout.setStatus(status);
-        payout.setStatusDescription(status.description());
     }
 
     private String serializeCallbackSummary(ProviderCallbackResult result) {

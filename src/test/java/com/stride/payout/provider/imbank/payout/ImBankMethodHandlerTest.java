@@ -61,6 +61,18 @@ class ImBankMethodHandlerTest {
     @DisplayName("Each I&M method prepares its destination type: M-Pesa phone, till, paybill with account, I&M account and PesaLink")
     class Destinations {
         @Test
+        void replayNormalizationDoesNotDependOnCurrentSourceOrBankConfiguration() {
+            var handler = new ImBankMethodHandler(new ImBankConfig(), banks);
+            var request = request("pesalink", "2044699985", "100", "Jane", "1", null);
+
+            var destination = handler.prepareReplay(request);
+
+            assertThat(destination.getRecipientIdentifier()).isEqualTo("2044699985");
+            assertThat(destination.getBankCode()).isEqualTo("01");
+            org.mockito.Mockito.verifyNoInteractions(banks);
+        }
+
+        @Test
         void preparesEachDestinationType() {
             bank("57", 7L);
             bank("01", 1L);

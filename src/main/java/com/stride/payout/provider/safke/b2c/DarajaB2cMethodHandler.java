@@ -32,6 +32,11 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
         if (!"B2C_SHORTCODE".equals(route.getAccountType())) {
             throw new IllegalArgumentException("payout account does not support Daraja B2C");
         }
+        return prepareReplay(request);
+    }
+
+    @Override
+    public PayoutDestination prepareReplay(PayoutMethodRequest request) {
         if (!"KES".equals(request.getCurrency())) {
             throw new IllegalArgumentException("Daraja B2C requires KES");
         }

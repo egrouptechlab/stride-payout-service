@@ -21,6 +21,14 @@ public class PayoutRequestValidator {
         validateRequestDetails(event);
     }
 
+    /** A submission must carry the identity and charges Finance reserved against. */
+    public void validateFunding(PayoutRequestedEvent event) {
+        if (event == null || event.getPayoutId() == null || event.getQuotedCustomerCharges() == null
+                || event.getQuotedMerchantCharges() == null) {
+            throw new IllegalArgumentException("payoutId and quoted charges are required");
+        }
+    }
+
     private void validateIdentity(PayoutRequestedEvent event) {
         if (!hasRequiredIds(event)) {
             throw new IllegalArgumentException("payout identity fields are required");

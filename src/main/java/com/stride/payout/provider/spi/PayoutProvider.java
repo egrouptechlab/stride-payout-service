@@ -29,7 +29,9 @@ public interface PayoutProvider {
 
     /**
      * Returns the immediate submission outcome. Throw {@link PreDispatchException} only when the
-     * request definitely was not sent; the coordinator may release that attempt for redelivery.
+     * request definitely was not sent and may be retried, or {@link ProviderValidationException}
+     * only for a definite local validation failure before submission. All other exceptions are
+     * treated as uncertain.
      */
     ProviderDispatchResult dispatch(PayoutProviderRequest command);
 }

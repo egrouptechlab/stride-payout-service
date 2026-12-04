@@ -8,6 +8,7 @@ import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.PreDispatchException;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
+import com.stride.payout.provider.spi.ProviderValidationException;
 import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.SettledPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
@@ -59,11 +60,19 @@ public class ImBankProvider implements PayoutProvider {
         if (!config.isEnabled()) {
             throw new PreDispatchException(new IllegalStateException("I&M payouts are disabled"));
         }
-        command.validate();
-        ImBankAccountSettings account = resolveAccount(command.getSourceIdentifier());
-        String reference = reference(command.getPayoutId(), command.getSourceIdentifier()).orElseThrow();
+        ImBankAccountSettings account;
+        String reference;
+        ImBankPayment payment;
         try {
-            ImBankReply reply = gateway.pay(account, reference, payments.create(command, account));
+            command.validate();
+            account = resolveAccount(command.getSourceIdentifier());
+            reference = reference(command.getPayoutId(), command.getSourceIdentifier()).orElseThrow();
+            payment = payments.create(command, account);
+        } catch (IllegalArgumentException invalid) {
+            throw new ProviderValidationException(invalid);
+        }
+        try {
+            ImBankReply reply = gateway.pay(account, reference, payment);
             log.info("[ImBank][Reply] I&M answered the payment request. payoutId={}, reference={}, "
                     + "httpStatus={}, responseCode={}",
                     command.getPayoutId(), reference, reply.getStatus(), reply.getResponseCode());

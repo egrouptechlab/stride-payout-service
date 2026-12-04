@@ -6,6 +6,7 @@ import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.PreDispatchException;
 import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
+import com.stride.payout.provider.spi.ProviderValidationException;
 import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.payout.service.callback.PayoutCallbackPersistenceService;
@@ -72,7 +73,7 @@ public class PayoutSender {
                     + "setup failed). No money moved; it can be tried again. payoutId={}, failure={}",
                     command.getPayoutId(), FailureSummary.of(unsent));
             throw new PayoutNotSentException(unsent);
-        } catch (IllegalArgumentException invalid) {
+        } catch (ProviderValidationException invalid) {
             log.warn("[Payout][Rejected] Payout FAILED with LOCAL_VALIDATION: the provider adapter refused it "
                     + "before sending. Check the account setup for this provider. payoutId={}, reason={}",
                     command.getPayoutId(), invalid.getMessage());

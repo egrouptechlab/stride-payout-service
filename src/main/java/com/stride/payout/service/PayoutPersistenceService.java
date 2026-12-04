@@ -5,12 +5,12 @@ import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.SettledPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 
-import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.dto.ResolvedCharge;
 import com.stride.payout.messaging.publish.PayoutOutcomePublisher;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.model.PayoutCharge;
+import com.stride.payout.model.PayoutLifecycle;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutAttemptState;
@@ -62,7 +62,7 @@ public class PayoutPersistenceService {
         applyRequestIdentity(payout, command);
         applyDestination(payout, command.getEvent(), command.getDestination());
         applyPaymentDetails(payout, command);
-        setStatus(payout, PayoutStatus.PENDING);
+        PayoutLifecycle.initialize(payout);
         return payouts.saveAndFlush(payout);
     }
 
@@ -161,10 +161,9 @@ public class PayoutPersistenceService {
         PayoutAttempt attempt = findAttemptForUpdate(attemptId);
         if (attempt.getState() != PayoutAttemptState.CALLING || !attempt.getStartedAt().isBefore(cutoff)) return;
         Payout payout = findPayoutForUpdate(attempt.getPayoutId());
-        attempt.setState(PayoutAttemptState.UNKNOWN);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.UNKNOWN);
         attempt.setResponseCode(STALE_CALL);
         attempt.setResponseDescription("No reply was recorded for this call");
-        setStatus(payout, PayoutStatus.UNKNOWN);
         ManualIntervention.report(payout.getId(), attempt.getProviderCode(),
                 attempt.getProviderCorrelationId(), "STALE_CALL");
     }
@@ -248,52 +247,43 @@ public class PayoutPersistenceService {
     }
 
     private void recordAccepted(Payout payout, PayoutAttempt attempt, AcceptedPayout accepted) {
-        attempt.setState(PayoutAttemptState.ACCEPTED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.ACCEPTED);
         attempt.setProviderCorrelationId(accepted.getProviderCorrelationId());
         payout.setProviderRequestId(accepted.getProviderCorrelationId());
         payout.setSubmittedAt(LocalDateTime.now(clock));
-        setStatus(payout, PayoutStatus.SUBMITTED);
         log.info("[Payout][Accepted] Provider accepted the request; money is not confirmed yet, waiting for "
                 + "the callback. payoutId={}, attemptId={}, reference={}",
                 payout.getId(), attempt.getId(), accepted.getProviderCorrelationId());
     }
 
     private void recordSettled(Payout payout, PayoutAttempt attempt, SettledPayout settled) {
-        attempt.setState(PayoutAttemptState.SETTLED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.SETTLED);
         attempt.setProviderTransactionId(settled.getProviderTransactionId());
         payout.setProviderTransactionId(settled.getProviderTransactionId());
         payout.setCompletedAt(LocalDateTime.now(clock));
-        setStatus(payout, PayoutStatus.SUCCESS);
         log.info("[Payout][Success] Provider confirmed payment; payout is SUCCESS. payoutId={}, attemptId={}",
                 payout.getId(), attempt.getId());
     }
 
     private void recordRejected(Payout payout, PayoutAttempt attempt, RejectedPayout rejected) {
-        attempt.setState(PayoutAttemptState.REJECTED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.REJECTED);
         attempt.setResponseCode(rejected.getCode());
         attempt.setResponseDescription(rejected.getDescription());
         payout.setResultCode(rejected.getCode());
         payout.setResultDescription(rejected.getDescription());
         payout.setCompletedAt(LocalDateTime.now(clock));
-        setStatus(payout, PayoutStatus.FAILED);
         log.warn("[Payout][Rejected] Payout is FAILED: the payment request was refused. Look up the code; the "
                 + "description is in payout_request.result_description. payoutId={}, attemptId={}, providerCode={}, code={}",
                 payout.getId(), attempt.getId(), attempt.getProviderCode(), rejected.getCode());
     }
 
     private void recordUnknown(Payout payout, PayoutAttempt attempt, UncertainPayout uncertain) {
-        attempt.setState(PayoutAttemptState.UNKNOWN);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.UNKNOWN);
         attempt.setResponseDescription(uncertain.getReason());
-        setStatus(payout, PayoutStatus.UNKNOWN);
         log.warn("[Payout][Unknown] Outcome unclear; payout is UNKNOWN and will not be resent until "
                 + "confirmed with the provider. payoutId={}, attemptId={}, providerCode={}, reason={}",
                 payout.getId(), attempt.getId(), attempt.getProviderCode(), uncertain.getReason());
         ManualIntervention.report(payout.getId(), attempt.getProviderCode(),
                 attempt.getProviderCorrelationId(), "OUTCOME_UNKNOWN");
-    }
-
-    private void setStatus(Payout payout, PayoutStatus status) {
-        payout.setStatus(status);
-        payout.setStatusDescription(status.description());
     }
 }

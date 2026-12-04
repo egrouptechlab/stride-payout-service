@@ -44,7 +44,7 @@ public class ChargeCalculator {
      */
     public ChargeCalculationResult calculate(BigDecimal amount, List<ChargeType> activeChargeTypes,
             List<MerchantServiceCharge> currentlyEffective, Map<Long, List<FeePlanTier>> tiersByFeePlanId) {
-        CalculationContext context = new CalculationContext(amount, indexByChargeType(currentlyEffective),
+        ChargeCalculationContext context = new ChargeCalculationContext(amount, indexByChargeType(currentlyEffective),
                 tiersByFeePlanId);
         List<ResolvedCharge> resolvedCharges = resolveCharges(activeChargeTypes, context);
         BigDecimal customerCharges = totalForPayer(resolvedCharges, PaidBy.CUSTOMER);
@@ -68,7 +68,7 @@ public class ChargeCalculator {
         return configuredByChargeTypeId;
     }
 
-    private List<ResolvedCharge> resolveCharges(List<ChargeType> activeChargeTypes, CalculationContext context) {
+    private List<ResolvedCharge> resolveCharges(List<ChargeType> activeChargeTypes, ChargeCalculationContext context) {
         List<ChargeType> sortedChargeTypes = new ArrayList<>(activeChargeTypes);
         sortedChargeTypes.sort(Comparator.comparing(ChargeType::getSortOrder));
         List<ResolvedCharge> resolvedCharges = new ArrayList<>();
@@ -83,7 +83,7 @@ public class ChargeCalculator {
         return resolvedCharges;
     }
 
-    private Optional<ResolvedCharge> resolveCharge(ChargeType chargeType, CalculationContext context) {
+    private Optional<ResolvedCharge> resolveCharge(ChargeType chargeType, ChargeCalculationContext context) {
         MerchantServiceCharge configured = context.configuredByChargeTypeId().get(chargeType.getId());
         if (!isApplicable(chargeType, configured)) return Optional.empty();
         return Optional.of(createResolvedCharge(chargeType, configured, context));
@@ -94,7 +94,7 @@ public class ChargeCalculator {
     }
 
     private ResolvedCharge createResolvedCharge(ChargeType chargeType, MerchantServiceCharge configured,
-            CalculationContext context) {
+            ChargeCalculationContext context) {
         Long feePlanId = configured == null ? chargeType.getDefaultFeePlanId() : configured.getFeePlanId();
         PaidBy paidBy = configured == null ? chargeType.getDefaultPaidBy() : configured.getPaidBy();
         BigDecimal base = calculationBase(chargeType, context.amount(), context.computedByChargeTypeId());
@@ -167,15 +167,4 @@ public class ChargeCalculator {
         return MoneyUtils.roundUpToTwoDecimals(computed);
     }
 
-    private record CalculationContext(
-            BigDecimal amount,
-            Map<Long, MerchantServiceCharge> configuredByChargeTypeId,
-            Map<Long, List<FeePlanTier>> tiersByFeePlanId,
-            Map<Long, BigDecimal> computedByChargeTypeId) {
-        private CalculationContext(BigDecimal amount,
-                Map<Long, MerchantServiceCharge> configuredByChargeTypeId,
-                Map<Long, List<FeePlanTier>> tiersByFeePlanId) {
-            this(amount, configuredByChargeTypeId, tiersByFeePlanId, new HashMap<>());
-        }
-    }
 }

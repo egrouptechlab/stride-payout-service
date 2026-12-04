@@ -13,6 +13,8 @@ import com.stride.payout.provider.spi.AcceptedPayout;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.PreDispatchException;
+import com.stride.payout.provider.spi.ProviderValidationException;
+import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.payout.service.callback.PayoutCallbackPersistenceService;
 import java.math.BigDecimal;
@@ -83,6 +85,26 @@ class PayoutSenderTest {
             doThrow(new IllegalStateException("db down")).when(persistence).record(any(), any(), any());
             Assertions.assertThatThrownBy(() -> sender.send(provider, prepared, request, 3L))
                     .isInstanceOf(IllegalStateException.class).isNotInstanceOf(PayoutNotSentException.class);
+        }
+
+        @Test
+        void anIllegalArgumentFromDispatchIsUncertain() {
+            when(provider.dispatch(request)).thenThrow(new IllegalArgumentException("bad response"));
+
+            sender.send(provider, prepared, request, 3L);
+
+            verify(persistence).record(5L, 7L, new UncertainPayout("provider call outcome unavailable"));
+        }
+
+        @Test
+        void explicitPreSubmissionValidationFailureIsRejected() {
+            when(provider.dispatch(request)).thenThrow(
+                    new ProviderValidationException(new IllegalArgumentException("invalid")));
+
+            sender.send(provider, prepared, request, 3L);
+
+            verify(persistence).record(5L, 7L,
+                    new RejectedPayout("LOCAL_VALIDATION", "Invalid payout request or configuration"));
         }
     }
 }

@@ -20,7 +20,10 @@ import com.stride.payout.provider.spi.PayoutProviderRegistry;
 import com.stride.payout.provider.spi.PayoutMethodRegistry;
 import com.stride.payout.provider.spi.PayoutRoute;
 import com.stride.payout.provider.safke.b2c.DarajaB2cMethodHandler;
+import com.stride.payout.provider.imbank.config.ImBankConfig;
+import com.stride.payout.provider.imbank.payout.ImBankMethodHandler;
 import com.stride.payout.provider.spi.ProviderDisabledException;
+import com.stride.payout.repository.BankRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutRepository;
@@ -94,7 +97,7 @@ class PayoutDispatchServiceTest {
     }
 
     private void existingPayout(BigDecimal customerCharges, BigDecimal merchantCharges) {
-        existingPayout(null, customerCharges, merchantCharges);
+        existingPayout(event.getPayoutId(), customerCharges, merchantCharges);
     }
 
     private void existingPayout(UUID publicId, BigDecimal customerCharges, BigDecimal merchantCharges) {
@@ -129,6 +132,7 @@ class PayoutDispatchServiceTest {
         requested.setAmount(new BigDecimal(amount));
         requested.setCurrency("KES");
         requested.setReference("invoice-1");
+        requested.setPayoutId(UUID.randomUUID());
         requested.setQuotedCustomerCharges(BigDecimal.ZERO);
         requested.setQuotedMerchantCharges(BigDecimal.ZERO);
         return requested;
@@ -162,6 +166,15 @@ class PayoutDispatchServiceTest {
     @Nested
     @DisplayName("A fractional amount, a method the provider does not support or a disabled provider is refused before anything is saved")
     class Refusals {
+        @Test
+        void creationRequiresFundingDetailsEvenWhenCalledOutsideTheController() {
+            event.setQuotedMerchantCharges(null);
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("payoutId and quoted charges");
+            verifyNoInteractions(persistence, worker);
+        }
+
         @Test
         void fractionalAmountIsRejectedBeforePersistence() {
             var invalid = request("origin-2", "100.01");
@@ -211,6 +224,7 @@ class PayoutDispatchServiceTest {
             prepareNewRequest();
             Payout payout = new Payout();
             payout.setId(5L);
+            payout.setPublicId(event.getPayoutId());
             payout.setAmount(new BigDecimal("100.00"));
             payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
             PayoutAttempt attempt = new PayoutAttempt();
@@ -229,6 +243,74 @@ class PayoutDispatchServiceTest {
             service().accept(event);
 
             verify(worker).dispatchNow(7L);
+        }
+
+        @Test
+        void concurrentReplayWithDifferentPayoutIdIsRejected() {
+            prepareNewRequest();
+            event.setPayoutId(UUID.randomUUID());
+            Payout payout = new Payout();
+            payout.setId(5L);
+            payout.setPublicId(UUID.randomUUID());
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setSourceAccountId(3L);
+            attempt.setProviderCode("SAF_KE");
+            PayoutAccount account = new PayoutAccount();
+            account.setIdentifier("600000");
+            account.setAccountType("B2C_SHORTCODE");
+            when(persistence.create(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
+            when(accounts.findById(3L)).thenReturn(Optional.of(account));
+
+            assertThatThrownBy(() -> service().accept(event))
+                    .isInstanceOf(PayoutRequestConflictException.class)
+                    .extracting("code").isEqualTo("PAYOUT_ID_CONFLICT");
+            verifyNoInteractions(worker);
+        }
+
+        @Test
+        void replayOfBankPayoutDoesNotRecheckCurrentBankOrSourceConfiguration() {
+            UUID id = UUID.randomUUID();
+            event.setPayoutId(id);
+            event.setMethod("pesalink");
+            event.setRecipientIdentifier("2044699985");
+            event.setRecipientName("Jane");
+            event.setBankCode("1");
+            Payout payout = new Payout();
+            payout.setId(5L);
+            payout.setPublicId(id);
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setCustomerCharges(BigDecimal.ZERO);
+            payout.setMerchantCharges(BigDecimal.ZERO);
+            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event,
+                    com.stride.payout.provider.spi.PayoutDestination.builder()
+                            .recipientIdentifier("2044699985").destinationType("BANK_ACCOUNT")
+                            .purpose("BUSINESS").bankCode("01").build()));
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setSourceAccountId(3L);
+            attempt.setProviderCode("IM_KE");
+            PayoutAccount account = new PayoutAccount();
+            account.setIdentifier("no-longer-configured");
+            account.setAccountType("BANK_ACCOUNT");
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(1L, "origin-1"))
+                    .thenReturn(Optional.of(payout));
+            when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
+            when(accounts.findById(3L)).thenReturn(Optional.of(account));
+            BankRepository banks = mock(BankRepository.class);
+            PayoutDispatchService dispatch = new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
+                    charges, persistence, payouts, attempts, accounts, new PayoutProviderRegistry(List.of()),
+                    new PayoutMethodRegistry(List.of(new ImBankMethodHandler(new ImBankConfig(), banks))), worker);
+
+            dispatch.accept(event);
+
+            verify(worker).dispatchNow(7L);
+            verifyNoInteractions(banks, eligibility, charges);
         }
 
         @Test
@@ -270,6 +352,7 @@ class PayoutDispatchServiceTest {
             prepareNewRequest();
             Payout payout = new Payout();
             payout.setId(5L);
+            payout.setPublicId(event.getPayoutId());
             payout.setAmount(new BigDecimal("100.00"));
             payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
             PayoutAttempt attempt = new PayoutAttempt();

@@ -11,8 +11,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 
 /**
  * Keeps provider access tokens in memory per source account and refreshes each one shortly before
@@ -102,10 +100,4 @@ public class AccessTokenCache {
         return account == null || account.length() <= 4 ? "****" : "****" + account.substring(account.length() - 4);
     }
 
-    @Getter
-    @RequiredArgsConstructor
-    private static final class CachedToken {
-        private final String value;
-        private final Instant refreshAt;
-    }
 }

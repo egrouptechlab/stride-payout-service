@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.stride.payout.config.PayoutOutboxSettings;
 import com.stride.payout.service.ManualIntervention;
+import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.data.jpa.repository.Lock;
 
 class PayoutOutboxStateTest {
     private static final LocalDateTime NOW = LocalDateTime.parse("2026-11-25T12:00:00");
@@ -33,8 +35,16 @@ class PayoutOutboxStateTest {
         row.setEventType("finance.payout.result.v1");
         row.setBusinessKey("payout-7:SUCCESS");
         row.setAttemptCount(attempts);
-        when(repository.findById(7L)).thenReturn(Optional.of(row));
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(row));
         return row;
+    }
+
+    @Test
+    void stateUpdatesReadTheOutboxRowUnderAWriteLock() throws NoSuchMethodException {
+        Lock lock = PayoutOutboxRepository.class.getMethod("findByIdForUpdate", Long.class)
+                .getAnnotation(Lock.class);
+        assertThat(lock).isNotNull();
+        assertThat(lock.value()).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Nested
@@ -79,6 +89,17 @@ class PayoutOutboxStateTest {
 
             assertThat(row.getAttemptCount()).isEqualTo(1);
             assertThat(row.getLastError()).isNull();
+        }
+
+        @Test
+        void aRepeatedConfirmationDoesNotChangeTheDeliveredRow() {
+            PayoutOutboxEvent row = row(1);
+            row.setPublishedAt(NOW.minusMinutes(1));
+
+            state.confirmed(7L);
+
+            assertThat(row.getAttemptCount()).isEqualTo(1);
+            assertThat(row.getPublishedAt()).isEqualTo(NOW.minusMinutes(1));
         }
     }
 }

@@ -6,6 +6,7 @@ import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.PreDispatchException;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
+import com.stride.payout.provider.spi.ProviderValidationException;
 import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.shared.util.FailureSummary;
@@ -49,8 +50,14 @@ public class DarajaB2cProvider implements PayoutProvider {
         if (!enabled) {
             throw new PreDispatchException(new IllegalStateException("Daraja B2C payouts are disabled"));
         }
-        DarajaB2cAccount account = accounts.resolve(command.getSourceIdentifier());
-        DarajaB2cRequest request = payloads.create(command, account);
+        DarajaB2cAccount account;
+        DarajaB2cRequest request;
+        try {
+            account = accounts.resolve(command.getSourceIdentifier());
+            request = payloads.create(command, account);
+        } catch (IllegalArgumentException invalid) {
+            throw new ProviderValidationException(invalid);
+        }
         try {
             DarajaB2cAck acknowledgement = gateway.submit(request, account);
             log.info("[Daraja][Reply] Daraja acknowledged the request (responseCode 0 means queued, not paid). "

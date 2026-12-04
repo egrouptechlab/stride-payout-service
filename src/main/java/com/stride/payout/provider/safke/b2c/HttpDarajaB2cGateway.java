@@ -43,7 +43,9 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
     @Override
     public DarajaB2cAck submit(DarajaB2cRequest request, DarajaB2cAccount account) {
         var configured = properties.findByShortcode(account.getShortcode());
-        if (configured == null) throw new IllegalArgumentException("no Daraja account configured for source");
+        if (configured == null) {
+            throw new PreDispatchException(new IllegalStateException("no Daraja account configured for source"));
+        }
         validateConnectionSettings(configured);
         String accessToken = tokens.get(account.getShortcode(), () -> requestToken(configured));
         return submitRequest(request, account.getShortcode(), accessToken);

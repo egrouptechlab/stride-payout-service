@@ -1,10 +1,10 @@
 package com.stride.payout.service;
 
 import com.stride.payout.config.PayoutDispatchSettings;
-import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.messaging.publish.PayoutOutcomePublisher;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.model.PayoutLifecycle;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -86,11 +86,9 @@ public class PayoutDeferralService {
 
     private void fail(PayoutAttempt attempt, LocalDateTime now) {
         Payout payout = payouts.findByIdForUpdate(attempt.getPayoutId()).orElseThrow();
-        attempt.setState(PayoutAttemptState.REJECTED);
+        PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.REJECTED);
         attempt.setResponseCode(NOT_SENT);
         attempt.setRespondedAt(now);
-        payout.setStatus(PayoutStatus.FAILED);
-        payout.setStatusDescription(PayoutStatus.FAILED.description());
         payout.setResultCode(NOT_SENT);
         payout.setResultDescription("The payout could not be sent");
         payout.setCompletedAt(now);

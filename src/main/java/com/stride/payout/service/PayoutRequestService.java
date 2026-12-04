@@ -20,7 +20,6 @@ import com.stride.payout.repository.PayoutRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -75,7 +74,7 @@ public class PayoutRequestService {
 
     private PayoutRequestedEvent buildNewRequestEvent(Long organisationId, Merchant merchant, CreatePayoutRequest request) {
         requireMerchantCreationEnabled(organisationId, request);
-        PreparedRequest prepared = prepareFor(merchant, request);
+        PreparedPayoutRequest prepared = prepareFor(merchant, request);
         return toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request);
     }
 
@@ -113,7 +112,7 @@ public class PayoutRequestService {
      * from a brand-new request before it holds any funds.
      */
     public PayoutQuoteResponse quote(Long organisationId, CreatePayoutRequest request) {
-        PreparedRequest prepared = prepareRequest(organisationId, request);
+        PreparedPayoutRequest prepared = prepareRequest(organisationId, request);
         Merchant merchant = prepared.getMerchant();
         MerchantService service = prepared.getService();
         Long payoutAccountId = prepared.getPayoutAccountId();
@@ -126,7 +125,7 @@ public class PayoutRequestService {
     }
 
     private PayoutQuoteResponse buildQuoteResponse(Long organisationId, CreatePayoutRequest request,
-            PreparedRequest prepared, ChargeCalculationResult chargeResult, UUID existingPayoutId) {
+            PreparedPayoutRequest prepared, ChargeCalculationResult chargeResult, UUID existingPayoutId) {
         return PayoutQuoteResponse.builder()
                 .organisationId(organisationId)
                 .merchantId(prepared.getMerchant().getId())
@@ -143,18 +142,18 @@ public class PayoutRequestService {
     }
 
     /** Applies a new request's pre-checks and resolves the merchant, service, and payout account. */
-    private PreparedRequest prepareRequest(Long organisationId, CreatePayoutRequest request) {
+    private PreparedPayoutRequest prepareRequest(Long organisationId, CreatePayoutRequest request) {
         requireMerchantCreationEnabled(organisationId, request);
         requireNotReservedReference(organisationId, request);
         return prepareFor(resolveMerchant(organisationId, request), request);
     }
 
     /** Resolves the service code and payout account identifier against the merchant's current setup. */
-    private PreparedRequest prepareFor(Merchant merchant, CreatePayoutRequest request) {
+    private PreparedPayoutRequest prepareFor(Merchant merchant, CreatePayoutRequest request) {
         var service = services.findByMerchantIdAndServiceCode(merchant.getId(), request.getServiceCode())
                 .orElseThrow(() -> createUnknownServiceException(merchant, request));
         Long payoutAccountId = resolvePayoutAccountId(merchant, request);
-        return new PreparedRequest(merchant, service, payoutAccountId);
+        return new PreparedPayoutRequest(merchant, service, payoutAccountId);
     }
 
     private void requireMerchantCreationEnabled(Long organisationId, CreatePayoutRequest request) {
@@ -249,12 +248,4 @@ public class PayoutRequestService {
         return new PayoutRequestResponse(payout.getPublicId(), payout.getMerchantTransactionReference(), payout.getStatus());
     }
 
-    /** Merchant, service, and payout account resolved from the caller's claim and request. */
-    @Getter
-    @RequiredArgsConstructor
-    private static class PreparedRequest {
-        private final Merchant merchant;
-        private final MerchantService service;
-        private final Long payoutAccountId;
-    }
 }

@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -75,6 +74,7 @@ public class PayoutDispatchService {
     /** Validates and then creates the payout, or reuses the one already saved for this request. */
     private PayoutDispatchPlan prepare(PayoutRequestedEvent event) {
         return executeWithValidationLogging(event, () -> {
+            validator.validateFunding(event);
             PricedPayoutRequest priced = priceRequest(event);
             return priced.getReplay() == null ? create(priced) : prepareReplay(priced);
         });
@@ -125,7 +125,8 @@ public class PayoutDispatchService {
         PayoutReplay replay = loadReplay(event);
         PayoutRoute route = replay == null ? eligibility.resolve(event) : buildReplayRoute(replay);
         if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()));
-        PayoutDestination destination = prepareDestination(event, route);
+        PayoutDestination destination = replay == null
+                ? prepareDestination(event, route) : prepareReplayDestination(event, route);
         byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
         ChargeCalculationResult chargeResult = replay == null
                 ? priceNewRequest(event, route)
@@ -146,6 +147,11 @@ public class PayoutDispatchService {
     private PayoutDestination prepareDestination(PayoutRequestedEvent event, PayoutRoute route) {
         return methods.require(route.getProviderCode(), event.getMethod())
                 .prepare(buildMethodRequest(event), route);
+    }
+
+    private PayoutDestination prepareReplayDestination(PayoutRequestedEvent event, PayoutRoute route) {
+        return methods.require(route.getProviderCode(), event.getMethod())
+                .prepareReplay(buildMethodRequest(event));
     }
 
     private PayoutMethodRequest buildMethodRequest(PayoutRequestedEvent event) {
@@ -216,7 +222,8 @@ public class PayoutDispatchService {
             DataIntegrityViolationException collision) {
         PayoutReplay existing = loadReplay(event);
         if (existing == null) throw collision;
-        PayoutDestination destination = prepareDestination(event, buildReplayRoute(existing));
+        requirePayoutIdMatches(existing, event);
+        PayoutDestination destination = prepareReplayDestination(event, buildReplayRoute(existing));
         byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
         ChargeCalculationResult chargeResult = loadReplayCharges(existing, fingerprint);
         PreparedPayout prepared = buildPreparedReplay(existing, chargeResult);
@@ -272,19 +279,4 @@ public class PayoutDispatchService {
                 payout.getAmount().subtract(customerCharges));
     }
 
-    /**
-     * Validated route, destination and price for one request, saved by {@code create} or
-     * returned as-is by {@code quote}. {@code replay} is set only when the origin reference was
-     * already used; its fingerprint has already been checked against this request.
-     */
-    @Getter
-    @RequiredArgsConstructor
-    private static class PricedPayoutRequest {
-        private final PayoutRequestedEvent event;
-        private final PayoutReplay replay;
-        private final PayoutDestination destination;
-        private final byte[] fingerprint;
-        private final PayoutRoute route;
-        private final ChargeCalculationResult chargeResult;
-    }
 }

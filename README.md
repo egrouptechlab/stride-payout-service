@@ -1,6 +1,11 @@
 # Stride Payout Service
 
-Spring Boot 3.5 service for approved B2C payouts. Safaricom Daraja is the first provider. Each new payout method registers a `PayoutMethodHandler` for its provider code and method name. The handler validates its source account, currency, and recipient, then supplies the destination details stored with the payout. A new provider also implements `PayoutProvider` for submission and its own callback handling for settlement. Payout Service does not own a wallet.
+Spring Boot 3.5 service for approved B2C payouts. Safaricom Daraja is the first provider. Each new payout method registers a `PayoutMethodHandler` for its provider code and method name. The handler validates its source account, currency, and recipient, then supplies the destination details stored with the payout; replay normalization must not depend on current account or bank eligibility. A new provider also implements `PayoutProvider` for submission and its own callback handling for settlement. Only an explicit `ProviderValidationException` raised before submission represents a definite local validation failure; other unexpected dispatch exceptions remain uncertain. Payout Service does not own a wallet.
+
+The shared destination snapshot currently supports a normalized recipient, destination type,
+delivery method, purpose, optional bank and account reference. A provider needing additional
+durable submission attributes requires an explicit schema and snapshot design; it cannot safely
+reconstruct those attributes from changing provider configuration.
 
 ## Request entry points
 
@@ -20,7 +25,7 @@ Payout Service resolves active mandatory charge types and effective merchant-ser
 
 There is deliberately no scheduled retry or reset for stale `CALLING` attempts. Operators should identify attempts whose `state = 'CALLING'` and `started_at` is older than the provider's documented response window, then reconcile each with the provider using its correlation/request identifiers and payout account. Do not reset the attempt or resubmit while provider settlement is uncertain; resolve it only through the approved operations process after provider evidence establishes whether funds moved. An amount-mismatched success callback is retained as `UNKNOWN` with reason `AMOUNT_MISMATCH`; subsequent callbacks are retained but cannot resolve it automatically. It requires manual reconciliation.
 
-Terminal events are written to `payout_outbox_event` in the payout transaction and relayed after broker confirmation. Consumers must deduplicate by the stable event key because delivery is at least once.
+Terminal events are written to `payout_outbox_event` in the payout transaction and relayed after broker confirmation. Outbox state updates lock the row, but immediate delivery and polling on multiple instances can still publish the same event concurrently. Consumers must deduplicate by the stable event key because delivery is at least once.
 
 ## Configuration and schema
 
