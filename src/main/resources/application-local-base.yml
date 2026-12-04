@@ -44,9 +44,11 @@ spring:
 
 # Service integrations and processing policy.
 app:
-  # Finance service endpoint and shared API token.
-  finance:
-    base-url: ${FINANCE_BASE_URL:http://localhost:8086}
+  # The shared secret Finance sends in X-Payout-Service-Token. Payout never calls Finance, and /payout/**
+  # is closed to everyone while this is blank. Use the same value as Finance's PAYOUT_SERVICE_TOKEN.
+  auth:
+    finance:
+      token: ${PAYOUT_SERVICE_TOKEN:}
   # I&M Payment Gateway. Disabled by default; credentials come only from the environment.
   providers:
     im-ke:
@@ -85,14 +87,4 @@ app:
             dead-letter-exchange: ${PAYOUT_NOTIFICATION_DLX:notification.payout-results.v1.dlx}
             dead-letter-queue: ${PAYOUT_NOTIFICATION_DLQ:notification.payout-results.v1.dlq}
             dead-letter-routing-key: notification.payout-results.v1.dlx-key
-      payout:
-        name: ${PAYOUT_EXCHANGE:payout}
-        queues:
-          collection-results:
-            name: ${PAYOUT_COLLECTION_RESULTS_QUEUE:psp.payout.payouts.v1}
-            routing-key: ${PAYOUT_COLLECTION_RESULTS_ROUTING_KEY:payout.result_reported}
-            event-types: [ payout.result_reported ]
-            dead-letter-exchange: ${PAYOUT_COLLECTION_RESULTS_DLX:psp.payout.payouts.v1.dlx}
-            dead-letter-queue: ${PAYOUT_COLLECTION_RESULTS_DLQ:psp.payout.payouts.v1.dlq}
-            dead-letter-routing-key: ${PAYOUT_COLLECTION_RESULTS_DLX_ROUTING_KEY:psp.payout.payouts.v1.dlx-key}
 
