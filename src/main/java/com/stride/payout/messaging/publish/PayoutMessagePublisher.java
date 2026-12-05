@@ -10,18 +10,23 @@ import com.stride.shared.util.FailureSummary;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 /**
- * Publishes saved outbox rows to RabbitMQ and marks those the broker confirms. Every row goes out
+ * Publishes saved outbox rows to RabbitMQ and marks those the broker routed to a queue and confirmed.
+ * Every send is {@code mandatory}, so a row no queue is bound for comes back unroutable and stays
+ * queued to retry instead of being confirmed and dropped. Every row goes out
  * in the shared cross-service envelope ({@code {"eventId", "event", "payload": {"data"}}}), the same
  * shape every other app publishing to these queues uses, so a consumer never special-cases which
  * service an event came from.
@@ -34,6 +39,7 @@ public class PayoutMessagePublisher {
     private static final int BATCH_SIZE = 100;
     private static final String EVENT_TYPE_HEADER = "event_type";
     private static final String EVENT_ID_HEADER = "event_id";
+    private static final String UNROUTABLE = "unroutable: no queue bound for the routing key";
 
     private final RabbitTemplate rabbitTemplate;
     private final EventQueueFinder eventQueueFinder;
@@ -66,11 +72,21 @@ public class PayoutMessagePublisher {
         try {
             RabbitDestination destination = eventQueueFinder.findQueueFor(row.getEventType())
                     .orElseThrow(() -> new IllegalStateException("no configured event destination"));
-            if (!sendAndAwaitConfirmation(row, destination)) {
+            CorrelationData correlation = send(row, destination);
+            if (!isConfirmed(correlation)) {
                 state.failed(row.getId(), "broker confirm unavailable");
                 log.warn("[PayoutOutbox] RabbitMQ did not confirm the result event; it stays queued and will be "
                         + "retried. eventType={}, eventId={}, businessKey={}",
                         row.getEventType(), row.getEventId(), row.getBusinessKey());
+                return;
+            }
+            // The broker sets any return on the correlation before it confirms.
+            if (correlation.getReturned() != null) {
+                state.failed(row.getId(), UNROUTABLE);
+                log.error("[PayoutOutbox] No queue is bound for the result event; it stays queued and will be "
+                        + "retried. Check the consumer's queue and the routing key. eventType={}, eventId={}, "
+                        + "businessKey={}, exchange={}, routingKey={}", row.getEventType(), row.getEventId(),
+                        row.getBusinessKey(), destination.getExchange(), destination.getRoutingKey());
                 return;
             }
             state.confirmed(row.getId());
@@ -86,13 +102,20 @@ public class PayoutMessagePublisher {
         }
     }
 
-    private boolean sendAndAwaitConfirmation(PayoutOutboxEvent row, RabbitDestination destination)
+    /** Sends the row as a mandatory message correlated by its event ID, so its confirm and any return come back on it. */
+    private CorrelationData send(PayoutOutboxEvent row, RabbitDestination destination)
             throws JsonProcessingException {
-        Message message = envelopeMessage(row);
-        return Boolean.TRUE.equals(rabbitTemplate.invoke(operations -> {
-            operations.send(destination.getExchange(), destination.getRoutingKey(), message);
-            return operations.waitForConfirms(CONFIRM_TIMEOUT_MS);
-        }));
+        CorrelationData correlation = new CorrelationData(row.getEventId());
+        rabbitTemplate.send(destination.getExchange(), destination.getRoutingKey(), envelopeMessage(row), correlation);
+        return correlation;
+    }
+
+    private static boolean isConfirmed(CorrelationData correlation) throws Exception {
+        try {
+            return correlation.getFuture().get(CONFIRM_TIMEOUT_MS, TimeUnit.MILLISECONDS).isAck();
+        } catch (TimeoutException noConfirm) {
+            return false;
+        }
     }
 
     /**
