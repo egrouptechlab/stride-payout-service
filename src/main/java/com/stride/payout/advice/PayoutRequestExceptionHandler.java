@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.stride.payout.controller.PayoutRequestController;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.provider.spi.ProviderDisabledException;
+import com.stride.platform.controller.PayoutRetryController;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -13,11 +14,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Maps merchant payout request validation failures to HTTP 400, and a disabled provider to 503.
- * Its scope is the
- * merchant controller; provider callback failures retain their own delivery behavior.
+ * Its scope is the merchant controller and the ops retry controller, both of which run requests
+ * through the same create/quote pipeline; provider callback failures retain their own delivery
+ * behavior.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = PayoutRequestController.class)
+@RestControllerAdvice(assignableTypes = {PayoutRequestController.class, PayoutRetryController.class})
 @Slf4j
 public class PayoutRequestExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
