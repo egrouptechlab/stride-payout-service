@@ -44,8 +44,6 @@ services:
       RABBITMQ_HOST: ${RABBITMQ_HOST:?RABBITMQ_HOST must be set}
       RABBITMQ_PORT: ${RABBITMQ_PORT:?RABBITMQ_PORT must be set}
       RABBITMQ_SSL_ENABLED: ${RABBITMQ_SSL_ENABLED:?RABBITMQ_SSL_ENABLED must be set}
-      # Shared secret Finance sends on /payout/** (same value as Finance's PAYOUT_SERVICE_TOKEN)
-      PAYOUT_SERVICE_TOKEN: ${PAYOUT_SERVICE_TOKEN:?PAYOUT_SERVICE_TOKEN must be set}
       # M-Pesa Daraja B2C (DARAJA_B2C_ENABLED=false keeps it off; the rest may then be empty)
       DARAJA_B2C_ENABLED: ${DARAJA_B2C_ENABLED:?DARAJA_B2C_ENABLED must be set}
       DARAJA_BASE_URL: ${DARAJA_BASE_URL:?DARAJA_BASE_URL must be set}
@@ -85,6 +83,8 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:?RABBITMQ_VHOST must be set}
       # Auth
       DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?DASHBOARD_API_KEY must be set}
+      # Shared secret Finance sends on /payout/** as X-Payout-Service-Token (same value as Finance's PAYOUT_SERVICE_TOKEN)
+      PAYOUT_SERVICE_TOKEN: ${PAYOUT_SERVICE_TOKEN:?PAYOUT_SERVICE_TOKEN must be set}
       AUTH_SIGNED_CLAIMS_PUBLIC_KEY: ${AUTH_SIGNED_CLAIMS_PUBLIC_KEY:-}
       # M-Pesa Daraja B2C
       DARAJA_B2C_CONSUMER_KEY: ${DARAJA_B2C_CONSUMER_KEY:-}
