@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Publishes saved outbox rows to RabbitMQ and marks those the broker confirms. Every row goes out
- * in the shared cross-service envelope ({@code {"ref", "event", "payload": {"data"}}}), the same
+ * in the shared cross-service envelope ({@code {"eventId", "event", "payload": {"data"}}}), the same
  * shape every other app publishing to these queues uses, so a consumer never special-cases which
  * service an event came from.
  */
@@ -96,12 +96,14 @@ public class PayoutMessagePublisher {
     }
 
     /**
-     * The shared cross-service envelope: {@code ref} is the stable event ID (same on every retry,
-     * so a consumer dedupes on it) and {@code data} is the stored payload unchanged.
+     * The shared cross-service envelope: {@code eventId} is the stable event ID (same on every retry,
+     * so a consumer dedupes on it) and {@code data} is the stored payload unchanged. {@code ref} carries
+     * the same value for one more release, for consumers still reading the old name, and is then dropped.
      */
     private Message envelopeMessage(PayoutOutboxEvent row) throws JsonProcessingException {
         ObjectNode envelope = json.createObjectNode();
-        envelope.put("ref", row.getEventId());
+        envelope.put("eventId", row.getEventId());
+        envelope.put("ref", row.getEventId());   // deprecated alias of eventId; remove after one release
         envelope.put("event", row.getEventType());
         envelope.putObject("payload").set("data", json.readTree(row.getPayload()));
         MessageProperties properties = new MessageProperties();
