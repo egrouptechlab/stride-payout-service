@@ -109,7 +109,7 @@ class PayoutDispatchServiceTest {
         payout.setAmount(new BigDecimal("100.00"));
         payout.setCustomerCharges(customerCharges);
         payout.setMerchantCharges(merchantCharges);
-        payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+        payout.setRequestSha256(PayoutRequestFingerprint.computeFingerprint(event, "+254712345678"));
         PayoutAttempt attempt = new PayoutAttempt();
         attempt.setId(7L);
         attempt.setSourceAccountId(3L);
@@ -238,7 +238,7 @@ class PayoutDispatchServiceTest {
             payout.setId(5L);
             payout.setPublicId(event.getPayoutId());
             payout.setAmount(new BigDecimal("100.00"));
-            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            payout.setRequestSha256(PayoutRequestFingerprint.computeFingerprint(event, "+254712345678"));
             PayoutAttempt attempt = new PayoutAttempt();
             attempt.setId(7L);
             attempt.setSourceAccountId(3L);
@@ -265,7 +265,7 @@ class PayoutDispatchServiceTest {
             payout.setId(5L);
             payout.setPublicId(UUID.randomUUID());
             payout.setAmount(new BigDecimal("100.00"));
-            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            payout.setRequestSha256(PayoutRequestFingerprint.computeFingerprint(event, "+254712345678"));
             PayoutAttempt attempt = new PayoutAttempt();
             attempt.setId(7L);
             attempt.setSourceAccountId(3L);
@@ -299,7 +299,7 @@ class PayoutDispatchServiceTest {
             payout.setAmount(new BigDecimal("100.00"));
             payout.setCustomerCharges(BigDecimal.ZERO);
             payout.setMerchantCharges(BigDecimal.ZERO);
-            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event,
+            payout.setRequestSha256(PayoutRequestFingerprint.computeFingerprint(event,
                     com.stride.payout.provider.spi.PayoutDestination.builder()
                             .recipientIdentifier("2044699985").destinationType("BANK_ACCOUNT")
                             .purpose("BUSINESS").bankCode("01").build()));
@@ -378,7 +378,7 @@ class PayoutDispatchServiceTest {
             payout.setId(5L);
             payout.setPublicId(event.getPayoutId());
             payout.setAmount(new BigDecimal("100.00"));
-            payout.setRequestSha256(PayoutRequestFingerprint.fingerprint(event, "+254712345678"));
+            payout.setRequestSha256(PayoutRequestFingerprint.computeFingerprint(event, "+254712345678"));
             PayoutAttempt attempt = new PayoutAttempt();
             attempt.setId(7L);
             attempt.setSourceAccountId(3L);

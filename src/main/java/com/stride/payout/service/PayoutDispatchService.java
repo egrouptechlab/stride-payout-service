@@ -57,7 +57,7 @@ public class PayoutDispatchService {
      * @throws ProviderDisabledException if a new payout's provider is switched off
      */
     public void accept(PayoutRequestedEvent event) {
-        worker.dispatchNow(prepare(event).getPrepared().getAttemptId());
+        worker.dispatchNow(prepareDispatchPlan(event).getPrepared().getAttemptId());
     }
 
     /**
@@ -73,11 +73,11 @@ public class PayoutDispatchService {
     }
 
     /** Validates and then creates the payout, or reuses the one already saved for this request. */
-    private PayoutDispatchPlan prepare(PayoutRequestedEvent event) {
+    private PayoutDispatchPlan prepareDispatchPlan(PayoutRequestedEvent event) {
         return executeWithValidationLogging(event, () -> {
             validator.validateFunding(event);
             PricedPayoutRequest priced = priceRequest(event);
-            return priced.getReplay() == null ? create(priced) : prepareReplay(priced);
+            return priced.getReplay() == null ? create(priced) : preparePayoutReplay(priced);
         });
     }
 
@@ -86,7 +86,7 @@ public class PayoutDispatchService {
      * different payout ID than the one actually stored is refused: Finance's reservation and this
      * service's record would otherwise disagree about which payout the caller is replaying.
      */
-    private PayoutDispatchPlan prepareReplay(PricedPayoutRequest priced) {
+    private PayoutDispatchPlan preparePayoutReplay(PricedPayoutRequest priced) {
         requirePayoutIdMatches(priced.getReplay(), priced.getEvent());
         return new PayoutDispatchPlan(
                 buildPreparedReplay(priced.getReplay(), priced.getChargeResult()), priced.getDestination());
@@ -118,7 +118,7 @@ public class PayoutDispatchService {
 
     /**
      * Validates the request, resolves its route and destination, and prices it, without saving
-     * anything. Shared by {@link #prepare} and {@link #quote} so the two cannot price a request
+     * anything. Shared by {@link #prepareDispatchPlan} and {@link #quote} so the two cannot price a request
      * differently.
      */
     private PricedPayoutRequest priceRequest(PayoutRequestedEvent event) {
@@ -128,7 +128,7 @@ public class PayoutDispatchService {
         if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()), event.getType());
         PayoutDestination destination = replay == null
                 ? prepareDestination(event, route) : prepareReplayDestination(event, route);
-        byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
+        byte[] fingerprint = PayoutRequestFingerprint.computeFingerprint(event, destination);
         ChargeCalculationResult chargeResult = replay == null
                 ? priceNewRequest(event, route)
                 : loadReplayCharges(replay, fingerprint);
@@ -147,12 +147,12 @@ public class PayoutDispatchService {
 
     private PayoutDestination prepareDestination(PayoutRequestedEvent event, PayoutRoute route) {
         return methods.require(route.getProviderCode(), event.getMethod())
-                .prepare(buildMethodRequest(event), route);
+                .prepareDestination(buildMethodRequest(event), route);
     }
 
     private PayoutDestination prepareReplayDestination(PayoutRequestedEvent event, PayoutRoute route) {
         return methods.require(route.getProviderCode(), event.getMethod())
-                .prepareReplay(buildMethodRequest(event));
+                .prepareReplayDestination(buildMethodRequest(event));
     }
 
     private PayoutMethodRequest buildMethodRequest(PayoutRequestedEvent event) {
@@ -194,19 +194,24 @@ public class PayoutDispatchService {
 
     /** Resolves and validates the charges for a request not yet saved. */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
-        ChargeCalculationResult chargeResult;
-        if (event.getType() == PayoutType.REVERSAL) {
-            chargeResult = ChargeCalculationResult.builder()
-                    .customerCharges(BigDecimal.ZERO)
-                    .merchantCharges(BigDecimal.ZERO)
-                    .resolvedCharges(List.of())
-                    .build();
-        } else {
-            providers.require(route.getProviderCode());
-            chargeResult = charges.resolve(event.getMerchantServiceId(), event.getAmount());
-        }
+        ChargeCalculationResult chargeResult = event.getType() == PayoutType.REVERSAL
+                ? zeroChargesForReversal() : resolveCharges(event, route);
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
+    }
+
+    /** A reversal moves money back at no charge; it never consults the fee resolver. */
+    private ChargeCalculationResult zeroChargesForReversal() {
+        return ChargeCalculationResult.builder()
+                .customerCharges(BigDecimal.ZERO)
+                .merchantCharges(BigDecimal.ZERO)
+                .resolvedCharges(List.of())
+                .build();
+    }
+
+    private ChargeCalculationResult resolveCharges(PayoutRequestedEvent event, PayoutRoute route) {
+        providers.require(route.getProviderCode());
+        return charges.resolve(event.getMerchantServiceId(), event.getAmount());
     }
 
     private void requireRecipientAmount(PayoutRequestedEvent event, ChargeCalculationResult chargeResult) {
@@ -235,7 +240,7 @@ public class PayoutDispatchService {
         if (existing == null) throw collision;
         requirePayoutIdMatches(existing, event);
         PayoutDestination destination = prepareReplayDestination(event, buildReplayRoute(existing));
-        byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
+        byte[] fingerprint = PayoutRequestFingerprint.computeFingerprint(event, destination);
         ChargeCalculationResult chargeResult = loadReplayCharges(existing, fingerprint);
         PreparedPayout prepared = buildPreparedReplay(existing, chargeResult);
         LogContext.putPayoutId(prepared.getPayoutId());
