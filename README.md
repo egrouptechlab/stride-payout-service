@@ -70,6 +70,18 @@ merchant API answers 503 for new or unsent payouts, queued requests are tried fi
 dead-lettered, and callbacks for payouts already sent are still processed. Daraja settings are
 validated at startup only when it is on. It does not affect M-PESA payouts sent through I&M.
 
+### Reversing an M-Pesa receipt
+
+`POST /payout`/`POST /payout/quote` with `type: "REVERSAL"` calls Daraja's `TransactionReversal`
+instead of sending an ordinary B2C payout. `accountReference` must be set to the original M-Pesa
+receipt (`TransactionID`) being reversed; it is forwarded to Daraja and is required, non-blank, and
+at most 20 characters — a reversal with none is refused before anything is saved. A reversal always
+prices at zero customer and merchant charges, bypassing the merchant's fee plan entirely, so the
+full original amount is reversed. `app.providers.saf-ke.reversal-enabled` gates reversals
+independently of `b2c-enabled` (also defaulting to `false`); either can be on while the other is
+off. Daraja sends the reversal result to `POST /api/v1/callbacks/safke/reversal/confirmation`, a
+separate path from the B2C callback above, reusing the same result envelope shape.
+
 ## I&M Bank payouts
 
 Payout accounts whose provider is `IM_KE` are paid through the I&M Payment Gateway. `method` selects
