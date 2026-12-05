@@ -1,5 +1,6 @@
 package com.stride.payout.provider.spi;
 
+import com.stride.payout.enums.PayoutType;
 import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,6 +25,7 @@ public class PayoutProviderRequest {
     private String bankCode;
     private String accountReference;
     private String recipientName;
+    private PayoutType type;
 
     /**
      * Rejects incomplete commands before a provider network call. The amount is the net amount

@@ -208,6 +208,7 @@ public class PayoutDispatchWorker {
         request.setReference(payout.getDescription());
         request.setDestinationType(payout.getDestinationType());
         request.setAccountReference(payout.getDestinationReference());
+        request.setType(payout.getPayoutType());
         if (payout.getBankId() != null) {
             request.setBankCode(banks.findById(payout.getBankId()).map(Bank::getBankCode).orElseThrow());
         }

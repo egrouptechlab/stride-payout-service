@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Payout;
@@ -124,7 +125,7 @@ public class PayoutDispatchService {
         validator.validate(event);
         PayoutReplay replay = loadReplay(event);
         PayoutRoute route = replay == null ? eligibility.resolve(event) : buildReplayRoute(replay);
-        if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()));
+        if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()), event.getType());
         PayoutDestination destination = replay == null
                 ? prepareDestination(event, route) : prepareReplayDestination(event, route);
         byte[] fingerprint = PayoutRequestFingerprint.fingerprint(event, destination);
@@ -135,8 +136,8 @@ public class PayoutDispatchService {
     }
 
     /** Stops a new payout before anything is saved. */
-    private void requireSendingEnabled(PayoutProvider provider) {
-        if (provider.sendingDisabled()) {
+    private void requireSendingEnabled(PayoutProvider provider, PayoutType type) {
+        if (provider.sendingDisabled(type)) {
             log.warn("[Payout][ProviderDisabled] New payout refused and not saved because its provider is "
                     + "switched off; enable the provider and submit again. providerCode={}",
                     provider.providerCode());
@@ -163,6 +164,7 @@ public class PayoutDispatchService {
                 .recipientName(event.getRecipientName())
                 .bankCode(event.getBankCode())
                 .accountReference(event.getAccountReference())
+                .type(event.getType())
                 .build();
     }
 

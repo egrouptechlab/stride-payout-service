@@ -1,5 +1,6 @@
 package com.stride.payout.provider.spi;
 
+import com.stride.payout.enums.PayoutType;
 import lombok.NonNull;
 import lombok.Builder;
 import java.math.BigDecimal;
@@ -19,4 +20,5 @@ public class PayoutMethodRequest {
     private final String recipientName;
     private final String bankCode;
     private final String accountReference;
+    private final PayoutType type;
 }

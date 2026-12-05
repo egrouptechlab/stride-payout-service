@@ -200,10 +200,20 @@ class PayoutDispatchServiceTest {
         @Test
         void disabledProviderCreatesNothing() {
             prepareNewRequest();
-            when(provider.sendingDisabled()).thenReturn(true);
+            when(provider.sendingDisabled(any())).thenReturn(true);
             assertThatThrownBy(() -> service().accept(event)).isInstanceOf(ProviderDisabledException.class);
             verifyNoInteractions(persistence);
             verifyNoInteractions(worker);
+        }
+
+        @Test
+        void refusesANewReversalWhenReversalSendingIsDisabledEvenIfB2cSendingIsNot() {
+            prepareNewRequest();
+            when(provider.sendingDisabled(PayoutType.PAYOUT)).thenReturn(false);
+            when(provider.sendingDisabled(PayoutType.REVERSAL)).thenReturn(true);
+            event.setType(PayoutType.REVERSAL);
+
+            assertThatThrownBy(() -> service().accept(event)).isInstanceOf(ProviderDisabledException.class);
         }
     }
 
@@ -415,7 +425,7 @@ class PayoutDispatchServiceTest {
         @Test
         void quoteRefusesADisabledProviderLikeCreate() {
             prepareNewRequest();
-            when(provider.sendingDisabled()).thenReturn(true);
+            when(provider.sendingDisabled(any())).thenReturn(true);
             assertThatThrownBy(() -> service().quote(event)).isInstanceOf(ProviderDisabledException.class);
         }
     }

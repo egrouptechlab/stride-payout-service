@@ -30,7 +30,7 @@ public class PayoutSender {
 
     public void send(PayoutProvider provider, PreparedPayout prepared, PayoutProviderRequest command,
                      Long accountId) {
-        Optional<String> reference = prepare(provider, prepared);
+        Optional<String> reference = prepare(provider, prepared, command);
         log.info("[Payout][Dispatch] Sending to provider. payoutId={}, providerCode={}, "
                 + "destinationType={}, reference={}",
                 prepared.getPayoutId(), prepared.getProviderCode(), command.getDestinationType(),
@@ -42,9 +42,10 @@ public class PayoutSender {
     }
 
     /** Everything before provider contact: any failure here leaves the payout unsent. */
-    private Optional<String> prepare(PayoutProvider provider, PreparedPayout prepared) {
+    private Optional<String> prepare(PayoutProvider provider, PreparedPayout prepared,
+                                     PayoutProviderRequest command) {
         try {
-            if (provider.sendingDisabled()) {
+            if (provider.sendingDisabled(command.getType())) {
                 log.warn("[Payout][ProviderDisabled] Not sent because the provider is switched off; the payout stays "
                         + "unsent until it is enabled. payoutId={}, providerCode={}",
                         prepared.getPayoutId(), provider.providerCode());
