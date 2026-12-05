@@ -61,14 +61,7 @@ public class PayoutRequestService {
      * as before. Only a request with no saved payout gets the full pre-checks.</p>
      */
     public PayoutRequestResponse create(Long organisationId, CreatePayoutRequest request) {
-        return createForMerchant(resolveMerchant(organisationId, request), request);
-    }
-
-    /**
-     * Entry point for a caller that has already resolved the Merchant directly, rather than from
-     * an organisation claim — used by the ops retry action.
-     */
-    public PayoutRequestResponse createForMerchant(Merchant merchant, CreatePayoutRequest request) {
+        Merchant merchant = resolveMerchant(organisationId, request);
         requireNotReservedReference(merchant, request);
         PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
                         merchant.getId(), request.getMerchantTransactionId())
