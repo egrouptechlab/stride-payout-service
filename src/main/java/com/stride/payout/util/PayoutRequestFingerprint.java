@@ -22,7 +22,7 @@ public class PayoutRequestFingerprint {
      * {@code type} is included only when it isn't the default {@code PAYOUT}, so a fingerprint
      * stored before that field existed still matches a replay that also doesn't set it.
      */
-    public byte[] fingerprint(PayoutRequestedEvent event, String recipient) {
+    public byte[] computeFingerprint(PayoutRequestedEvent event, String recipient) {
         StringBuilder canonical = new StringBuilder();
         add(canonical, event.getMerchantId().toString());
         add(canonical, event.getMerchantServiceId().toString());
@@ -44,8 +44,8 @@ public class PayoutRequestFingerprint {
      * Adds the bank code and account reference only when the destination has them, so requests
      * without them keep the fingerprint already stored.
      */
-    public byte[] fingerprint(PayoutRequestedEvent event, PayoutDestination destination) {
-        byte[] base = fingerprint(event, destination.getRecipientIdentifier());
+    public byte[] computeFingerprint(PayoutRequestedEvent event, PayoutDestination destination) {
+        byte[] base = computeFingerprint(event, destination.getRecipientIdentifier());
         if (destination.getBankCode() == null && destination.getDestinationReference() == null) {
             return base;
         }

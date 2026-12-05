@@ -1,5 +1,6 @@
 package com.stride.shared.util;
 
+import lombok.experimental.UtilityClass;
 import org.slf4j.MDC;
 
 /**
@@ -10,15 +11,13 @@ import org.slf4j.MDC;
  * already threaded through almost every existing log line in the dispatch/provider/callback code.
  * Open a scope outside the business transaction so after-commit logs still carry the id.</p>
  */
-public final class LogContext {
+@UtilityClass
+public class LogContext {
     public static final String PAYOUT_ID = "payoutId";
 
-    private LogContext() {
-    }
-
     /** Sets the payout ID until the scope closes, then restores whatever was there before. */
-    public static Scope withPayoutId(Long payoutId) {
-        Scope scope = payoutIdScope();
+    public Scope withPayoutId(Long payoutId) {
+        Scope scope = openPayoutIdScope();
         putPayoutId(payoutId);
         return scope;
     }
@@ -27,7 +26,7 @@ public final class LogContext {
      * Opens a scope in which inner code calls {@link #putPayoutId} once it has resolved the
      * payout; closing restores the previous value.
      */
-    public static Scope payoutIdScope() {
+    public Scope openPayoutIdScope() {
         String previous = MDC.get(PAYOUT_ID);
         return () -> {
             if (previous == null) {
@@ -39,7 +38,7 @@ public final class LogContext {
     }
 
     /** {@code null} clears the key, so a payout without a resolved ID never inherits another's. */
-    public static void putPayoutId(Long payoutId) {
+    public void putPayoutId(Long payoutId) {
         if (payoutId == null) {
             MDC.remove(PAYOUT_ID);
         } else {

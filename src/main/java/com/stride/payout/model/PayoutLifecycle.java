@@ -3,16 +3,16 @@ package com.stride.payout.model;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import java.util.Objects;
+import lombok.experimental.UtilityClass;
 
 /** Applies paired payout and attempt states while rejecting invalid lifecycle transitions. */
-public final class PayoutLifecycle {
-    private PayoutLifecycle() {}
-
-    public static void initialize(Payout payout) {
+@UtilityClass
+public class PayoutLifecycle {
+    public void initialize(Payout payout) {
         updateStatus(payout, PayoutStatus.PENDING);
     }
 
-    public static void transition(Payout payout, PayoutAttempt attempt, PayoutAttemptState target) {
+    public void transition(Payout payout, PayoutAttempt attempt, PayoutAttemptState target) {
         if (!Objects.equals(payout.getId(), attempt.getPayoutId())) {
             throw new IllegalStateException("attempt does not belong to payout");
         }
@@ -33,7 +33,7 @@ public final class PayoutLifecycle {
         updateStatus(payout, status);
     }
 
-    private static boolean isAllowed(PayoutAttemptState current, PayoutAttemptState target) {
+    private boolean isAllowed(PayoutAttemptState current, PayoutAttemptState target) {
         if (current == null || target == null) return false;
         return switch (current) {
             case PREPARED -> target == PayoutAttemptState.REJECTED;
@@ -47,7 +47,7 @@ public final class PayoutLifecycle {
         };
     }
 
-    private static void updateStatus(Payout payout, PayoutStatus status) {
+    private void updateStatus(Payout payout, PayoutStatus status) {
         payout.setStatus(status);
         payout.setStatusDescription(status.description());
     }

@@ -24,15 +24,15 @@ class PayoutRequestFingerprintTest {
 
     @Test
     void sameTypeYieldsTheSameFingerprint() {
-        byte[] first = PayoutRequestFingerprint.fingerprint(event(PayoutType.PAYOUT), "0712345678");
-        byte[] second = PayoutRequestFingerprint.fingerprint(event(PayoutType.PAYOUT), "0712345678");
+        byte[] first = PayoutRequestFingerprint.computeFingerprint(event(PayoutType.PAYOUT), "0712345678");
+        byte[] second = PayoutRequestFingerprint.computeFingerprint(event(PayoutType.PAYOUT), "0712345678");
         assertThat(first).isEqualTo(second);
     }
 
     @Test
     void differentTypeYieldsADifferentFingerprint() {
-        byte[] payout = PayoutRequestFingerprint.fingerprint(event(PayoutType.PAYOUT), "0712345678");
-        byte[] refund = PayoutRequestFingerprint.fingerprint(event(PayoutType.REFUND), "0712345678");
+        byte[] payout = PayoutRequestFingerprint.computeFingerprint(event(PayoutType.PAYOUT), "0712345678");
+        byte[] refund = PayoutRequestFingerprint.computeFingerprint(event(PayoutType.REFUND), "0712345678");
         assertThat(refund).isNotEqualTo(payout);
     }
 }

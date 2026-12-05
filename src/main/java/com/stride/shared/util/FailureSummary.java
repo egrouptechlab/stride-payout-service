@@ -3,6 +3,7 @@ package com.stride.shared.util;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import lombok.experimental.UtilityClass;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
@@ -10,12 +11,11 @@ import org.springframework.web.client.RestClientResponseException;
  * raised by this service, the message and line. Messages from libraries are left out because they
  * can echo request bodies, URLs or recipient details.
  */
-public final class FailureSummary {
+@UtilityClass
+public class FailureSummary {
     private static final String OWN_PACKAGE = "com.stride.";
 
-    private FailureSummary() {}
-
-    public static String of(Throwable failure) {
+    public String of(Throwable failure) {
         if (failure == null) return "none";
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable root = failure;
@@ -27,7 +27,7 @@ public final class FailureSummary {
         return summary.toString();
     }
 
-    private static String describe(Throwable failure) {
+    private String describe(Throwable failure) {
         StringBuilder text = new StringBuilder(failure.getClass().getSimpleName());
         if (failure instanceof RestClientResponseException response) {
             text.append(" httpStatus=").append(response.getStatusCode().value());
