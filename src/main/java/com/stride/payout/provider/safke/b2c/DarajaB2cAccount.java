@@ -15,6 +15,8 @@ public class DarajaB2cAccount {
     private final String securityCredential;
     private final String resultUrl;
     private final String timeoutUrl;
+    private final String reversalResultUrl;
+    private final String reversalTimeoutUrl;
     private final Map<String, String> commandIds;
 
     public DarajaB2cAccount(DarajaB2cAccountSettings settings) {
@@ -23,6 +25,8 @@ public class DarajaB2cAccount {
         securityCredential = require(settings.getSecurityCredential(), "securityCredential");
         resultUrl = require(settings.getResultUrl(), "resultUrl");
         timeoutUrl = require(settings.getTimeoutUrl(), "timeoutUrl");
+        reversalResultUrl = settings.getReversalResultUrl();
+        reversalTimeoutUrl = settings.getReversalTimeoutUrl();
         if (settings.getCommandIds() == null) throw new IllegalArgumentException("Daraja commandIds required");
         commandIds = Map.copyOf(settings.getCommandIds());
     }

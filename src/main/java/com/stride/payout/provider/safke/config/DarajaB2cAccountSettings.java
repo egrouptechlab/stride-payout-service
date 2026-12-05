@@ -18,6 +18,8 @@ public class DarajaB2cAccountSettings {
     private String securityCredential;
     private String resultUrl;
     private String timeoutUrl;
+    private String reversalResultUrl;
+    private String reversalTimeoutUrl;
     private Map<String, String> commandIds = new HashMap<>();
     @Override public String toString() { return "DarajaB2cAccountSettings[redacted]"; }
 }

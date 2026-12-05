@@ -59,12 +59,16 @@ public class DarajaB2cConfig {
     }
 
     private boolean validAccount(DarajaB2cAccountSettings account) {
-        return account != null && !blank(account.getShortcode())
+        boolean valid = account != null && !blank(account.getShortcode())
                 && !blank(account.getConsumerKey()) && !blank(account.getConsumerSecret())
                 && !blank(account.getInitiatorName()) && !blank(account.getSecurityCredential())
                 && !blank(account.getResultUrl()) && !blank(account.getTimeoutUrl())
                 && account.getCommandIds() != null
                 && !account.getCommandIds().isEmpty();
+        if (valid && reversalEnabled) {
+            valid = !blank(account.getReversalResultUrl()) && !blank(account.getReversalTimeoutUrl());
+        }
+        return valid;
     }
 
     private boolean blank(String value) { return value == null || value.isBlank(); }
