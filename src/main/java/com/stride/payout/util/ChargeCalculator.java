@@ -97,6 +97,10 @@ public class ChargeCalculator {
             ChargeCalculationContext context) {
         Long feePlanId = configured == null ? chargeType.getDefaultFeePlanId() : configured.getFeePlanId();
         PaidBy paidBy = configured == null ? chargeType.getDefaultPaidBy() : configured.getPaidBy();
+        if (paidBy == PaidBy.CUSTOMER) {
+            throw new IllegalStateException("charge type " + chargeType.getId() + " must not be paid by the "
+                    + "customer; no B2C payout ever charges the recipient");
+        }
         BigDecimal base = calculationBase(chargeType, context.amount(), context.computedByChargeTypeId());
         List<FeePlanTier> tiers = context.tiersByFeePlanId().getOrDefault(feePlanId, List.of());
         BigDecimal chargeAmount = resolveTierAmount(chargeType.getId(), tiers, base);

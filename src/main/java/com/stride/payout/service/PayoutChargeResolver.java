@@ -3,6 +3,7 @@ package com.stride.payout.service;
 import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.model.ChargeType;
 import com.stride.payout.model.FeePlanTier;
 import com.stride.payout.model.MerchantServiceCharge;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +36,19 @@ public class PayoutChargeResolver {
     private final Clock clock;
 
     public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount) {
-        List<ChargeType> activeTypes = chargeTypes.findByStatus(ACTIVE_STATUS);
+        return resolve(merchantServiceId, amount, Set.of());
+    }
+
+    /**
+     * Resolves charges as {@link #resolve(Long, BigDecimal)} does, except that any charge type
+     * whose {@code category} is in {@code excludedCategories} is never considered, mandatory or
+     * not. Used to price a refund on the provider's real cost without its platform margin.
+     */
+    public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount,
+            Set<ChargeCategory> excludedCategories) {
+        List<ChargeType> activeTypes = chargeTypes.findByStatus(ACTIVE_STATUS).stream()
+                .filter(type -> !excludedCategories.contains(type.getCategory()))
+                .toList();
         List<MerchantServiceCharge> currentOverrides = selectCurrentOverrides(merchantServiceId);
         List<Long> feePlanIds = resolveFeePlanIds(activeTypes, currentOverrides);
         Map<Long, List<FeePlanTier>> tiersByPlan = tiers.findByFeePlanIdIn(feePlanIds)

@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
@@ -21,6 +22,7 @@ import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -194,18 +196,16 @@ public class PayoutDispatchService {
 
     /** Resolves and validates the charges for a request not yet saved. */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
-        ChargeCalculationResult chargeResult = isUncharged(event.getType())
-                ? zeroCharges() : resolveCharges(event, route);
+        ChargeCalculationResult chargeResult = switch (event.getType()) {
+            case REVERSAL -> zeroCharges();
+            case REFUND -> resolveChargesExcludingPlatformMargin(event, route);
+            case PAYOUT -> resolveCharges(event, route);
+        };
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
     }
 
-    /** A reversal moves money back and a refund returns it; neither is charged, so neither consults
-     *  the fee resolver. */
-    private boolean isUncharged(PayoutType type) {
-        return type == PayoutType.REVERSAL || type == PayoutType.REFUND;
-    }
-
+    /** A reversal moves money back at no charge; it never consults the fee resolver. */
     private ChargeCalculationResult zeroCharges() {
         return ChargeCalculationResult.builder()
                 .customerCharges(BigDecimal.ZERO)
@@ -217,6 +217,16 @@ public class PayoutDispatchService {
     private ChargeCalculationResult resolveCharges(PayoutRequestedEvent event, PayoutRoute route) {
         providers.require(route.getProviderCode());
         return charges.resolve(event.getMerchantServiceId(), event.getAmount());
+    }
+
+    /**
+     * A refund never carries the platform's own margin, only whatever provider or pass-through
+     * cost is actually configured for it (none, until Ops sets one up) — see
+     * {@link PayoutChargeResolver#resolve(Long, BigDecimal, java.util.Set)}.
+     */
+    private ChargeCalculationResult resolveChargesExcludingPlatformMargin(PayoutRequestedEvent event, PayoutRoute route) {
+        providers.require(route.getProviderCode());
+        return charges.resolve(event.getMerchantServiceId(), event.getAmount(), Set.of(ChargeCategory.REVENUE));
     }
 
     private void requireRecipientAmount(PayoutRequestedEvent event, ChargeCalculationResult chargeResult) {

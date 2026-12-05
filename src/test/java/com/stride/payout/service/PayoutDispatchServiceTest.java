@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
@@ -34,6 +35,7 @@ import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -444,14 +446,19 @@ class PayoutDispatchServiceTest {
         }
 
         @Test
-        void pricesANewRefundAtZeroChargesWithoutConsultingTheFeeResolver() {
+        void pricesANewRefundByResolvingChargesExcludingPlatformRevenue() {
             prepareNewRequest();
             event.setType(PayoutType.REFUND);
+            when(charges.resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE)))
+                    .thenReturn(ChargeCalculationResult.builder()
+                            .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("12.00"))
+                            .resolvedCharges(List.of()).build());
 
             ChargeCalculationResult result = service().quote(event);
 
             assertThat(result.getCustomerCharges()).isEqualByComparingTo(BigDecimal.ZERO);
-            assertThat(result.getMerchantCharges()).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo(new BigDecimal("12.00"));
+            verify(charges).resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE));
             verify(charges, never()).resolve(any(), any());
         }
     }
@@ -496,11 +503,15 @@ class PayoutDispatchServiceTest {
         }
 
         @Test
-        void createPersistsARefundWhoseResolvedChargesMatchItsOwnZeroQuote() {
+        void createPersistsARefundWhoseProviderCostResolvedChargesMatchItsOwnQuote() {
             prepareNewRequest();
             event.setType(PayoutType.REFUND);
+            when(charges.resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE)))
+                    .thenReturn(ChargeCalculationResult.builder()
+                            .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("12.00"))
+                            .resolvedCharges(List.of()).build());
             event.setQuotedCustomerCharges(BigDecimal.ZERO);
-            event.setQuotedMerchantCharges(BigDecimal.ZERO);
+            event.setQuotedMerchantCharges(new BigDecimal("12.00"));
             event.setPayoutId(UUID.randomUUID());
 
             assertThatCode(() -> service().accept(event)).doesNotThrowAnyException();
