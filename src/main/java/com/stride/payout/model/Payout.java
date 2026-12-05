@@ -67,6 +67,8 @@ public class Payout extends BaseEntity {
     private String deliveryMethod;
     @Column(nullable = false)
     private String channel;
+    @Column
+    private String method;
     @Column(name = "provider_request_id")
     private String providerRequestId;
     @Column(name = "provider_transaction_id")

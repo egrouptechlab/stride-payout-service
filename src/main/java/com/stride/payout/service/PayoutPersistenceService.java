@@ -75,6 +75,7 @@ public class PayoutPersistenceService {
         payout.setRequestSha256(command.getFingerprint());
         payout.setPayoutAccountId(event.getPayoutAccountId());
         payout.setPayoutType(event.getType());
+        payout.setMethod(event.getMethod());
     }
 
     private void applyDestination(Payout payout, PayoutRequestedEvent event, PayoutDestination destination) {

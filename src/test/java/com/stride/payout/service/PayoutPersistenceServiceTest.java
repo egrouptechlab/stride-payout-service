@@ -159,6 +159,34 @@ class PayoutPersistenceServiceTest {
         }
 
         @Test
+        void savedPayoutCarriesTheEventsMethod() {
+            when(payouts.saveAndFlush(org.mockito.ArgumentMatchers.any(Payout.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            when(attempts.saveAndFlush(org.mockito.ArgumentMatchers.any(PayoutAttempt.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+            PayoutRequestedEvent event = new PayoutRequestedEvent();
+            event.setMerchantId(1L);
+            event.setMerchantServiceId(2L);
+            event.setPayoutAccountId(3L);
+            event.setOriginReference("origin-1");
+            event.setRecipientIdentifier("254712345678");
+            event.setAmount(new BigDecimal("100.00"));
+            event.setCurrency("KES");
+            event.setMethod("mpesa_till");
+            ChargeCalculationResult chargeResult = ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO).resolvedCharges(List.of()).build();
+
+            service.create(new PayoutCreationCommand(event,
+                    PayoutDestination.builder().recipientIdentifier("recipient-123").destinationType("BANK_ACCOUNT")
+                            .deliveryMethod("BANK_TRANSFER").purpose("SALARY").build(),
+                    new byte[32], new PayoutRoute("600000", "SAF_KE", "B2C_SHORTCODE"), chargeResult));
+
+            ArgumentCaptor<Payout> savedPayout = ArgumentCaptor.forClass(Payout.class);
+            verify(payouts).saveAndFlush(savedPayout.capture());
+            assertThat(savedPayout.getValue().getMethod()).isEqualTo("mpesa_till");
+        }
+
+        @Test
         void createUsesTheCallersPayoutId() {
             when(payouts.saveAndFlush(org.mockito.ArgumentMatchers.any(Payout.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
