@@ -24,6 +24,7 @@ import org.springframework.data.repository.query.Param;
 public interface PayoutRepository extends JpaRepository<Payout, Long> {
     Optional<Payout> findByMerchantIdAndMerchantTransactionReference(Long merchantId, String reference);
     Optional<Payout> findByPublicIdAndMerchantId(UUID publicId, Long merchantId);
+    Optional<Payout> findByPublicId(UUID publicId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payout p WHERE p.id = :id")
