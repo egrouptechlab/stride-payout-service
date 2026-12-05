@@ -194,8 +194,17 @@ public class PayoutDispatchService {
 
     /** Resolves and validates the charges for a request not yet saved. */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
-        providers.require(route.getProviderCode());
-        ChargeCalculationResult chargeResult = charges.resolve(event.getMerchantServiceId(), event.getAmount());
+        ChargeCalculationResult chargeResult;
+        if (event.getType() == PayoutType.REVERSAL) {
+            chargeResult = ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO)
+                    .merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of())
+                    .build();
+        } else {
+            providers.require(route.getProviderCode());
+            chargeResult = charges.resolve(event.getMerchantServiceId(), event.getAmount());
+        }
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
     }

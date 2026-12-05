@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -428,6 +429,19 @@ class PayoutDispatchServiceTest {
             when(provider.sendingDisabled(any())).thenReturn(true);
             assertThatThrownBy(() -> service().quote(event)).isInstanceOf(ProviderDisabledException.class);
         }
+
+        @Test
+        void pricesANewReversalAtZeroChargesWithoutConsultingTheFeeResolver() {
+            prepareNewRequest();
+            event.setType(PayoutType.REVERSAL);
+            event.setAccountReference("SKE52PAWR9");
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo(BigDecimal.ZERO);
+            verify(charges, never()).resolve(any(), any());
+        }
     }
 
     @Nested
@@ -455,6 +469,18 @@ class PayoutDispatchServiceTest {
 
             verify(persistence).create(any());
             verify(worker).dispatchNow(7L);
+        }
+
+        @Test
+        void createPersistsAReversalWhoseResolvedChargesMatchItsOwnZeroQuote() {
+            prepareNewRequest();
+            event.setType(PayoutType.REVERSAL);
+            event.setAccountReference("SKE52PAWR9");
+            event.setQuotedCustomerCharges(BigDecimal.ZERO);
+            event.setQuotedMerchantCharges(BigDecimal.ZERO);
+            event.setPayoutId(UUID.randomUUID());
+
+            assertThatCode(() -> service().accept(event)).doesNotThrowAnyException();
         }
     }
 }
