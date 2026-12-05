@@ -64,11 +64,13 @@ unsent before this change, never sent automatically) and `AMOUNT_MISMATCH`.
 
 ## Safaricom (Daraja) switch
 
-`app.providers.saf-ke.b2c-enabled` defaults to `false`. Set it to `true` wherever M-PESA B2C payouts
-must be sent, including central configuration. While it is off nothing is sent to Safaricom, the
-merchant API answers 503 for new or unsent payouts, queued requests are tried five times and then
-dead-lettered, and callbacks for payouts already sent are still processed. Daraja settings are
-validated at startup only when it is on. It does not affect M-PESA payouts sent through I&M.
+`app.providers.saf-ke.b2c-enabled` defaults to `false`; the local profile sets it from
+`DARAJA_B2C_ENABLED`, while development and production hardcode it directly in
+`stride-config-repo` (currently `true` in dev, `false` in prod). While it is off nothing is sent
+to Safaricom, the merchant API answers 503 for new or unsent payouts, queued requests are tried
+five times and then dead-lettered, and callbacks for payouts already sent are still processed.
+Daraja settings are validated at startup only when it is on. It does not affect M-PESA payouts
+sent through I&M.
 
 ### Reversing an M-Pesa receipt
 
@@ -90,10 +92,12 @@ the destination: `mpesa` (phone), `mpesa_till`, `mpesa_paybill` (with `accountRe
 1,000,000). Results arrive at `/callbacks/imbank/{payoutAccountId}/{secret}`; the secret is the only
 authentication, so keep it long, random and out of logs, including proxy access logs.
 
-Configure `app.providers.im-ke` through the `IMBANK_*` variables in the `.env.example` templates.
-`IMBANK_ENABLED=false` stops every send, and the merchant API answers 503 for a new or unsent I&M
-payout. Unsent ones stay `PENDING`: a queued request is tried five times and then dead-lettered, so
-replay it after enabling I&M again. Callbacks for payouts already sent are still processed.
+Configure `app.providers.im-ke` through the `IMBANK_*` variables in the `.env.example` templates
+(local profile only — development and production hardcode `app.providers.im-ke.enabled` directly
+in `stride-config-repo`, currently `false` in both). While it's off, nothing sends and the merchant
+API answers 503 for a new or unsent I&M payout. Unsent ones stay `PENDING`: a queued request is
+tried five times and then dead-lettered, so replay it after enabling I&M again. Callbacks for
+payouts already sent are still processed.
 Run `database/imbank_seed_mssql.sql` to add the provider and its payout account. Only an explicit
 failure, or HTTP 400, 401 or 403 without a response code, fails a payout. Anything else unclear stays
 `UNKNOWN` and is never resent: I&M has no status query, so reconcile those by hand. Non-local
@@ -122,8 +126,10 @@ every setting the container gets as a `${NAME}` placeholder with no defaults of 
 from two places:
 
 - `docker/stack.development.env` / `docker/stack.production.env` (committed): non-secret values -
-  hosts, ports, URLs, the Spring profile, `TZ`, `PAYOUT_ACTUATOR_EXPOSURE`. CI fails if either file
-  sets a credential-looking name or a name `service.yml` doesn't read.
+  hosts, ports, URLs, the Spring profile, `TZ`. CI fails if either file sets a credential-looking
+  name or a name `service.yml` doesn't read. Settings that don't vary per deploy (provider
+  enable switches, timeouts, actuator exposure) are hardcoded directly in `stride-config-repo`
+  instead.
 - GitHub Environment secrets (`development`, `production`): everything secret, under exactly the
   names `service.yml` uses.
 

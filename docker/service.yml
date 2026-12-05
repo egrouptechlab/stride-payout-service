@@ -43,25 +43,17 @@ services:
       # RabbitMQ
       RABBITMQ_HOST: ${RABBITMQ_HOST:?RABBITMQ_HOST must be set}
       RABBITMQ_PORT: ${RABBITMQ_PORT:?RABBITMQ_PORT must be set}
-      RABBITMQ_SSL_ENABLED: ${RABBITMQ_SSL_ENABLED:?RABBITMQ_SSL_ENABLED must be set}
-      # M-Pesa Daraja B2C (DARAJA_B2C_ENABLED=false keeps it off; the rest may then be empty)
-      DARAJA_B2C_ENABLED: ${DARAJA_B2C_ENABLED:?DARAJA_B2C_ENABLED must be set}
+      # M-Pesa Daraja B2C (whether it's on, and its timeout, are set directly in stride-config-repo)
       DARAJA_BASE_URL: ${DARAJA_BASE_URL:?DARAJA_BASE_URL must be set}
-      DARAJA_TIMEOUT_MS: ${DARAJA_TIMEOUT_MS:?DARAJA_TIMEOUT_MS must be set}
       DARAJA_B2C_SHORTCODE: ${DARAJA_B2C_SHORTCODE?DARAJA_B2C_SHORTCODE must be present (may be empty while B2C is off)}
       DARAJA_B2C_RESULT_URL: ${DARAJA_B2C_RESULT_URL?DARAJA_B2C_RESULT_URL must be present (may be empty while B2C is off)}
       DARAJA_B2C_TIMEOUT_URL: ${DARAJA_B2C_TIMEOUT_URL?DARAJA_B2C_TIMEOUT_URL must be present (may be empty while B2C is off)}
-      # I&M Bank (IMBANK_ENABLED=false keeps it off; the rest may then be empty)
-      IMBANK_ENABLED: ${IMBANK_ENABLED:?IMBANK_ENABLED must be set}
+      # I&M Bank (whether it's on is set directly in stride-config-repo; the rest may be empty while it's off)
       IMBANK_BASE_URL: ${IMBANK_BASE_URL?IMBANK_BASE_URL must be present (may be empty while I&M is off)}
-      IMBANK_ACCOUNT_NUMBER: ${IMBANK_ACCOUNT_NUMBER?IMBANK_ACCOUNT_NUMBER must be present (may be empty while I&M is off)}
+      IMBANK_SOURCE_ACCOUNT: ${IMBANK_SOURCE_ACCOUNT?IMBANK_SOURCE_ACCOUNT must be present (may be empty while I&M is off)}
       IMBANK_CHANNEL_ID: ${IMBANK_CHANNEL_ID?IMBANK_CHANNEL_ID must be present (may be empty while I&M is off)}
       IMBANK_SENDER_NAME: ${IMBANK_SENDER_NAME:?IMBANK_SENDER_NAME must be set}
       IMBANK_REFERENCE_OFFSET: ${IMBANK_REFERENCE_OFFSET:?IMBANK_REFERENCE_OFFSET must be set}
-      # Merchant API payouts (POST /payout); false refuses them
-      PAYOUT_MERCHANT_CREATION_ENABLED: ${PAYOUT_MERCHANT_CREATION_ENABLED:?PAYOUT_MERCHANT_CREATION_ENABLED must be set}
-      # Actuator endpoints served (prometheus = scraped by the observability stack)
-      PAYOUT_ACTUATOR_EXPOSURE: ${PAYOUT_ACTUATOR_EXPOSURE:?PAYOUT_ACTUATOR_EXPOSURE must be set}
 
       # ── Secret: GitHub Environment secrets ──────────────────────────────────────
       # Each is stored in GitHub (Settings -> Environments -> development / production ->
