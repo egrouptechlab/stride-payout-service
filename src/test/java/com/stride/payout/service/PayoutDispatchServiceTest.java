@@ -442,6 +442,18 @@ class PayoutDispatchServiceTest {
             assertThat(result.getMerchantCharges()).isEqualByComparingTo(BigDecimal.ZERO);
             verify(charges, never()).resolve(any(), any());
         }
+
+        @Test
+        void pricesANewRefundAtZeroChargesWithoutConsultingTheFeeResolver() {
+            prepareNewRequest();
+            event.setType(PayoutType.REFUND);
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo(BigDecimal.ZERO);
+            verify(charges, never()).resolve(any(), any());
+        }
     }
 
     @Nested
@@ -476,6 +488,17 @@ class PayoutDispatchServiceTest {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
             event.setAccountReference("SKE52PAWR9");
+            event.setQuotedCustomerCharges(BigDecimal.ZERO);
+            event.setQuotedMerchantCharges(BigDecimal.ZERO);
+            event.setPayoutId(UUID.randomUUID());
+
+            assertThatCode(() -> service().accept(event)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void createPersistsARefundWhoseResolvedChargesMatchItsOwnZeroQuote() {
+            prepareNewRequest();
+            event.setType(PayoutType.REFUND);
             event.setQuotedCustomerCharges(BigDecimal.ZERO);
             event.setQuotedMerchantCharges(BigDecimal.ZERO);
             event.setPayoutId(UUID.randomUUID());

@@ -194,14 +194,19 @@ public class PayoutDispatchService {
 
     /** Resolves and validates the charges for a request not yet saved. */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
-        ChargeCalculationResult chargeResult = event.getType() == PayoutType.REVERSAL
-                ? zeroChargesForReversal() : resolveCharges(event, route);
+        ChargeCalculationResult chargeResult = isUncharged(event.getType())
+                ? zeroCharges() : resolveCharges(event, route);
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
     }
 
-    /** A reversal moves money back at no charge; it never consults the fee resolver. */
-    private ChargeCalculationResult zeroChargesForReversal() {
+    /** A reversal moves money back and a refund returns it; neither is charged, so neither consults
+     *  the fee resolver. */
+    private boolean isUncharged(PayoutType type) {
+        return type == PayoutType.REVERSAL || type == PayoutType.REFUND;
+    }
+
+    private ChargeCalculationResult zeroCharges() {
         return ChargeCalculationResult.builder()
                 .customerCharges(BigDecimal.ZERO)
                 .merchantCharges(BigDecimal.ZERO)
