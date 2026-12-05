@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PayoutReconciliationService {
     private final PayoutRepository payouts;
 
-    public PageResponse<PayoutReconciliationResponse> unknownPayouts(int page, int size) {
+    public PageResponse<PayoutReconciliationResponse> listUnknownPayouts(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0 and size must be between 1 and 100");
         }

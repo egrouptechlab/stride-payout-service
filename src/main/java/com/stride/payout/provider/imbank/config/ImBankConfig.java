@@ -32,7 +32,7 @@ public class ImBankConfig {
     private Map<String, ImBankAccountSettings> accounts = new HashMap<>();
 
     public ImBankAccountSettings findByAccountNumber(String accountNumber) {
-        if (blank(accountNumber)) return null;
+        if (isBlank(accountNumber)) return null;
         return accounts.values().stream()
                 .filter(account -> Objects.equals(account.getAccountNumber(), accountNumber))
                 .findFirst().orElse(null);
@@ -41,24 +41,24 @@ public class ImBankConfig {
     @PostConstruct
     void validate() {
         if (!enabled) return;
-        if (blank(baseUrl) || accounts.isEmpty()) {
+        if (isBlank(baseUrl) || accounts.isEmpty()) {
             throw new IllegalArgumentException("I&M configuration incomplete");
         }
         Set<String> numbers = new HashSet<>();
         for (ImBankAccountSettings account : accounts.values()) {
-            if (!complete(account) || !numbers.add(account.getAccountNumber())) {
+            if (!hasCompleteAccountSettings(account) || !numbers.add(account.getAccountNumber())) {
                 throw new IllegalArgumentException("I&M account configuration incomplete or duplicated");
             }
         }
     }
 
-    private boolean complete(ImBankAccountSettings account) {
-        return !blank(account.getAccountNumber()) && !blank(account.getConsumerKey())
-                && !blank(account.getConsumerSecret()) && !blank(account.getChannelId())
-                && !blank(account.getPublicKey()) && !blank(account.getSenderName())
-                && !blank(account.getCallbackSecret())
+    private boolean hasCompleteAccountSettings(ImBankAccountSettings account) {
+        return !isBlank(account.getAccountNumber()) && !isBlank(account.getConsumerKey())
+                && !isBlank(account.getConsumerSecret()) && !isBlank(account.getChannelId())
+                && !isBlank(account.getPublicKey()) && !isBlank(account.getSenderName())
+                && !isBlank(account.getCallbackSecret())
                 && account.getCallbackSecret().length() >= MIN_SECRET_LENGTH;
     }
 
-    private boolean blank(String value) { return value == null || value.isBlank(); }
+    private boolean isBlank(String value) { return value == null || value.isBlank(); }
 }

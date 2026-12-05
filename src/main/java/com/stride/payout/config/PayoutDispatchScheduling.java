@@ -17,7 +17,7 @@ public class PayoutDispatchScheduling implements SchedulingConfigurer {
 
     @Override
     public void configureTasks(ScheduledTaskRegistrar registrar) {
-        registrar.addFixedDelayTask(worker::poll, settings.getPollDelay());
+        registrar.addFixedDelayTask(worker::dispatchDueAttempts, settings.getPollDelay());
         registrar.addFixedDelayTask(recovery::sweepStaleCalls, settings.getSweepDelay());
     }
 }

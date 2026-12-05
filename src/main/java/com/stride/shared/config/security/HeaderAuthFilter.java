@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -32,16 +33,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class HeaderAuthFilter extends OncePerRequestFilter {
 
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
     private static final String SIGNED_GRANTS_HEADER = "X-User-Grants-Signed";
 
     private final SignedGrantsVerifier signedGrantsVerifier;
-
-    public HeaderAuthFilter(SignedGrantsVerifier signedGrantsVerifier) {
-        this.signedGrantsVerifier = signedGrantsVerifier;
-    }
 
     /**
      * Leaves public routes unfiltered and dashboard authentication to {@link DashboardApiKeyFilter}.

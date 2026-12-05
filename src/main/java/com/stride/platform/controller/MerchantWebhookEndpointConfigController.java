@@ -29,7 +29,7 @@ public class MerchantWebhookEndpointConfigController {
     private final MerchantWebhookEndpointConfigService merchantWebhookEndpointConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list(@PathVariable Long merchantId) {
+    public ResponseEntity<ResponseDto> listMerchantWebhookEndpoints(@PathVariable Long merchantId) {
         ResponseDto response = ResponseUtils.ok(merchantWebhookEndpointConfigService.listByMerchant(merchantId));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

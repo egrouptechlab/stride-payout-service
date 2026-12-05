@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,16 +28,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
     private static final String API_KEY_HEADER = "X-Dashboard-Api-Key";
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    private final String expectedApiKey;
-
-    public DashboardApiKeyFilter(DashboardConfig properties) {
-        this.expectedApiKey = properties.getApiKey();
-    }
+    private final DashboardConfig properties;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -49,7 +47,7 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
                                      @NonNull FilterChain filterChain) throws IOException, ServletException {
         String providedKey = request.getHeader(API_KEY_HEADER);
 
-        if (providedKey == null || !constantTimeEquals(providedKey, expectedApiKey)) {
+        if (providedKey == null || !constantTimeEquals(providedKey, properties.getApiKey())) {
             log.warn("[AUTH][Dashboard] Request refused with 401: missing or wrong X-Dashboard-Api-Key. "
                     + "method={}, uri={}, keyPresent={}",
                     request.getMethod(), request.getRequestURI(), providedKey != null);

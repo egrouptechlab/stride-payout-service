@@ -20,7 +20,7 @@ public enum PayoutAttemptState {
         return this == CALLING || this == ACCEPTED || this == UNKNOWN;
     }
 
-    public boolean terminal() {
+    public boolean isTerminal() {
         return this == REJECTED || this == SETTLED;
     }
 }

@@ -29,7 +29,7 @@ public class ChargeTypeConfigController {
     private final ChargeTypeConfigService chargeTypeConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list() {
+    public ResponseEntity<ResponseDto> listChargeTypes() {
         ResponseDto response = ResponseUtils.ok(chargeTypeConfigService.listAll());
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

@@ -27,7 +27,7 @@ public class MerchantServiceChargeConfigController {
     private final MerchantServiceChargeConfigService merchantServiceChargeConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list(@PathVariable Long merchantServiceId) {
+    public ResponseEntity<ResponseDto> listCurrentlyEffectiveCharges(@PathVariable Long merchantServiceId) {
         ResponseDto response = ResponseUtils.ok(merchantServiceChargeConfigService.listCurrentlyEffective(merchantServiceId));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

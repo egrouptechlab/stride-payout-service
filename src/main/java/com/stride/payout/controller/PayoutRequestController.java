@@ -77,16 +77,16 @@ public class PayoutRequestController {
      * ID belonging to another merchant is returned as not found.
      */
     @GetMapping("/{payoutId}")
-    public PayoutSummaryResponse get(@PathVariable UUID payoutId, Authentication authentication) {
-        return lookups.get(organisationId(authentication), payoutId);
+    public PayoutSummaryResponse getPayout(@PathVariable UUID payoutId, Authentication authentication) {
+        return lookups.getPayout(organisationId(authentication), payoutId);
     }
 
     /**
      * Lists the caller's own payouts against the given filter/pagination criteria.
      */
     @GetMapping
-    public PageResponse<PayoutSummaryResponse> list(@Valid PayoutFilterDto filters, Authentication authentication) {
-        return lookups.list(organisationId(authentication), filters);
+    public PageResponse<PayoutSummaryResponse> listPayouts(@Valid PayoutFilterDto filters, Authentication authentication) {
+        return lookups.listPayouts(organisationId(authentication), filters);
     }
 
     /**

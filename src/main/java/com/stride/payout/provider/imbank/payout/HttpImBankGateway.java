@@ -49,7 +49,7 @@ class HttpImBankGateway implements ImBankGateway {
 
     @Override
     public ImBankReply pay(ImBankAccountSettings account, String reference, ImBankPayment payment) {
-        String token = tokens.get(account.getAccountNumber(), () -> requestToken(account));
+        String token = tokens.getAccessToken(account.getAccountNumber(), () -> requestToken(account));
         return send(account, reference, payment, token, calculateChecksum(account, reference, payment));
     }
 

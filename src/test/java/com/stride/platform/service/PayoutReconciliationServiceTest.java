@@ -40,7 +40,7 @@ class PayoutReconciliationServiceTest {
             when(payouts.findByStatusOrderBySubmittedAtAsc(eq(PayoutStatus.UNKNOWN), any()))
                     .thenReturn(new PageImpl<>(List.of(payout), PageRequest.of(0, 20), 1));
 
-            PageResponse<PayoutReconciliationResponse> result = service.unknownPayouts(0, 20);
+            PageResponse<PayoutReconciliationResponse> result = service.listUnknownPayouts(0, 20);
 
             assertThat(result.getContent()).singleElement()
                     .extracting(PayoutReconciliationResponse::getStatus).isEqualTo(PayoutStatus.UNKNOWN);
@@ -59,7 +59,7 @@ class PayoutReconciliationServiceTest {
             when(payouts.findLookupNamesByIds(List.of(9L))).thenReturn(List.of(new PayoutLookupNames(
                     9L, "Acme Water", "ACME01", "payouts", "600111", "Acme B2C float", "Safaricom")));
 
-            PayoutReconciliationResponse row = service.unknownPayouts(0, 20).getContent().get(0);
+            PayoutReconciliationResponse row = service.listUnknownPayouts(0, 20).getContent().get(0);
 
             assertThat(row.getMerchantId()).isEqualTo(5L);
             assertThat(row.getMerchantTradingName()).isEqualTo("Acme Water");
@@ -77,15 +77,15 @@ class PayoutReconciliationServiceTest {
     class Paging {
         @Test
         void rejectsNegativePage() {
-            assertThatThrownBy(() -> service.unknownPayouts(-1, 20))
+            assertThatThrownBy(() -> service.listUnknownPayouts(-1, 20))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         }
 
         @Test
         void rejectsSizeOutsideBounds() {
-            assertThatThrownBy(() -> service.unknownPayouts(0, 0))
+            assertThatThrownBy(() -> service.listUnknownPayouts(0, 0))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-            assertThatThrownBy(() -> service.unknownPayouts(0, 101))
+            assertThatThrownBy(() -> service.listUnknownPayouts(0, 101))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         }
     }

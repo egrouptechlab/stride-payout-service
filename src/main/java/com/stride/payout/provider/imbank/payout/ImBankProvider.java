@@ -47,7 +47,7 @@ public class ImBankProvider implements PayoutProvider {
     }
 
     @Override
-    public Optional<String> reference(long payoutId, String sourceIdentifier) {
+    public Optional<String> generateReference(long payoutId, String sourceIdentifier) {
         long sequence = payoutId + resolveAccount(sourceIdentifier).getReferenceOffset();
         if (sequence <= 0 || sequence > MAX_REFERENCE_SEQUENCE) {
             throw new IllegalStateException("I&M reference sequence is out of range");
@@ -66,7 +66,7 @@ public class ImBankProvider implements PayoutProvider {
         try {
             command.validate();
             account = resolveAccount(command.getSourceIdentifier());
-            reference = reference(command.getPayoutId(), command.getSourceIdentifier()).orElseThrow();
+            reference = generateReference(command.getPayoutId(), command.getSourceIdentifier()).orElseThrow();
             payment = payments.create(command, account);
         } catch (IllegalArgumentException invalid) {
             throw new ProviderValidationException(invalid);

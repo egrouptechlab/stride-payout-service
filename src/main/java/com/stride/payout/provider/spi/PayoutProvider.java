@@ -17,7 +17,7 @@ public interface PayoutProvider {
      * The coordinator saves it before dispatch, so a callback can be matched even when the call
      * times out. A provider that issues its own reference in the acknowledgement returns empty.
      */
-    default Optional<String> reference(long payoutId, String sourceIdentifier) {
+    default Optional<String> generateReference(long payoutId, String sourceIdentifier) {
         return Optional.empty();
     }
 

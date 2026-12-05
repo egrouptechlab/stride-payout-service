@@ -47,13 +47,13 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
     }
 
     @Override
-    public PayoutDestination prepare(PayoutMethodRequest request, PayoutRoute route) {
+    public PayoutDestination prepareDestination(PayoutMethodRequest request, PayoutRoute route) {
         requireSource(route);
         return prepareDestination(request, true);
     }
 
     @Override
-    public PayoutDestination prepareReplay(PayoutMethodRequest request) {
+    public PayoutDestination prepareReplayDestination(PayoutMethodRequest request) {
         return prepareDestination(request, false);
     }
 

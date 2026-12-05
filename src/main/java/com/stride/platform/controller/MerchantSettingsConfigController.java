@@ -32,7 +32,7 @@ public class MerchantSettingsConfigController {
     private final MerchantConfigReadService merchantConfigReadService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list(@Valid @ModelAttribute MerchantFilterDto filters) {
+    public ResponseEntity<ResponseDto> listMerchants(@Valid @ModelAttribute MerchantFilterDto filters) {
         ResponseDto response = ResponseUtils.ok(merchantConfigReadService.listMerchants(filters));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

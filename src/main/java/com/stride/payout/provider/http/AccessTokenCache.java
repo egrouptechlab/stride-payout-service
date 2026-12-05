@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Keeps provider access tokens in memory per source account and refreshes each one shortly before
@@ -18,21 +19,18 @@ import java.util.function.Supplier;
  * reported as {@link PreDispatchException} and the attempt can be retried.
  */
 @Slf4j
+@RequiredArgsConstructor
 public class AccessTokenCache {
     private static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
     private final Clock clock;
     private final Map<String, CachedToken> tokens = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<String>> signIns = new ConcurrentHashMap<>();
 
-    public AccessTokenCache(Clock clock) {
-        this.clock = clock;
-    }
-
     /**
      * Returns a cached token or signs in. Callers arriving while a sign-in is running share its
      * token or its failure instead of each trying in turn.
      */
-    public String get(String account, Supplier<AccessToken> fetch) {
+    public String getAccessToken(String account, Supplier<AccessToken> fetch) {
         CompletableFuture<String> mine = new CompletableFuture<>();
         CompletableFuture<String> running = signIns.putIfAbsent(account, mine);
         if (running != null) return await(running);
@@ -60,7 +58,7 @@ public class AccessTokenCache {
         CachedToken cached = tokens.get(account);
         Instant now = clock.instant();
         if (cached != null && cached.getRefreshAt().isAfter(now)) return cached.getValue();
-        AccessToken issued = request(account, fetch);
+        AccessToken issued = requestAccessToken(account, fetch);
         tokens.put(account, new CachedToken(issued.getValue(), now.plus(issued.getLifetime()).minus(EXPIRY_MARGIN)));
         return issued.getValue();
     }
@@ -74,7 +72,7 @@ public class AccessTokenCache {
         }
     }
 
-    private AccessToken request(String account, Supplier<AccessToken> fetch) {
+    private AccessToken requestAccessToken(String account, Supplier<AccessToken> fetch) {
         AccessToken issued;
         try {
             issued = fetch.get();

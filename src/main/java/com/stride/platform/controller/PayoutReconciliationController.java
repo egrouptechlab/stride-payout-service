@@ -21,9 +21,9 @@ public class PayoutReconciliationController {
     private final PayoutReconciliationService reconciliation;
 
     @GetMapping("/unknown")
-    public ResponseEntity<ResponseDto> unknown(@RequestParam(defaultValue = "0") int page,
+    public ResponseEntity<ResponseDto> listUnknownPayouts(@RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
-        ResponseDto response = ResponseUtils.ok(reconciliation.unknownPayouts(page, size));
+        ResponseDto response = ResponseUtils.ok(reconciliation.listUnknownPayouts(page, size));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }
 }

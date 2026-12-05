@@ -36,16 +36,16 @@ public class PayoutRequestValidator {
     }
 
     private void validateRequestDetails(PayoutRequestedEvent event) {
-        if (blank(event.getOriginReference()) || event.getOriginReference().length() > 64) {
+        if (isBlank(event.getOriginReference()) || event.getOriginReference().length() > 64) {
             throw new IllegalArgumentException("invalid originReference");
         }
-        if (blank(event.getMethod()) || blank(event.getRecipientIdentifier()) || blank(event.getCurrency())) {
+        if (isBlank(event.getMethod()) || isBlank(event.getRecipientIdentifier()) || isBlank(event.getCurrency())) {
             throw new IllegalArgumentException("payout method, recipient, and currency are required");
         }
-        if (!validAmount(event.getAmount())) {
+        if (!isValidAmount(event.getAmount())) {
             throw new IllegalArgumentException("invalid payout amount");
         }
-        if (blank(event.getReference()) || event.getReference().length() > 100) {
+        if (isBlank(event.getReference()) || event.getReference().length() > 100) {
             throw new IllegalArgumentException("invalid payout reference");
         }
         if (event.getRecipientName() != null && event.getRecipientName().length() > 120) {
@@ -54,15 +54,15 @@ public class PayoutRequestValidator {
     }
 
     private boolean hasRequiredIds(PayoutRequestedEvent event) {
-        return event != null && positive(event.getMerchantId())
-                && positive(event.getMerchantServiceId()) && positive(event.getPayoutAccountId());
+        return event != null && isPositiveId(event.getMerchantId())
+                && isPositiveId(event.getMerchantServiceId()) && isPositiveId(event.getPayoutAccountId());
     }
 
-    private boolean validAmount(BigDecimal amount) {
+    private boolean isValidAmount(BigDecimal amount) {
         return amount != null && amount.signum() > 0
                 && amount.stripTrailingZeros().scale() <= 2 && amount.compareTo(MAX_AMOUNT) <= 0;
     }
 
-    private boolean positive(Long id) { return id != null && id > 0; }
-    private boolean blank(String value) { return value == null || value.isBlank(); }
+    private boolean isPositiveId(Long id) { return id != null && id > 0; }
+    private boolean isBlank(String value) { return value == null || value.isBlank(); }
 }

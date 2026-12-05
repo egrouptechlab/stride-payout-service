@@ -20,7 +20,7 @@ public class MerchantServiceConfigController {
     private final MerchantConfigReadService merchantConfigReadService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list(@PathVariable Long merchantId) {
+    public ResponseEntity<ResponseDto> listMerchantServices(@PathVariable Long merchantId) {
         ResponseDto response = ResponseUtils.ok(merchantConfigReadService.listServices(merchantId));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

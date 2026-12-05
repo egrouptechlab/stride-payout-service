@@ -66,14 +66,14 @@ public class PayoutEligibilityResolver {
     }
 
     private void requireActive(PayoutContext context) {
-        if (!activeMerchant(context.getMerchant())
+        if (!isMerchantActive(context.getMerchant())
                 || !serviceBelongsToMerchant(context.getService(), context.getMerchant())
-                || !activeSources(context)) {
+                || !areRouteSourcesActive(context)) {
             throw new IllegalArgumentException("payout route is inactive");
         }
     }
 
-    private boolean activeMerchant(Merchant merchant) {
+    private boolean isMerchantActive(Merchant merchant) {
         return !merchant.isDeleted() && ACTIVE_STATUS.equals(merchant.getIdentityStatus());
     }
 
@@ -81,7 +81,7 @@ public class PayoutEligibilityResolver {
         return merchant.getId().equals(service.getMerchantId());
     }
 
-    private boolean activeSources(PayoutContext context) {
+    private boolean areRouteSourcesActive(PayoutContext context) {
         return ACTIVE_STATUS.equals(context.getService().getStatus())
                 && ACTIVE_STATUS.equals(context.getAssignment().getStatus())
                 && ACTIVE_STATUS.equals(context.getAccount().getStatus())

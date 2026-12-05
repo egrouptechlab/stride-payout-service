@@ -30,7 +30,7 @@ public class FeePlanTierConfigController {
     private final FeePlanTierConfigService feePlanTierConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list(@PathVariable Long feePlanId) {
+    public ResponseEntity<ResponseDto> listFeePlanTiers(@PathVariable Long feePlanId) {
         ResponseDto response = ResponseUtils.ok(feePlanTierConfigService.listByFeePlan(feePlanId));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

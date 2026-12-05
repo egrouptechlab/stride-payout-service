@@ -16,6 +16,7 @@ import java.nio.charset.Charset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
@@ -62,6 +63,7 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @Slf4j
+@RequiredArgsConstructor
 public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
     /** Readable names for the payout routes, keyed by method and matched route pattern. */
     private static final Map<String, String> OPERATIONS = Map.of(
@@ -71,12 +73,8 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
             "POST /callbacks/imbank/{payoutAccountId}/{secret}", "I&M callback",
             "POST /callbacks/safke/b2c/confirmation", "Daraja B2C callback");
 
+    @Value("${app.http-logging.success-response-bodies:false}")
     private final boolean logSuccessResponseBodies;
-
-    public HttpPayloadLoggingFilter(
-            @Value("${app.http-logging.success-response-bodies:false}") boolean logSuccessResponseBodies) {
-        this.logSuccessResponseBodies = logSuccessResponseBodies;
-    }
 
     /** Skips token and auth endpoints, and everything when {@code INFO} logging is off. */
     @Override

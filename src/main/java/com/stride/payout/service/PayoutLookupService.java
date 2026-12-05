@@ -62,7 +62,7 @@ public class PayoutLookupService {
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
      * missing row or a payout owned by another merchant produces the same not-found response.
      */
-    public PayoutSummaryResponse get(Long organisationId, UUID payoutId) {
+    public PayoutSummaryResponse getPayout(Long organisationId, UUID payoutId) {
         Payout payout = ownedPayout(organisationId, payoutId);
         return summaryMapper(List.of(payout)).apply(payout);
     }
@@ -73,7 +73,7 @@ public class PayoutLookupService {
      * against {@code submittedAt}/{@code completedAt}: a {@code *To} date includes the whole of
      * that day, via an exclusive upper bound one day later.
      */
-    public PageResponse<PayoutSummaryResponse> list(Long organisationId, PayoutFilterDto filters) {
+    public PageResponse<PayoutSummaryResponse> listPayouts(Long organisationId, PayoutFilterDto filters) {
         Merchant merchant = resolveMerchant(organisationId);
         LocalDateTime submittedFrom = startOfDay(filters.getSubmittedFrom());
         LocalDateTime submittedTo = endOfDayExclusive(filters.getSubmittedTo());

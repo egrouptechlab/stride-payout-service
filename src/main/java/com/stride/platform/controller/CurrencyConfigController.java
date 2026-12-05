@@ -27,7 +27,7 @@ public class CurrencyConfigController {
     private final CurrencyConfigService currencyConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list() {
+    public ResponseEntity<ResponseDto> listCurrencies() {
         ResponseDto response = ResponseUtils.ok(currencyConfigService.listAll());
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

@@ -38,21 +38,21 @@ class PayoutReconciliationControllerTest {
     class Paging {
         @Test
         void withoutParametersItAsksForTheFirstPageOfTwenty() throws Exception {
-            when(reconciliation.unknownPayouts(0, 20)).thenReturn(emptyPage(0, 20));
+            when(reconciliation.listUnknownPayouts(0, 20)).thenReturn(emptyPage(0, 20));
 
             mvc.perform(get("/ops/payouts/unknown")).andExpect(status().isOk());
 
-            verify(reconciliation).unknownPayouts(0, 20);
+            verify(reconciliation).listUnknownPayouts(0, 20);
         }
 
         @Test
         void explicitPageAndSizeArePassedThrough() throws Exception {
-            when(reconciliation.unknownPayouts(2, 50)).thenReturn(emptyPage(2, 50));
+            when(reconciliation.listUnknownPayouts(2, 50)).thenReturn(emptyPage(2, 50));
 
             mvc.perform(get("/ops/payouts/unknown").param("page", "2").param("size", "50"))
                     .andExpect(status().isOk());
 
-            verify(reconciliation).unknownPayouts(2, 50);
+            verify(reconciliation).listUnknownPayouts(2, 50);
         }
     }
 
@@ -61,7 +61,7 @@ class PayoutReconciliationControllerTest {
     class ResponseEnvelope {
         @Test
         void thePageIsTheSuccessPayload() throws Exception {
-            when(reconciliation.unknownPayouts(0, 20)).thenReturn(emptyPage(0, 20));
+            when(reconciliation.listUnknownPayouts(0, 20)).thenReturn(emptyPage(0, 20));
 
             mvc.perform(get("/ops/payouts/unknown"))
                     .andExpect(status().isOk())

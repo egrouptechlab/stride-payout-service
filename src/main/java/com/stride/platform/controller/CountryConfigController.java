@@ -27,7 +27,7 @@ public class CountryConfigController {
     private final CountryConfigService countryConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list() {
+    public ResponseEntity<ResponseDto> listCountries() {
         ResponseDto response = ResponseUtils.ok(countryConfigService.listAll());
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

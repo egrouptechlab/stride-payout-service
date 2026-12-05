@@ -29,7 +29,7 @@ public class FeePlanConfigController {
     private final FeePlanConfigService feePlanConfigService;
 
     @GetMapping
-    public ResponseEntity<ResponseDto> list() {
+    public ResponseEntity<ResponseDto> listFeePlans() {
         ResponseDto response = ResponseUtils.ok(feePlanConfigService.listAll());
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

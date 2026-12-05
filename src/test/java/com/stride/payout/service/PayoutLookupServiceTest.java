@@ -98,7 +98,7 @@ class PayoutLookupServiceTest {
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(payouts.findByPublicIdAndMerchantId(payoutId, 5L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.get(12L, payoutId))
+            assertThatThrownBy(() -> service.getPayout(12L, payoutId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         }
 
@@ -124,7 +124,7 @@ class PayoutLookupServiceTest {
 
             when(payouts.findLookupNamesByIds(List.of(9L))).thenReturn(List.of(lookupNames(9L)));
 
-            PayoutSummaryResponse result = service.get(12L, payout.getPublicId());
+            PayoutSummaryResponse result = service.getPayout(12L, payout.getPublicId());
 
             assertDisplayNames(result);
             assertThat(result.getMerchantTransactionId()).isEqualTo("merchant-1");
@@ -146,7 +146,7 @@ class PayoutLookupServiceTest {
                     .thenReturn(new PageImpl<>(List.of(payout), PageRequest.of(0, 20), 1));
             when(payouts.findLookupNamesByIds(List.of(9L))).thenReturn(List.of(lookupNames(9L)));
 
-            PageResponse<PayoutSummaryResponse> result = service.list(12L, new PayoutFilterDto());
+            PageResponse<PayoutSummaryResponse> result = service.listPayouts(12L, new PayoutFilterDto());
 
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getTotalElements()).isEqualTo(1);
@@ -163,7 +163,7 @@ class PayoutLookupServiceTest {
             PayoutFilterDto filters = new PayoutFilterDto();
             filters.setMerchantTransactionId("merchant-1");
 
-            service.list(12L, filters);
+            service.listPayouts(12L, filters);
 
             ArgumentCaptor<PayoutFilterDto> captured = ArgumentCaptor.forClass(PayoutFilterDto.class);
             verify(payouts).findWithFilters(any(), captured.capture(), any(), any(), any(), any(), any());
@@ -180,7 +180,7 @@ class PayoutLookupServiceTest {
             when(payouts.findWithFilters(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(Page.empty());
 
-            service.list(12L, filters);
+            service.listPayouts(12L, filters);
 
             ArgumentCaptor<LocalDateTime> submittedTo = ArgumentCaptor.forClass(LocalDateTime.class);
             verify(payouts).findWithFilters(any(), any(), any(), submittedTo.capture(), any(), any(), any());

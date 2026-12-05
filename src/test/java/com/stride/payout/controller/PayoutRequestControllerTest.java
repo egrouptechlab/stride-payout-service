@@ -138,7 +138,7 @@ class PayoutRequestControllerTest {
 
         @Test
         void disabledProviderIsReportedAsServiceUnavailableDespiteTheGlobalHandler() throws Exception {
-            when(lookups.get(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
+            when(lookups.getPayout(any(), any())).thenThrow(new ProviderDisabledException("IM_KE"));
             var mvc = MockMvcBuilders.standaloneSetup(controller)
                     .setControllerAdvice(new GlobalExceptionHandler(), new PayoutRequestExceptionHandler())
                     .build();

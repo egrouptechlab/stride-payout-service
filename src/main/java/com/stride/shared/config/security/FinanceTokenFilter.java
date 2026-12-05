@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class FinanceTokenFilter extends OncePerRequestFilter {
     static final String TOKEN_HEADER = "X-Payout-Service-Token";
     static final String REJECTED_HEADER = "X-Payout-Service-Auth";
@@ -33,11 +35,7 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
 
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    private final String expectedToken;
-
-    public FinanceTokenFilter(FinanceTokenConfig config) {
-        this.expectedToken = config.getToken();
-    }
+    private final FinanceTokenConfig config;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -51,7 +49,7 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
         String provided = request.getHeader(TOKEN_HEADER);
         if (!isValid(provided)) {
             log.warn("[AUTH][Finance] Request refused with 401: missing or wrong {}. method={}, uri={}, tokenPresent={}, tokenConfigured={}",
-                    TOKEN_HEADER, request.getMethod(), request.getRequestURI(), provided != null, !expectedToken.isBlank());
+                    TOKEN_HEADER, request.getMethod(), request.getRequestURI(), provided != null, !config.getToken().isBlank());
             // The marker lets Finance tell this apart from a 401 about the merchant, which it passes on.
             response.setHeader(REJECTED_HEADER, "rejected");
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -61,8 +59,8 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
     }
 
     private boolean isValid(String provided) {
-        return provided != null && !expectedToken.isBlank()
+        return provided != null && !config.getToken().isBlank()
                 && MessageDigest.isEqual(provided.getBytes(StandardCharsets.UTF_8),
-                        expectedToken.getBytes(StandardCharsets.UTF_8));
+                        config.getToken().getBytes(StandardCharsets.UTF_8));
     }
 }
