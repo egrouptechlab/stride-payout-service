@@ -8,17 +8,19 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
+import lombok.experimental.UtilityClass;
 
 /**
  * Logs request/response bodies with secrets redacted, names redacted, and phone/account numbers
  * masked ({@code 254712***678}); {@link #summarize} never falls back to a raw, unredacted body —
  * payout has no raw-body exception route, since its provider callbacks mix a recipient's phone
- * and name in a single value (see {@link #redactSensitiveFields}). {@link #raw} exists for
+ * and name in a single value (see {@link #redactSensitiveFields}). {@link #formatRawBody} exists for
  * callers that genuinely need the untouched body (none in production code; see its own tests).
  * Phone/account fields are recognised by field name only (never by value shape, which would also
  * mask generated reference codes); timestamps, messages and business identifiers are logged as-is.
  */
-public final class HttpPayloadSanitizer {
+@UtilityClass
+public class HttpPayloadSanitizer {
     static final int MAX_BODY_BYTES = 16_384;
     private static final int MAX_DEPTH = 20;
     private static final String REDACTED = "[redacted]";
@@ -38,7 +40,7 @@ public final class HttpPayloadSanitizer {
      *  debugging value for a name the way it does for a phone or account number. */
     private static final Set<String> NAME_FIELDS = Set.of(
             "initiatorname", "sendername", "receiveraccountfullname", "beneficiaryname",
-            "receiverpartypublicname");
+            "receiverpartypublicname", "creditpartypublicname", "debitpartypublicname", "initiator");
 
     /** Field names (underscore/case-insensitive) masked like a phone or account number
      *  ({@code 254712***678}): recipient/sender identifiers that are useful to support
@@ -54,15 +56,12 @@ public final class HttpPayloadSanitizer {
      *  {@code Key}/{@code Value} result parameters). */
     private static final Set<String> ITEM_KEY_FIELDS = Set.of("name", "key");
 
-    private HttpPayloadSanitizer() {
-    }
-
     /**
      * The body exactly as received, decoded in the request's charset (UTF-8 if none): no parsing,
      * masking or redaction. Only line breaks are escaped so the body stays on one log line, and a
      * body past {@code MAX_BODY_BYTES} (never a real provider callback) is cut with a marker.
      */
-    static String raw(byte[] body, String characterEncoding) {
+    String formatRawBody(byte[] body, String characterEncoding) {
         if (body.length == 0) {
             return "[empty-or-not-read]";
         }
@@ -79,7 +78,7 @@ public final class HttpPayloadSanitizer {
         return overLimit ? text + "[truncated-over-limit]" : text;
     }
 
-    static String summarize(byte[] body, String contentType) {
+    String summarize(byte[] body, String contentType) {
         if (body.length == 0) {
             return "[empty-or-not-read]";
         }
@@ -101,7 +100,7 @@ public final class HttpPayloadSanitizer {
         }
     }
 
-    private static JsonNode redactSensitiveFields(JsonNode node, int depth) {
+    private JsonNode redactSensitiveFields(JsonNode node, int depth) {
         if (depth > MAX_DEPTH) {
             return TextNode.valueOf("[depth-limit]");
         }
@@ -116,7 +115,7 @@ public final class HttpPayloadSanitizer {
         return node;
     }
 
-    private static ObjectNode redactObject(JsonNode node, int depth) {
+    private ObjectNode redactObject(JsonNode node, int depth) {
         String itemKey = findItemKeyValue(node);
         boolean redactItem = isNameField(itemKey);
         boolean maskItem = !redactItem && isMaskedField(itemKey);
@@ -135,7 +134,7 @@ public final class HttpPayloadSanitizer {
     }
 
     /** The value of this object's {@code Name}/{@code Key} sibling field, or {@code ""} if it has none. */
-    private static String findItemKeyValue(JsonNode node) {
+    private String findItemKeyValue(JsonNode node) {
         for (var names = node.fieldNames(); names.hasNext();) {
             String name = names.next();
             if (ITEM_KEY_FIELDS.contains(normalize(name))) {
@@ -145,11 +144,11 @@ public final class HttpPayloadSanitizer {
         return "";
     }
 
-    private static boolean isNameField(String name) {
+    private boolean isNameField(String name) {
         return NAME_FIELDS.contains(normalize(name));
     }
 
-    private static boolean isMaskedField(String name) {
+    private boolean isMaskedField(String name) {
         String normalized = normalize(name);
         return normalized.contains("msisdn") || normalized.contains("phone") || MASKED_FIELDS.contains(normalized);
     }
@@ -160,7 +159,7 @@ public final class HttpPayloadSanitizer {
      * that isn't plain digits (a hashed MSISDN, an object) is redacted whole: a hash of a Kenyan
      * number is reversible by brute force.
      */
-    private static JsonNode maskPhone(JsonNode value) {
+    private JsonNode maskPhone(JsonNode value) {
         if (value.isNull()) {
             return value;
         }
@@ -172,7 +171,7 @@ public final class HttpPayloadSanitizer {
      * a log line: {@code 254712345678} -> {@code 254712***678}, a leading {@code +} dropped, six
      * digits or fewer masked whole, anything that isn't plain digits redacted whole. Null stays null.
      */
-    public static String maskPhoneNumber(String value) {
+    public String maskPhoneNumber(String value) {
         if (value == null) {
             return null;
         }
@@ -192,11 +191,11 @@ public final class HttpPayloadSanitizer {
     }
 
     /** Keeps an arbitrary caller-supplied identifier to one safe log line, bounded in length. */
-    public static String safeIdentifier(String value) {
+    public String safeIdentifier(String value) {
         return value != null && value.matches("[A-Za-z0-9_.:-]{1,100}") ? value : REDACTED;
     }
 
-    private static String normalize(String name) {
+    private String normalize(String name) {
         return name.replace("_", "").toLowerCase(Locale.ROOT);
     }
 }
