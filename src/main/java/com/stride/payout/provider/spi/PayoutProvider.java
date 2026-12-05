@@ -1,5 +1,6 @@
 package com.stride.payout.provider.spi;
 
+import com.stride.payout.enums.PayoutType;
 import java.util.Optional;
 
 /**
@@ -26,6 +27,16 @@ public interface PayoutProvider {
      */
     default boolean sendingDisabled() {
         return false;
+    }
+
+    /**
+     * Per-payout-type variant of {@link #sendingDisabled()}, for a provider whose capabilities
+     * (such as a reversal) can be switched on or off independently of its ordinary send. The
+     * default delegates to the no-arg method, so a provider without such a distinction needs no
+     * change.
+     */
+    default boolean sendingDisabled(PayoutType type) {
+        return sendingDisabled();
     }
 
     /**

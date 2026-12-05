@@ -25,9 +25,12 @@ public class DarajaB2cConfig {
     private String baseUrl = "";
     private String oauthPath = "/oauth/v1/generate?grant_type=client_credentials";
     private String b2cPaymentPath = "/mpesa/b2c/v1/paymentrequest";
+    private String reversalPath = "/mpesa/reversal/v1/request";
     private int timeoutMs = 10_000;
     /** Off unless switched on. While off nothing is sent; callbacks are still processed. */
     private boolean b2cEnabled;
+    /** Independent of {@code b2cEnabled}. Off unless switched on; while off nothing is sent. */
+    private boolean reversalEnabled;
 
     @NestedConfigurationProperty
     private Map<String, DarajaB2cAccountSettings> paybills = new HashMap<>();

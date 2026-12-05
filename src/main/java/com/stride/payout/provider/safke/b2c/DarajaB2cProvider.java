@@ -1,6 +1,7 @@
 package com.stride.payout.provider.safke.b2c;
 
 import lombok.extern.slf4j.Slf4j;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.AcceptedPayout;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
@@ -24,6 +25,7 @@ public class DarajaB2cProvider implements PayoutProvider {
     private final DarajaB2cGateway gateway;
 
     private final boolean enabled;
+    private final boolean reversalEnabled;
 
     public DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
                              DarajaB2cGateway gateway) {
@@ -32,10 +34,16 @@ public class DarajaB2cProvider implements PayoutProvider {
 
     DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
                       DarajaB2cGateway gateway, boolean enabled) {
+        this(accounts, payloads, gateway, enabled, false);
+    }
+
+    DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
+                      DarajaB2cGateway gateway, boolean enabled, boolean reversalEnabled) {
         this.accounts = Objects.requireNonNull(accounts);
         this.payloads = Objects.requireNonNull(payloads);
         this.gateway = Objects.requireNonNull(gateway);
         this.enabled = enabled;
+        this.reversalEnabled = reversalEnabled;
     }
 
     @Override public String providerCode() { return "SAF_KE"; }
@@ -43,6 +51,11 @@ public class DarajaB2cProvider implements PayoutProvider {
     @Override
     public boolean sendingDisabled() {
         return !enabled;
+    }
+
+    @Override
+    public boolean sendingDisabled(PayoutType type) {
+        return type == PayoutType.REVERSAL ? !reversalEnabled : !enabled;
     }
 
     @Override
