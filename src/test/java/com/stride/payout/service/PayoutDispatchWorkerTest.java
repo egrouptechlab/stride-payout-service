@@ -14,10 +14,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.stride.payout.config.PayoutDispatchSettings;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
+import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRegistry;
 import com.stride.payout.provider.spi.ProviderDisabledException;
@@ -34,7 +38,9 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class PayoutDispatchWorkerTest {
     private final PayoutAttemptRepository attempts = mock(PayoutAttemptRepository.class);
@@ -49,10 +55,11 @@ class PayoutDispatchWorkerTest {
     private PayoutDispatchWorker worker() {
         PayoutProvider provider = mock(PayoutProvider.class);
         when(provider.providerCode()).thenReturn("SAF_KE");
+        PayoutDispatchSettings settings = new PayoutDispatchSettings();
         PayoutDispatchWorker worker = new PayoutDispatchWorker(attempts, payouts, accounts, banks,
                 new PayoutProviderRegistry(List.of(provider)), persistence, sender, deferral,
                 Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC),
-                new PayoutDispatchSettings(), executor);
+                settings, new Semaphore(settings.getMaxInFlight()), executor);
         return spy(worker);
     }
 
@@ -77,11 +84,11 @@ class PayoutDispatchWorkerTest {
         account.setIdentifier("600000");
         when(accounts.findById(3L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(account));
         PayoutDispatchWorker worker = worker();
-        doNothing().when(worker).sleep(any());
+        doNothing().when(worker).waitBeforeRetry(any());
 
-        worker.send(7L);
+        worker.claimAndDispatchAttempt(7L);
 
-        verify(worker, times(2)).sleep(any());
+        verify(worker, times(2)).waitBeforeRetry(any());
         verify(sender, times(1)).send(any(), any(), any(), eq(3L));
         verifyNoInteractions(deferral);
     }
@@ -91,11 +98,11 @@ class PayoutDispatchWorkerTest {
         prepareAttempt();
         when(accounts.findById(3L)).thenReturn(Optional.empty());
         PayoutDispatchWorker worker = worker();
-        doNothing().when(worker).sleep(any());
+        doNothing().when(worker).waitBeforeRetry(any());
 
-        worker.send(7L);
+        worker.claimAndDispatchAttempt(7L);
 
-        verify(worker, times(2)).sleep(any());
+        verify(worker, times(2)).waitBeforeRetry(any());
         verify(deferral, times(1)).defer(eq(7L), any(NoSuchElementException.class));
         verifyNoInteractions(sender);
     }
@@ -109,11 +116,11 @@ class PayoutDispatchWorkerTest {
         ProviderDisabledException cause = new ProviderDisabledException("SAF_KE");
         doThrow(new PayoutNotSentException(cause)).when(sender).send(any(), any(), any(), any());
         PayoutDispatchWorker worker = worker();
-        doNothing().when(worker).sleep(any());
+        doNothing().when(worker).waitBeforeRetry(any());
 
-        worker.send(7L);
+        worker.claimAndDispatchAttempt(7L);
 
-        verify(worker, never()).sleep(any());
+        verify(worker, never()).waitBeforeRetry(any());
         verify(deferral, times(1)).defer(7L, cause);
     }
 
@@ -125,11 +132,11 @@ class PayoutDispatchWorkerTest {
         when(accounts.findById(3L)).thenReturn(Optional.of(account));
         doThrow(new IllegalStateException("ambiguous")).when(sender).send(any(), any(), any(), any());
         PayoutDispatchWorker worker = worker();
-        doNothing().when(worker).sleep(any());
+        doNothing().when(worker).waitBeforeRetry(any());
 
-        worker.send(7L);
+        worker.claimAndDispatchAttempt(7L);
 
-        verify(worker, never()).sleep(any());
+        verify(worker, never()).waitBeforeRetry(any());
         verifyNoInteractions(deferral);
         verify(sender, times(1)).send(any(), any(), any(), any());
     }
@@ -142,12 +149,12 @@ class PayoutDispatchWorkerTest {
         doAnswer(invocation -> {
             Thread.currentThread().interrupt();
             return null;
-        }).when(worker).sleep(any());
+        }).when(worker).waitBeforeRetry(any());
 
         try {
-            worker.send(7L);
+            worker.claimAndDispatchAttempt(7L);
 
-            verify(worker, times(1)).sleep(any());
+            verify(worker, times(1)).waitBeforeRetry(any());
             verify(accounts, times(1)).findById(3L);
             verify(deferral, times(1)).defer(eq(7L), any(NoSuchElementException.class));
         } finally {
@@ -156,14 +163,107 @@ class PayoutDispatchWorkerTest {
     }
 
     @Test
-    void sleepReturnsPromptlyAndRestoresInterruptionWithoutThrowing() {
+    void resolvesTheProviderOnlyOnceEvenThoughItsNeededForBothTheClaimAndTheSend() {
+        prepareAttempt();
+        PayoutAccount account = new PayoutAccount();
+        account.setIdentifier("600000");
+        when(accounts.findById(3L)).thenReturn(Optional.of(account));
+        PayoutProvider provider = mock(PayoutProvider.class);
+        when(provider.providerCode()).thenReturn("SAF_KE");
+        PayoutProviderRegistry registry = spy(new PayoutProviderRegistry(List.of(provider)));
+        PayoutDispatchSettings settings = new PayoutDispatchSettings();
+        PayoutDispatchWorker worker = spy(new PayoutDispatchWorker(attempts, payouts, accounts, banks,
+                registry, persistence, sender, deferral,
+                Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC),
+                settings, new Semaphore(settings.getMaxInFlight()), executor));
+        doNothing().when(worker).waitBeforeRetry(any());
+
+        worker.claimAndDispatchAttempt(7L);
+
+        verify(registry, times(1)).require("SAF_KE");
+        verify(sender, times(1)).send(eq(provider), any(), any(), eq(3L));
+    }
+
+    @Test
+    void waitBeforeRetryReturnsPromptlyAndRestoresInterruption() {
         PayoutDispatchWorker worker = worker();
         Thread.currentThread().interrupt();
         try {
-            worker.sleep(Duration.ofMillis(50));
+            worker.waitBeforeRetry(Duration.ofMillis(50));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
             Thread.interrupted(); // clear the flag so it doesn't leak into later tests
         }
+    }
+
+    @Test
+    void aLostClaimRaceIsLoggedInsteadOfSilentlyDoingNothing() {
+        when(persistence.claimDue(7L)).thenReturn(false);
+        PayoutDispatchWorker worker = worker();
+
+        List<ILoggingEvent> events = capturingLogs(() -> worker.claimAndDispatchAttempt(7L));
+
+        assertThat(events).filteredOn(event -> event.getFormattedMessage().startsWith("[PayoutDispatch][ClaimMiss]"))
+                .singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                .contains("attemptId=7");
+        verifyNoInteractions(sender, deferral);
+    }
+
+    @Test
+    void dispatchDueAttemptsLogsHowManyAttemptsItFoundAndStarted() {
+        when(attempts.findDueIds(eq(PayoutAttemptState.PREPARED), any(), any())).thenReturn(List.of(7L, 8L));
+        PayoutDispatchWorker worker = worker();
+
+        List<ILoggingEvent> events = capturingLogs(worker::dispatchDueAttempts);
+
+        assertThat(events).filteredOn(event -> event.getFormattedMessage().startsWith("[PayoutDispatch][DispatchDue]"))
+                .singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                .contains("due=2", "started=2");
+    }
+
+    @Test
+    void dispatchDueAttemptsLogsWhenNoPermitIsAvailable() {
+        PayoutProvider provider = mock(PayoutProvider.class);
+        when(provider.providerCode()).thenReturn("SAF_KE");
+        PayoutDispatchSettings settings = new PayoutDispatchSettings();
+        PayoutDispatchWorker worker = new PayoutDispatchWorker(attempts, payouts, accounts, banks,
+                new PayoutProviderRegistry(List.of(provider)), persistence, sender, deferral,
+                Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC),
+                settings, new Semaphore(0), executor);
+
+        List<ILoggingEvent> events = capturingLogs(worker::dispatchDueAttempts);
+
+        assertThat(events).filteredOn(event -> event.getFormattedMessage().startsWith("[PayoutDispatch][Saturated]"))
+                .hasSize(1);
+        verifyNoInteractions(attempts);
+    }
+
+    @Test
+    void aDispatchAttemptAfterShutdownIsLoggedInsteadOfSilentlyDroppingThePermit() {
+        executor.shutdown();
+        PayoutDispatchWorker worker = worker();
+
+        List<ILoggingEvent> events = capturingLogs(() -> worker.dispatchNow(7L));
+
+        assertThat(events)
+                .filteredOn(event -> event.getFormattedMessage().startsWith("[PayoutDispatch][ShuttingDown]"))
+                .singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                .contains("attemptId=7");
+    }
+
+    private List<ILoggingEvent> capturingLogs(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(PayoutDispatchWorker.class);
+        ch.qos.logback.classic.Level originalLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.setLevel(ch.qos.logback.classic.Level.DEBUG); // DEBUG-level lines need this; WARN/INFO pass through either way
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(originalLevel);
+        }
+        return appender.list;
     }
 }

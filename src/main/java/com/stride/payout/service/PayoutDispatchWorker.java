@@ -6,6 +6,7 @@ import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
 import com.stride.payout.model.PayoutAttempt;
 import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRegistry;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
 import com.stride.payout.provider.spi.ProviderDisabledException;
@@ -26,18 +27,24 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
- * Sends API payouts, one virtual thread each, up to a fixed number in flight. A new payout is sent as
- * soon as it is saved; polling picks up retries and anything left behind by a full worker or a
- * restart. The attempt table is the queue and the guarded claim stops a payout being sent twice.
+ * Asynchronously dispatches prepared payout attempts. New attempts are scheduled immediately, while
+ * periodic scans recover due attempts left by saturation, retries, or a restart. A semaphore bounds
+ * concurrent work against the shared database connection pool.
+ *
+ * <p>Retries are safe only when the failure proves the provider was not contacted. An uncertain
+ * provider outcome is left in {@code CALLING} for a callback or the stale-call recovery process;
+ * resending it could pay the recipient twice.</p>
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class PayoutDispatchWorker {
     private static final int MAX_SEND_ATTEMPTS = 3;
     private static final List<Duration> SEND_RETRY_GAPS = List.of(Duration.ofSeconds(1), Duration.ofSeconds(3));
@@ -52,102 +59,111 @@ public class PayoutDispatchWorker {
     private final PayoutDeferralService deferral;
     private final Clock clock;
     private final PayoutDispatchSettings settings;
-    private final ExecutorService executor;
+    @Qualifier("payoutDispatchPermits")
     private final Semaphore permits;
+    @Qualifier("payoutDispatchExecutor")
+    private final ExecutorService executor;
+    /** Set when due work may remain; a completing send drains it as soon as capacity is available. */
     private final AtomicBoolean backlog = new AtomicBoolean();
     private volatile boolean stopping;
 
-    public PayoutDispatchWorker(PayoutAttemptRepository attempts, PayoutRepository payouts,
-            PayoutAccountRepository accounts, BankRepository banks, PayoutProviderRegistry providers,
-            PayoutPersistenceService persistence, PayoutSender sender, PayoutDeferralService deferral,
-            Clock clock, PayoutDispatchSettings settings,
-            @Qualifier("payoutDispatchExecutor") ExecutorService executor) {
-        this.attempts = attempts;
-        this.payouts = payouts;
-        this.accounts = accounts;
-        this.banks = banks;
-        this.providers = providers;
-        this.persistence = persistence;
-        this.sender = sender;
-        this.deferral = deferral;
-        this.clock = clock;
-        this.settings = settings;
-        this.executor = executor;
-        this.permits = new Semaphore(settings.getMaxInFlight());
+    /**
+     * Schedules a newly prepared attempt without blocking the caller. If capacity is full, the
+     * attempt remains due in storage and the backlog is drained when a send completes.
+     */
+    public void dispatchNow(Long attemptId) {
+        if (stopping) return;
+        if (scheduleAttemptDispatch(attemptId)) return;
+        backlog.set(true);
     }
 
     /**
-     * Sends a just-saved payout without waiting for the next poll. Never blocks the caller; when the
-     * worker is full the payout stays due and is picked up as soon as a send finishes.
+     * Schedules a batch of due attempts, bounded by the permits available at the start of the scan.
+     * If the batch fills that limit, marks the backlog so another scan runs when capacity opens.
      */
-    public void dispatchNow(Long attemptId) {
-        if (!stopping && !startSend(attemptId)) backlog.set(true);
-    }
-
-    /** Takes no more due payouts than there is room to send. Makes no remote call itself. */
-    public void poll() {
+    public void dispatchDueAttempts() {
         if (stopping) return;
         int free = permits.availablePermits();
         if (free == 0) {
+            log.warn("[PayoutDispatch][Saturated] No permits free; no attempts claimed. "
+                    + "maxInFlight={}", settings.getMaxInFlight());
             backlog.set(true);
             return;
         }
         List<Long> due = attempts.findDueIds(PayoutAttemptState.PREPARED, LocalDateTime.now(clock),
                 PageRequest.of(0, free));
         if (due.size() == free) backlog.set(true);
+        int started = 0;
         for (Long attemptId : due) {
-            if (stopping || !startSend(attemptId)) return;
+            if (stopping) break;
+            if (!scheduleAttemptDispatch(attemptId)) break;
+            started++;
         }
+        log.debug("[PayoutDispatch][DispatchDue] due={}, started={}", due.size(), started);
     }
 
-    private boolean startSend(Long attemptId) {
+    /** Returns false when no permit is available or shutdown rejects the task. */
+    private boolean scheduleAttemptDispatch(Long attemptId) {
         if (!permits.tryAcquire()) return false;
         try {
             executor.execute(() -> {
                 try {
-                    send(attemptId);
+                    claimAndDispatchAttempt(attemptId);
                 } finally {
                     permits.release();
                 }
-                // Skipped when send throws, so a failing database is left to the next timed poll.
-                if (backlog.compareAndSet(true, false)) poll();
+                if (backlog.compareAndSet(true, false)) dispatchDueAttempts();
             });
             return true;
         } catch (RejectedExecutionException shuttingDown) {
             permits.release();
+            log.info("[PayoutDispatch][ShuttingDown] Dispatch attempted after the executor stopped "
+                    + "accepting work; left due for recovery after restart. attemptId={}", attemptId);
             return false;
         }
     }
 
-    void send(Long attemptId) {
-        if (stopping || !persistence.claimDue(attemptId)) return;
-        try (var ignored = LogContext.payoutIdScope()) {
-            submitWithInlineRetry(attemptId);
+    /**
+     * Claims the attempt with a guarded database update before loading or sending it. A missed
+     * claim is normal when another worker or a prior dispatch has already moved the attempt.
+     */
+    void claimAndDispatchAttempt(Long attemptId) {
+        if (stopping) return;
+        if (!persistence.claimDue(attemptId)) {
+            log.debug("[PayoutDispatch][ClaimMiss] Already claimed, already sent, or no longer "
+                    + "PREPARED; nothing to do. attemptId={}", attemptId);
+            return;
+        }
+        try (var ignored = LogContext.openPayoutIdScope()) {
+            dispatchWithInlineRetry(attemptId);
         }
     }
 
-    private void submitWithInlineRetry(Long attemptId) {
-        for (int attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
+    /**
+     * Retries only known pre-dispatch failures. Other runtime failures may follow provider contact,
+     * so they are not retried or deferred.
+     */
+    private void dispatchWithInlineRetry(Long attemptId) {
+        for (int attempt = 1; true; attempt++) {
             try {
-                submit(attemptId);
+                loadAndSendAttempt(attemptId);
                 return;
             } catch (PayoutNotSentException unsent) {
                 boolean disabledProvider = unsent.getCause() instanceof ProviderDisabledException;
                 if (disabledProvider || attempt == MAX_SEND_ATTEMPTS) {
-                    deferNow(attemptId, unsent.getCause());
+                    deferAttempt(attemptId, unsent.getCause());
                     return;
                 }
                 log.info("[PayoutDispatch][InlineRetry] Not sent yet; retrying within this attempt. attemptId={}, "
                         + "tryCount={}, failure={}", attemptId, attempt, FailureSummary.of(unsent.getCause()));
-                sleep(SEND_RETRY_GAPS.get(attempt - 1));
+                waitBeforeRetry(SEND_RETRY_GAPS.get(attempt - 1));
                 if (Thread.currentThread().isInterrupted()) {
                     log.info("[PayoutDispatch][InlineRetry] Interrupted mid-retry; failing now instead of risking "
                             + "I/O on an interrupted thread. attemptId={}", attemptId);
-                    deferNow(attemptId, unsent.getCause());
+                    deferAttempt(attemptId, unsent.getCause());
                     return;
                 }
             } catch (RuntimeException unexpected) {
-                // The provider may have been called, so the claim stays for the crash sweep or a callback.
                 log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
                         + "have been called, so the attempt stays CALLING until a callback or the stale-call sweep. "
                         + "attemptId={}, failure={}",
@@ -157,7 +173,8 @@ public class PayoutDispatchWorker {
         }
     }
 
-    void sleep(Duration duration) {
+    /** Preserves interruption so the retry loop can defer instead of starting another send. */
+    void waitBeforeRetry(Duration duration) {
         try {
             Thread.sleep(duration.toMillis());
         } catch (InterruptedException interrupted) {
@@ -165,8 +182,10 @@ public class PayoutDispatchWorker {
         }
     }
 
-    /** Clears any interrupt flag for the DB write, then restores it so shutdown still proceeds. */
-    private void deferNow(Long attemptId, RuntimeException cause) {
+    /**
+     * Clears interruption for the deferral database write, then restores it for shutdown handling.
+     */
+    private void deferAttempt(Long attemptId, RuntimeException cause) {
         boolean wasInterrupted = Thread.interrupted();
         try {
             deferral.defer(attemptId, cause);
@@ -175,10 +194,16 @@ public class PayoutDispatchWorker {
         }
     }
 
-    private void submit(Long attemptId) {
+    /**
+     * Keeps failures before {@code sender.send} inside the retry-safe wrapper. That call stays
+     * outside the {@code try}: it may contact the provider, so its failures must remain distinguishable
+     * from known-unsent failures.
+     */
+    private void loadAndSendAttempt(Long attemptId) {
         PayoutAttempt attempt;
         PayoutProviderRequest request;
         PreparedPayout prepared;
+        PayoutProvider provider;
         try {
             attempt = attempts.findById(attemptId).orElseThrow();
             Payout payout = payouts.findById(attempt.getPayoutId()).orElseThrow();
@@ -187,14 +212,14 @@ public class PayoutDispatchWorker {
             request = buildProviderRequest(payout, account);
             prepared = new PreparedPayout(payout.getId(), attemptId, attempt.getProviderCode(),
                     account.getIdentifier(), request.getAmount());
-            providers.require(attempt.getProviderCode());
+            provider = providers.require(attempt.getProviderCode());
         } catch (RuntimeException unsent) {
             throw new PayoutNotSentException(unsent);
         }
-        sender.send(providers.require(prepared.getProviderCode()), prepared, request,
-                attempt.getSourceAccountId());
+        sender.send(provider, prepared, request, attempt.getSourceAccountId());
     }
 
+    /** Maps a persisted payout and source account into the provider request shape. */
     private PayoutProviderRequest buildProviderRequest(Payout payout, PayoutAccount account) {
         PayoutProviderRequest request = new PayoutProviderRequest();
         request.setPayoutId(payout.getId());
@@ -215,14 +240,18 @@ public class PayoutDispatchWorker {
         return request;
     }
 
+    /** The provider receives the payout amount net of any charge paid by the customer. */
     private BigDecimal calculateRecipientAmount(Payout payout) {
         BigDecimal charges = payout.getCustomerCharges() == null ? BigDecimal.ZERO : payout.getCustomerCharges();
         return payout.getAmount().subtract(charges);
     }
 
-    /** Stops claiming and gives sends already under way time to record their outcome. */
+    /**
+     * Stops accepting new work and waits for active sends. A timeout does not cancel in-flight
+     * provider calls; their outcomes remain subject to callback or stale-call recovery.
+     */
     @PreDestroy
-    public void stop() {
+    public void shutdown() {
         stopping = true;
         executor.shutdown();
         try {
