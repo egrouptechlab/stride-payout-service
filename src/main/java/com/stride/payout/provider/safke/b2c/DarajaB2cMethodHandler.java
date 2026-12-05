@@ -1,5 +1,6 @@
 package com.stride.payout.provider.safke.b2c;
 
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutMethodHandler;
 import com.stride.payout.provider.spi.PayoutMethodRequest;
@@ -45,11 +46,22 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
         }
         String recipient = MsisdnNormalizer.normalize(request.getRecipientIdentifier(), "254", 9)
                 .orElseThrow(() -> new IllegalArgumentException("invalid Kenyan payout recipient"));
-        return PayoutDestination.builder()
+        PayoutDestination.PayoutDestinationBuilder destination = PayoutDestination.builder()
                 .recipientIdentifier(recipient)
                 .destinationType("MOBILE_MONEY")
                 .deliveryMethod("MOBILE_MONEY")
-                .purpose("BUSINESS")
-                .build();
+                .purpose("BUSINESS");
+        if (request.getType() == PayoutType.REVERSAL) {
+            destination.destinationReference(requireAccountReference(request));
+        }
+        return destination.build();
+    }
+
+    private String requireAccountReference(PayoutMethodRequest request) {
+        String accountReference = request.getAccountReference();
+        if (accountReference == null || accountReference.isBlank() || accountReference.length() > 20) {
+            throw new IllegalArgumentException("a reversal requires the original transaction id");
+        }
+        return accountReference;
     }
 }
