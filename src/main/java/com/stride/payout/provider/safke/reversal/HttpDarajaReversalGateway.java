@@ -28,12 +28,12 @@ import org.springframework.web.client.RestClientException;
  * the provider adapter. Access tokens are cached until shortly before expiry and dropped when a
  * submission returns 401, in its own cache independent of the B2C gateway's.
  */
-final class HttpDarajaReversalGateway implements DarajaReversalGateway {
+public final class HttpDarajaReversalGateway implements DarajaReversalGateway {
     private final DarajaB2cConfig properties;
     private final RestClient http;
     private final AccessTokenCache tokens;
 
-    HttpDarajaReversalGateway(DarajaB2cConfig properties, Clock clock) {
+    public HttpDarajaReversalGateway(DarajaB2cConfig properties, Clock clock) {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
                 Duration.ofMillis(properties.getTimeoutMs()), "daraja-reversal", properties.getOauthPath(),
                 "Daraja Reversal call", Map.of(properties.getReversalPath(), "Daraja Reversal")));

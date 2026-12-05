@@ -2,10 +2,13 @@ package com.stride.payout.provider.safke.b2c;
 
 import lombok.extern.slf4j.Slf4j;
 import com.stride.payout.enums.PayoutType;
+import com.stride.payout.provider.safke.reversal.DarajaReversalGateway;
+import com.stride.payout.provider.safke.reversal.DarajaReversalPayloadFactory;
+import com.stride.payout.provider.safke.reversal.DarajaReversalRequest;
 import com.stride.payout.provider.spi.AcceptedPayout;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
-import com.stride.payout.provider.spi.PreDispatchException;
+import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.provider.spi.ProviderDispatchResult;
 import com.stride.payout.provider.spi.ProviderValidationException;
 import com.stride.payout.provider.spi.RejectedPayout;
@@ -23,25 +26,20 @@ public class DarajaB2cProvider implements PayoutProvider {
     private final DarajaB2cAccountResolver accounts;
     private final DarajaB2cPayloadFactory payloads;
     private final DarajaB2cGateway gateway;
+    private final DarajaReversalPayloadFactory reversalPayloads;
+    private final DarajaReversalGateway reversalGateway;
 
     private final boolean enabled;
     private final boolean reversalEnabled;
 
     public DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
-                             DarajaB2cGateway gateway) {
-        this(accounts, payloads, gateway, true);
-    }
-
-    DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
-                      DarajaB2cGateway gateway, boolean enabled) {
-        this(accounts, payloads, gateway, enabled, false);
-    }
-
-    DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
-                      DarajaB2cGateway gateway, boolean enabled, boolean reversalEnabled) {
+                             DarajaB2cGateway gateway, DarajaReversalPayloadFactory reversalPayloads,
+                             DarajaReversalGateway reversalGateway, boolean enabled, boolean reversalEnabled) {
         this.accounts = Objects.requireNonNull(accounts);
         this.payloads = Objects.requireNonNull(payloads);
         this.gateway = Objects.requireNonNull(gateway);
+        this.reversalPayloads = Objects.requireNonNull(reversalPayloads);
+        this.reversalGateway = Objects.requireNonNull(reversalGateway);
         this.enabled = enabled;
         this.reversalEnabled = reversalEnabled;
     }
@@ -60,9 +58,13 @@ public class DarajaB2cProvider implements PayoutProvider {
 
     @Override
     public ProviderDispatchResult dispatch(PayoutProviderRequest command) {
-        if (!enabled) {
-            throw new PreDispatchException(new IllegalStateException("Daraja B2C payouts are disabled"));
+        if (sendingDisabled(command.getType())) {
+            throw new ProviderDisabledException(providerCode());
         }
+        return command.getType() == PayoutType.REVERSAL ? dispatchReversal(command) : dispatchB2c(command);
+    }
+
+    private ProviderDispatchResult dispatchB2c(PayoutProviderRequest command) {
         DarajaB2cAccount account;
         DarajaB2cRequest request;
         try {
@@ -73,18 +75,44 @@ public class DarajaB2cProvider implements PayoutProvider {
         }
         try {
             DarajaB2cAck acknowledgement = gateway.submit(request, account);
-            log.info("[Daraja][Reply] Daraja acknowledged the request (responseCode 0 means queued, not paid). "
-                    + "payoutId={}, responseCode={}, conversationId={}",
-                    command.getPayoutId(),
-                    acknowledgement == null ? null : acknowledgement.getResponseCode(),
-                    acknowledgement == null ? null : acknowledgement.getConversationId());
+            logAcknowledgement(command, acknowledgement);
             return classifyAcknowledgement(acknowledgement);
         } catch (DarajaTransportException e) {
-            log.warn("[Daraja][NoReply] No usable reply from Daraja, so money may have moved; payout will be "
-                    + "UNKNOWN and not resent. payoutId={}, failure={}",
-                    command.getPayoutId(), FailureSummary.of(e));
-            return new UncertainPayout("provider transport outcome unknown");
+            return uncertain(command, e);
         }
+    }
+
+    private ProviderDispatchResult dispatchReversal(PayoutProviderRequest command) {
+        DarajaB2cAccount account;
+        DarajaReversalRequest request;
+        try {
+            account = accounts.resolve(command.getSourceIdentifier());
+            request = reversalPayloads.create(command, account);
+        } catch (IllegalArgumentException invalid) {
+            throw new ProviderValidationException(invalid);
+        }
+        try {
+            DarajaB2cAck acknowledgement = reversalGateway.submit(request, account);
+            logAcknowledgement(command, acknowledgement);
+            return classifyAcknowledgement(acknowledgement);
+        } catch (DarajaTransportException e) {
+            return uncertain(command, e);
+        }
+    }
+
+    private void logAcknowledgement(PayoutProviderRequest command, DarajaB2cAck acknowledgement) {
+        log.info("[Daraja][Reply] Daraja acknowledged the request (responseCode 0 means queued, not paid). "
+                + "payoutId={}, responseCode={}, conversationId={}",
+                command.getPayoutId(),
+                acknowledgement == null ? null : acknowledgement.getResponseCode(),
+                acknowledgement == null ? null : acknowledgement.getConversationId());
+    }
+
+    private ProviderDispatchResult uncertain(PayoutProviderRequest command, DarajaTransportException e) {
+        log.warn("[Daraja][NoReply] No usable reply from Daraja, so money may have moved; payout will be "
+                + "UNKNOWN and not resent. payoutId={}, failure={}",
+                command.getPayoutId(), FailureSummary.of(e));
+        return new UncertainPayout("provider transport outcome unknown");
     }
 
     private ProviderDispatchResult classifyAcknowledgement(DarajaB2cAck acknowledgement) {
