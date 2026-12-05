@@ -95,6 +95,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -158,6 +163,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -179,6 +189,65 @@
               }
             },
             "description": "Runs after \"Quote payout\", reusing its merchantTransactionId, payoutId and quoted charges exactly as Finance would. 202 means accepted for processing, not paid."
+          }
+        },
+        {
+          "name": "Create payout - missing service token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.eql(401); });",
+                  "pm.test('nothing was created', function () { pm.expect(pm.response.text()).to.not.include('payoutId'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "ROLE_MERCHANT",
+                "type": "text"
+              },
+              {
+                "key": "X-User-Grants",
+                "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"merchantTransactionId\": \"{{merchantTransactionId}}\",\n  \"serviceCode\": \"{{serviceCode}}\",\n  \"payoutAccountIdentifier\": \"{{payoutAccountIdentifier}}\",\n  \"phone\": \"{{phone}}\",\n  \"recipientName\": \"Postman Test\",\n  \"amount\": {{amount}},\n  \"currency\": \"KES\",\n  \"reference\": \"{{merchantTransactionId}}\",\n  \"payoutId\": \"{{payoutId}}\",\n  \"quotedCustomerCharges\": {{quotedCustomerCharges}},\n  \"quotedMerchantCharges\": {{quotedMerchantCharges}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Payout answers /payout/** only to Finance. A call with the merchant's claims but without X-Payout-Service-Token is refused before it is read, so nothing is created."
           }
         },
         {
@@ -216,6 +285,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -278,6 +352,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -336,6 +415,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -398,6 +482,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -452,6 +541,11 @@
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -497,6 +591,11 @@
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -540,6 +639,11 @@
               {
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -596,6 +700,11 @@
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -642,6 +751,11 @@
               {
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -690,6 +804,11 @@
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -737,6 +856,11 @@
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{organisationId}},\"roleGrants\":[]}",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -781,6 +905,11 @@
               {
                 "key": "X-User-Grants",
                 "value": "{\"organisationId\":{{otherOrganisationId}},\"roleGrants\":[]}",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -830,6 +959,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -887,6 +1021,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -955,6 +1094,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -998,6 +1142,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -1035,7 +1184,13 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/payout/00000000-0000-0000-0000-000000000001",
               "host": [
@@ -1324,6 +1479,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -1381,6 +1541,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -1440,6 +1605,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -1497,6 +1667,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -1556,6 +1731,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -1613,6 +1793,11 @@
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
+                "type": "text"
               }
             ],
             "url": {
@@ -1669,6 +1854,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Payout-Service-Token",
+                "value": "{{payoutServiceToken}}",
                 "type": "text"
               }
             ],
@@ -3481,6 +3671,10 @@
     },
     {
       "key": "dashboardApiKey",
+      "value": ""
+    },
+    {
+      "key": "payoutServiceToken",
       "value": ""
     },
     {
