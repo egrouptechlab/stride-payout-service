@@ -8,13 +8,16 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * A priced proposal for retrying a FAILED/NOT_SENT payout, built from its own stored fields under
- * a new system-generated reference. Nothing has been created, saved, or dispatched: Payout only
- * ever creates a payout for a request Finance has already reserved and forwarded, so submitting
- * this proposal to actually move money is a separate step through that unchanged path.
+ * a reference deterministically derived from the failed payout's own ID. Nothing has been
+ * created, saved, or dispatched: {@code status} is always {@code PROPOSAL_ONLY} today, because
+ * Payout only ever creates a payout for a request Finance has already reserved and forwarded, and
+ * ops has no route to submit one either. Actually moving this money is a separate, later, manual
+ * step: the merchant resubmits it themselves through the normal Finance-fronted flow.
  */
 @Getter
 @RequiredArgsConstructor
 public class PayoutRetryPreparedResponse {
+    private final String status;
     private final UUID originalPayoutId;
     private final Long organisationId;
     private final String merchantTransactionId;

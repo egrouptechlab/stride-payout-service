@@ -21,19 +21,22 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Ops-triggered recovery for a payout dispatch has permanently given up on. Rebuilds the failed
- * payout's own stored fields into a priced retry proposal, under a new system-generated
- * reference, and returns it — it does not create a payout. Payout only ever creates a payout for
- * a request Finance has already reserved and forwarded (see {@code README.md}: "Payout trusts the
- * payoutId and quoted charges on a create as Finance's own, which is why no other caller may
- * reach it"), so submitting this proposal to actually move money is a separate, later step
- * through that unchanged path. The failed payout's own row is never mutated by this call.
+ * payout's own stored fields into a priced retry proposal, under a reference deterministically
+ * derived from the failed payout's own ID, and returns it — it does not create a payout. Payout
+ * only ever creates a payout for a request Finance has already reserved and forwarded (see
+ * {@code README.md}: "Payout trusts the payoutId and quoted charges on a create as Finance's own,
+ * which is why no other caller may reach it"), and ops itself has no route to Finance's merchant
+ * payout path either (ops may only call Finance's float-funding hold). Actually moving this money
+ * today requires the merchant to resubmit it themselves through the normal Finance-fronted flow;
+ * this response is what that resubmission should carry. The failed payout's own row is never
+ * mutated by this call, and calling it again for the same payout returns the identical proposal.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class PayoutRetryService {
-    private static final int MAX_REFERENCE_LENGTH = 64;
     private static final String PREFIX = "RETRY-";
+    static final String PROPOSAL_ONLY_STATUS = "PROPOSAL_ONLY";
 
     private final PayoutRepository payouts;
     private final MerchantRepository merchants;
@@ -52,7 +55,7 @@ public class PayoutRetryService {
         log.info("[Payout][OpsRetry] Prepared a retry proposal for a FAILED/NOT_SENT payout; nothing has "
                 + "been created or submitted yet. originalPayoutId={}, preparedMerchantTransactionId={}",
                 payout.getPublicId(), request.getMerchantTransactionId());
-        return new PayoutRetryPreparedResponse(payout.getPublicId(), merchant.getOrganisationId(),
+        return new PayoutRetryPreparedResponse(PROPOSAL_ONLY_STATUS, payout.getPublicId(), merchant.getOrganisationId(),
                 request.getMerchantTransactionId(), request.getServiceCode(), request.getPayoutAccountIdentifier(),
                 request.getMethod(), request.getRecipientIdentifier(), request.getRecipientName(),
                 request.getAmount(), request.getCurrency(), request.getReference(), request.getBankCode(),
@@ -73,7 +76,7 @@ public class PayoutRetryService {
 
     private CreatePayoutRequest buildRetryRequest(Payout payout) {
         CreatePayoutRequest request = new CreatePayoutRequest();
-        request.setMerchantTransactionId(buildReference(payout.getMerchantTransactionReference()));
+        request.setMerchantTransactionId(buildReference(payout.getPublicId()));
         request.setServiceCode(services.findById(payout.getMerchantServiceId()).orElseThrow().getServiceCode());
         request.setPayoutAccountIdentifier(
                 accounts.findById(payout.getPayoutAccountId()).orElseThrow().getIdentifier());
@@ -91,11 +94,12 @@ public class PayoutRetryService {
         return request;
     }
 
-    private String buildReference(String originalReference) {
-        String shortId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        int budget = MAX_REFERENCE_LENGTH - PREFIX.length() - 1 - shortId.length();
-        String truncated = originalReference.length() > budget
-                ? originalReference.substring(0, budget) : originalReference;
-        return PREFIX + truncated + "-" + shortId;
+    /**
+     * Deterministic, not random: retrying the same payout twice must return the same proposal, so
+     * that two prepared proposals for one failed payout are never both submittable as if they were
+     * different payments. 6 + 32 = 38 characters, always well under the 64-character column limit.
+     */
+    private String buildReference(UUID originalPayoutId) {
+        return PREFIX + originalPayoutId.toString().replace("-", "");
     }
 }

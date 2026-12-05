@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Ops-only recovery for a payout dispatch has permanently given up on, authenticated the same way
  * dashboard configuration is (see {@code SecurityConfig.DASHBOARD_PATHS}) rather than through the
- * merchant proxy claim.
+ * merchant proxy claim. Named {@code retry-proposal}, not {@code retry}: this prepares and prices
+ * a proposal only, since ops has no route of its own to actually submit one.
  */
 @RestController
 @RequestMapping("/ops/payouts")
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PayoutRetryController {
     private final PayoutRetryService retryService;
 
-    @PostMapping("/{publicId}/retry")
+    @PostMapping("/{publicId}/retry-proposal")
     public ResponseEntity<ResponseDto> retry(@PathVariable UUID publicId) {
         ResponseDto response = ResponseUtils.ok(retryService.retry(publicId));
         return new ResponseEntity<>(response, response.getHttpStatus());

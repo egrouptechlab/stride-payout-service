@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
@@ -106,15 +107,14 @@ class PayoutRetryServiceTest {
     }
 
     @Test
-    void buildsANewReferenceThatNeverExceeds64CharactersAndStartsWithRetry() {
+    void buildsAReferenceDerivedFromTheOriginalPayoutsOwnId() {
         Payout payout = failedNotSentPayout();
-        payout.setMerchantTransactionReference(
-                "a-very-long-original-merchant-transaction-reference-that-is-sixty-four-characters-long");
         arrangeSuccessfulLookupsFor(payout);
 
         PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
 
-        assertThat(response.getMerchantTransactionId()).startsWith("RETRY-");
+        String expected = "RETRY-" + payout.getPublicId().toString().replace("-", "");
+        assertThat(response.getMerchantTransactionId()).isEqualTo(expected);
         assertThat(response.getMerchantTransactionId().length()).isLessThanOrEqualTo(64);
     }
 
@@ -127,6 +127,7 @@ class PayoutRetryServiceTest {
 
         PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
 
+        assertThat(response.getStatus()).isEqualTo("PROPOSAL_ONLY");
         assertThat(response.getOriginalPayoutId()).isEqualTo(payout.getPublicId());
         assertThat(response.getOrganisationId()).isEqualTo(12L);
         assertThat(response.getMerchantTransactionId()).startsWith("RETRY-");
@@ -147,6 +148,7 @@ class PayoutRetryServiceTest {
         ArgumentCaptor<CreatePayoutRequest> quoted = ArgumentCaptor.forClass(CreatePayoutRequest.class);
         verify(requests).quoteForMerchant(any(), quoted.capture());
         assertThat(quoted.getValue().getPayoutId()).isNull();
+        verifyNoMoreInteractions(requests);
     }
 
     @Test
@@ -162,14 +164,14 @@ class PayoutRetryServiceTest {
     }
 
     @Test
-    void callingRetryTwiceProducesTwoDifferentReferencesAndCreatesNothing() {
+    void callingRetryTwiceReturnsTheIdenticalProposalAndCreatesNothing() {
         Payout payout = failedNotSentPayout();
         arrangeSuccessfulLookupsFor(payout);
 
         PayoutRetryPreparedResponse first = service.retry(payout.getPublicId());
         PayoutRetryPreparedResponse second = service.retry(payout.getPublicId());
 
-        assertThat(first.getMerchantTransactionId()).isNotEqualTo(second.getMerchantTransactionId());
+        assertThat(first.getMerchantTransactionId()).isEqualTo(second.getMerchantTransactionId());
         verify(payouts, never()).save(any());
         verify(payouts, never()).saveAndFlush(any());
     }

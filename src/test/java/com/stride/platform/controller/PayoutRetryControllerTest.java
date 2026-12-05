@@ -25,13 +25,14 @@ class PayoutRetryControllerTest {
     void postsToTheServiceWithThePathVariableAndReturnsItsPreparedResponseAsThePayload() throws Exception {
         UUID id = UUID.randomUUID();
         when(retryService.retry(id)).thenReturn(new PayoutRetryPreparedResponse(
-                UUID.randomUUID(), 12L, "RETRY-x-y", "payouts", "700333", "mpesa_till", "0712345678",
-                "Jane Doe", new BigDecimal("100.00"), "KES", "invoice-1", null, "ref-1",
+                "PROPOSAL_ONLY", UUID.randomUUID(), 12L, "RETRY-x-y", "payouts", "700333", "mpesa_till",
+                "0712345678", "Jane Doe", new BigDecimal("100.00"), "KES", "invoice-1", null, "ref-1",
                 PayoutType.PAYOUT, new BigDecimal("5.00"), new BigDecimal("2.00")));
 
-        mvc.perform(post("/ops/payouts/{publicId}/retry", id))
+        mvc.perform(post("/ops/payouts/{publicId}/retry-proposal", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.payload.status").value("PROPOSAL_ONLY"))
                 .andExpect(jsonPath("$.payload.merchantTransactionId").value("RETRY-x-y"))
                 .andExpect(jsonPath("$.payload.quotedCustomerCharges").value(5.00));
 
