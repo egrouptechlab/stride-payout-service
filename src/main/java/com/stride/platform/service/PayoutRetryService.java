@@ -2,7 +2,6 @@ package com.stride.platform.service;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
-import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
@@ -12,6 +11,7 @@ import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.service.PayoutRequestService;
+import com.stride.platform.dto.PayoutRetryPreparedResponse;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Ops-triggered recovery for a payout dispatch has permanently given up on. Rebuilds the failed
- * payout's own stored fields into a brand-new payout, under a new system-generated reference, run
- * through the exact same quote-then-create pipeline a merchant-initiated {@code POST /payout}
- * uses - never a replay, and never a mutation of the original row.
+ * payout's own stored fields into a priced retry proposal, under a new system-generated
+ * reference, and returns it — it does not create a payout. Payout only ever creates a payout for
+ * a request Finance has already reserved and forwarded (see {@code README.md}: "Payout trusts the
+ * payoutId and quoted charges on a create as Finance's own, which is why no other caller may
+ * reach it"), so submitting this proposal to actually move money is a separate, later step
+ * through that unchanged path. The failed payout's own row is never mutated by this call.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,20 +42,22 @@ public class PayoutRetryService {
     private final BankRepository banks;
     private final PayoutRequestService requests;
 
-    public PayoutRequestResponse retry(UUID publicId) {
+    public PayoutRetryPreparedResponse retry(UUID publicId) {
         Payout payout = payouts.findByPublicId(publicId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
         requireRetriable(payout);
         Merchant merchant = merchants.findById(payout.getMerchantId()).orElseThrow();
         CreatePayoutRequest request = buildRetryRequest(payout);
         ChargeCalculationResult charges = requests.quoteForMerchant(merchant, request);
-        request.setQuotedCustomerCharges(charges.getCustomerCharges());
-        request.setQuotedMerchantCharges(charges.getMerchantCharges());
-        PayoutRequestResponse response = requests.createForMerchant(merchant, request);
-        log.info("[Payout][OpsRetry] Retried a FAILED/NOT_SENT payout as a new one. "
-                + "originalPayoutId={}, newPayoutId={}, newMerchantTransactionId={}",
-                payout.getPublicId(), response.getPayoutId(), response.getMerchantTransactionId());
-        return response;
+        log.info("[Payout][OpsRetry] Prepared a retry proposal for a FAILED/NOT_SENT payout; nothing has "
+                + "been created or submitted yet. originalPayoutId={}, preparedMerchantTransactionId={}",
+                payout.getPublicId(), request.getMerchantTransactionId());
+        return new PayoutRetryPreparedResponse(payout.getPublicId(), merchant.getOrganisationId(),
+                request.getMerchantTransactionId(), request.getServiceCode(), request.getPayoutAccountIdentifier(),
+                request.getMethod(), request.getRecipientIdentifier(), request.getRecipientName(),
+                request.getAmount(), request.getCurrency(), request.getReference(), request.getBankCode(),
+                request.getAccountReference(), request.getType(),
+                charges.getCustomerCharges(), charges.getMerchantCharges());
     }
 
     private void requireRetriable(Payout payout) {

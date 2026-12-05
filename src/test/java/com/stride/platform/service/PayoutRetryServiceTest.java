@@ -3,15 +3,14 @@ package com.stride.platform.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
-import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.model.Bank;
@@ -25,6 +24,7 @@ import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutRepository;
 import com.stride.payout.service.PayoutRequestService;
+import com.stride.platform.dto.PayoutRetryPreparedResponse;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -112,43 +112,41 @@ class PayoutRetryServiceTest {
                 "a-very-long-original-merchant-transaction-reference-that-is-sixty-four-characters-long");
         arrangeSuccessfulLookupsFor(payout);
 
-        service.retry(payout.getPublicId());
+        PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
 
-        ArgumentCaptor<CreatePayoutRequest> captured = ArgumentCaptor.forClass(CreatePayoutRequest.class);
-        verify(requests).quoteForMerchant(any(), captured.capture());
-        assertThat(captured.getValue().getMerchantTransactionId()).startsWith("RETRY-");
-        assertThat(captured.getValue().getMerchantTransactionId().length()).isLessThanOrEqualTo(64);
+        assertThat(response.getMerchantTransactionId()).startsWith("RETRY-");
+        assertThat(response.getMerchantTransactionId().length()).isLessThanOrEqualTo(64);
     }
 
     @Test
-    void mapsTheFailedPayoutsFieldsOntoTheRetryRequestAndSetsTheQuotedCharges() {
+    void mapsTheFailedPayoutsFieldsOntoThePreparedResponse() {
         Payout payout = failedNotSentPayout();
         payout.setBankId(9L);
         Merchant merchant = arrangeSuccessfulLookupsFor(payout);
+        merchant.setOrganisationId(12L);
 
-        PayoutRequestResponse response = service.retry(payout.getPublicId());
+        PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
+
+        assertThat(response.getOriginalPayoutId()).isEqualTo(payout.getPublicId());
+        assertThat(response.getOrganisationId()).isEqualTo(12L);
+        assertThat(response.getMerchantTransactionId()).startsWith("RETRY-");
+        assertThat(response.getServiceCode()).isEqualTo("payouts");
+        assertThat(response.getPayoutAccountIdentifier()).isEqualTo("700333");
+        assertThat(response.getMethod()).isEqualTo("mpesa_till");
+        assertThat(response.getRecipientIdentifier()).isEqualTo("0712345678");
+        assertThat(response.getRecipientName()).isEqualTo("Jane Doe");
+        assertThat(response.getAmount()).isEqualByComparingTo("100.00");
+        assertThat(response.getCurrency()).isEqualTo("KES");
+        assertThat(response.getReference()).isEqualTo("invoice-1");
+        assertThat(response.getBankCode()).isEqualTo("068");
+        assertThat(response.getAccountReference()).isEqualTo("ref-1");
+        assertThat(response.getType()).isEqualTo(PayoutType.PAYOUT);
+        assertThat(response.getQuotedCustomerCharges()).isEqualByComparingTo("5.00");
+        assertThat(response.getQuotedMerchantCharges()).isEqualByComparingTo("2.00");
 
         ArgumentCaptor<CreatePayoutRequest> quoted = ArgumentCaptor.forClass(CreatePayoutRequest.class);
-        verify(requests).quoteForMerchant(eq(merchant), quoted.capture());
-        CreatePayoutRequest request = quoted.getValue();
-        assertThat(request.getServiceCode()).isEqualTo("payouts");
-        assertThat(request.getPayoutAccountIdentifier()).isEqualTo("700333");
-        assertThat(request.getMethod()).isEqualTo("mpesa_till");
-        assertThat(request.getRecipientIdentifier()).isEqualTo("0712345678");
-        assertThat(request.getRecipientName()).isEqualTo("Jane Doe");
-        assertThat(request.getAmount()).isEqualByComparingTo("100.00");
-        assertThat(request.getCurrency()).isEqualTo("KES");
-        assertThat(request.getReference()).isEqualTo("invoice-1");
-        assertThat(request.getBankCode()).isEqualTo("068");
-        assertThat(request.getAccountReference()).isEqualTo("ref-1");
-        assertThat(request.getPayoutId()).isNull();
-        assertThat(request.getType()).isEqualTo(PayoutType.PAYOUT);
-
-        ArgumentCaptor<CreatePayoutRequest> created = ArgumentCaptor.forClass(CreatePayoutRequest.class);
-        verify(requests).createForMerchant(eq(merchant), created.capture());
-        assertThat(created.getValue().getQuotedCustomerCharges()).isEqualByComparingTo("5.00");
-        assertThat(created.getValue().getQuotedMerchantCharges()).isEqualByComparingTo("2.00");
-        assertThat(response.getMerchantTransactionId()).startsWith("RETRY-");
+        verify(requests).quoteForMerchant(any(), quoted.capture());
+        assertThat(quoted.getValue().getPayoutId()).isNull();
     }
 
     @Test
@@ -157,15 +155,26 @@ class PayoutRetryServiceTest {
         payout.setBankId(null);
         arrangeSuccessfulLookupsFor(payout);
 
-        service.retry(payout.getPublicId());
+        PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
 
         verifyNoInteractions(banks);
-        ArgumentCaptor<CreatePayoutRequest> captured = ArgumentCaptor.forClass(CreatePayoutRequest.class);
-        verify(requests).quoteForMerchant(any(), captured.capture());
-        assertThat(captured.getValue().getBankCode()).isNull();
+        assertThat(response.getBankCode()).isNull();
     }
 
-    /** Arranges every repository lookup PayoutRetryService needs to retry this payout successfully. */
+    @Test
+    void callingRetryTwiceProducesTwoDifferentReferencesAndCreatesNothing() {
+        Payout payout = failedNotSentPayout();
+        arrangeSuccessfulLookupsFor(payout);
+
+        PayoutRetryPreparedResponse first = service.retry(payout.getPublicId());
+        PayoutRetryPreparedResponse second = service.retry(payout.getPublicId());
+
+        assertThat(first.getMerchantTransactionId()).isNotEqualTo(second.getMerchantTransactionId());
+        verify(payouts, never()).save(any());
+        verify(payouts, never()).saveAndFlush(any());
+    }
+
+    /** Arranges every repository lookup PayoutRetryService needs to prepare a retry for this payout. */
     private Merchant arrangeSuccessfulLookupsFor(Payout payout) {
         when(payouts.findByPublicId(payout.getPublicId())).thenReturn(Optional.of(payout));
         Merchant merchant = new Merchant();
@@ -184,8 +193,6 @@ class PayoutRetryServiceTest {
         }
         when(requests.quoteForMerchant(any(), any())).thenReturn(ChargeCalculationResult.builder()
                 .customerCharges(new BigDecimal("5.00")).merchantCharges(new BigDecimal("2.00")).build());
-        when(requests.createForMerchant(any(), any())).thenReturn(
-                new PayoutRequestResponse(UUID.randomUUID(), "RETRY-merchant-1-abcd1234", PayoutStatus.PENDING));
         return merchant;
     }
 }
