@@ -134,12 +134,18 @@ public class PayoutDispatchWorker {
             } catch (PayoutNotSentException unsent) {
                 boolean disabledProvider = unsent.getCause() instanceof ProviderDisabledException;
                 if (disabledProvider || attempt == MAX_SEND_ATTEMPTS) {
-                    deferral.defer(attemptId, unsent.getCause());
+                    deferNow(attemptId, unsent.getCause());
                     return;
                 }
                 log.info("[PayoutDispatch][InlineRetry] Not sent yet; retrying within this attempt. attemptId={}, "
                         + "tryCount={}, failure={}", attemptId, attempt, FailureSummary.of(unsent.getCause()));
                 sleep(SEND_RETRY_GAPS.get(attempt - 1));
+                if (Thread.currentThread().isInterrupted()) {
+                    log.info("[PayoutDispatch][InlineRetry] Interrupted mid-retry; failing now instead of risking "
+                            + "I/O on an interrupted thread. attemptId={}", attemptId);
+                    deferNow(attemptId, unsent.getCause());
+                    return;
+                }
             } catch (RuntimeException unexpected) {
                 // The provider may have been called, so the claim stays for the crash sweep or a callback.
                 log.error("[PayoutDispatch][Error] Unexpected failure while sending or recording; the provider may "
@@ -156,6 +162,16 @@ public class PayoutDispatchWorker {
             Thread.sleep(duration.toMillis());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Clears any interrupt flag for the DB write, then restores it so shutdown still proceeds. */
+    private void deferNow(Long attemptId, RuntimeException cause) {
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            deferral.defer(attemptId, cause);
+        } finally {
+            if (wasInterrupted) Thread.currentThread().interrupt();
         }
     }
 

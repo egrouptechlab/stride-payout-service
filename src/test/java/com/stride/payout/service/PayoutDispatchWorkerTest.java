@@ -3,6 +3,7 @@ package com.stride.payout.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -131,6 +132,27 @@ class PayoutDispatchWorkerTest {
         verify(worker, never()).sleep(any());
         verifyNoInteractions(deferral);
         verify(sender, times(1)).send(any(), any(), any(), any());
+    }
+
+    @Test
+    void anInterruptedSleepStopsRetryingAndFailsThroughDeferralInsteadOfRetryingWhileInterrupted() {
+        prepareAttempt();
+        when(accounts.findById(3L)).thenReturn(Optional.empty());
+        PayoutDispatchWorker worker = worker();
+        doAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            return null;
+        }).when(worker).sleep(any());
+
+        try {
+            worker.send(7L);
+
+            verify(worker, times(1)).sleep(any());
+            verify(accounts, times(1)).findById(3L);
+            verify(deferral, times(1)).defer(eq(7L), any(NoSuchElementException.class));
+        } finally {
+            Thread.interrupted(); // clear the flag so it doesn't leak into later tests
+        }
     }
 
     @Test
