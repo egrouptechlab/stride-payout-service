@@ -1,6 +1,7 @@
 package com.stride.payout.provider.safke.b2c;
 
 import com.stride.payout.enums.PayoutType;
+import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutMethodHandler;
 import com.stride.payout.provider.spi.PayoutMethodRequest;
@@ -12,7 +13,9 @@ import org.springframework.stereotype.Component;
 /**
  * Prepares M-Pesa B2C destinations for either supported method alias. A valid request uses a B2C
  * shortcode, KES whole units, and a Kenyan mobile number; the normalized number is persisted and
- * reused for idempotency and provider submission.
+ * reused for idempotency and provider submission. A {@code REVERSAL} request additionally requires
+ * {@code accountReference} (the original transaction's receipt, &le;20 chars), carried through as
+ * the destination's reference so the provider can be told which transaction to reverse.
  */
 @Component
 public class DarajaB2cMethodHandler implements PayoutMethodHandler {
@@ -20,7 +23,7 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
 
     @Override
     public String providerCode() {
-        return "SAF_KE";
+        return DarajaB2cProvider.CODE;
     }
 
     @Override
@@ -29,16 +32,16 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
     }
 
     @Override
-    public PayoutDestination prepare(PayoutMethodRequest request, PayoutRoute route) {
+    public PayoutDestination prepareDestination(PayoutMethodRequest request, PayoutRoute route) {
         if (!"B2C_SHORTCODE".equals(route.getAccountType())) {
             throw new IllegalArgumentException("payout account does not support Daraja B2C");
         }
-        return prepareReplay(request);
+        return prepareReplayDestination(request);
     }
 
     @Override
-    public PayoutDestination prepareReplay(PayoutMethodRequest request) {
-        if (!"KES".equals(request.getCurrency())) {
+    public PayoutDestination prepareReplayDestination(PayoutMethodRequest request) {
+        if (!DarajaConstants.CURRENCY.equals(request.getCurrency())) {
             throw new IllegalArgumentException("Daraja B2C requires KES");
         }
         if (request.getAmount().stripTrailingZeros().scale() > 0) {

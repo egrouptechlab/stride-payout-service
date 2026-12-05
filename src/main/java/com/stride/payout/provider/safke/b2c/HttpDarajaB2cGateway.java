@@ -47,14 +47,14 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
             throw new PreDispatchException(new IllegalStateException("no Daraja account configured for source"));
         }
         validateConnectionSettings(configured);
-        String accessToken = tokens.get(account.getShortcode(), () -> requestToken(configured));
+        String accessToken = tokens.getAccessToken(account.getShortcode(), () -> requestToken(configured));
         return submitRequest(request, account.getShortcode(), accessToken);
     }
 
     private void validateConnectionSettings(DarajaB2cAccountSettings account) {
-        if (blank(properties.getBaseUrl()) || blank(properties.getOauthPath())
-                || blank(properties.getB2cPaymentPath()) || blank(account.getConsumerKey())
-                || blank(account.getConsumerSecret())) {
+        if (isBlank(properties.getBaseUrl()) || isBlank(properties.getOauthPath())
+                || isBlank(properties.getB2cPaymentPath()) || isBlank(account.getConsumerKey())
+                || isBlank(account.getConsumerSecret())) {
             throw new PreDispatchException(new IllegalStateException("Daraja configuration incomplete"));
         }
     }
@@ -92,7 +92,7 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
                 Duration.ofSeconds(Long.parseLong(response.getExpiresIn())));
     }
 
-    private boolean blank(String value) {
+    private boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 }

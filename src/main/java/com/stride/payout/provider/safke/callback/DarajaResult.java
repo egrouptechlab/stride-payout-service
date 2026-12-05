@@ -13,7 +13,7 @@ import lombok.Setter;
  */
 @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown = true)
 public class DarajaResult {
-    @JsonProperty("ResultCode") private Integer resultCode;
+    @JsonProperty("ResultCode") private String resultCode;
     @JsonProperty("ResultDesc") private String resultDescription;
     @JsonProperty("ConversationID") private String conversationId;
     @JsonProperty("OriginatorConversationID") private String originatorConversationId;

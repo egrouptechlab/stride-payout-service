@@ -24,7 +24,7 @@ class DarajaB2cMethodHandlerTest {
         PayoutMethodRequest request = requestBuilder()
                 .type(PayoutType.REVERSAL).accountReference("SKE52PAWR9").build();
 
-        PayoutDestination destination = handler.prepareReplay(request);
+        PayoutDestination destination = handler.prepareReplayDestination(request);
 
         assertThat(destination.getDestinationReference()).isEqualTo("SKE52PAWR9");
     }
@@ -34,7 +34,7 @@ class DarajaB2cMethodHandlerTest {
         PayoutMethodRequest request = requestBuilder()
                 .type(PayoutType.REVERSAL).accountReference("  ").build();
 
-        assertThatThrownBy(() -> handler.prepareReplay(request))
+        assertThatThrownBy(() -> handler.prepareReplayDestination(request))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -43,7 +43,7 @@ class DarajaB2cMethodHandlerTest {
         PayoutMethodRequest request = requestBuilder()
                 .type(PayoutType.PAYOUT).accountReference("whatever").build();
 
-        PayoutDestination destination = handler.prepareReplay(request);
+        PayoutDestination destination = handler.prepareReplayDestination(request);
 
         assertThat(destination.getDestinationReference()).isNull();
     }

@@ -7,6 +7,9 @@ import lombok.Getter;
 /**
  * Validated settings for the shortcode selected by payout eligibility. The credential and callback
  * values are copied from configuration for one dispatch and omitted from diagnostic output.
+ * {@code reversalResultUrl}/{@code reversalTimeoutUrl} skip the non-blank check the other callback
+ * URLs get: they stay null for a shortcode that only sends, and are required only once a reversal
+ * is actually attempted (see {@link com.stride.payout.provider.safke.config.DarajaB2cConfig}).
  */
 @Getter
 public class DarajaB2cAccount {

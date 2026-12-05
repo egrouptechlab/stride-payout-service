@@ -21,8 +21,8 @@ public class DarajaB2cCallbackController {
     private final DarajaB2cCallbackProcessor processor;
 
     @PostMapping(value = "/confirmation", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public DarajaCallbackAck confirm(@RequestBody String body) {
-        processor.process(body);
+    public DarajaCallbackAck receiveCallback(@RequestBody String body) {
+        processor.processCallback(body);
         return new DarajaCallbackAck(0, "Accepted");
     }
 }

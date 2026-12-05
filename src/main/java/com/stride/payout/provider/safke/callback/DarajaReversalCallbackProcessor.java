@@ -22,7 +22,7 @@ public class DarajaReversalCallbackProcessor {
     private final PayoutCallbackService callbacks;
 
     @Async
-    public void process(String body) {
+    public void processCallback(String body) {
         ProviderCallbackResult result;
         try {
             result = adapter.normalizeResult(body);

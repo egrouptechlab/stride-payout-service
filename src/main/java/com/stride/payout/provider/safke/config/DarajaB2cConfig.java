@@ -42,34 +42,31 @@ public class DarajaB2cConfig {
     }
 
     public void validateEnabled() {
-        if (!validConnectionSettings()) {
+        if (!areConnectionSettingsValid()) {
             throw new IllegalArgumentException("Daraja B2C configuration incomplete");
         }
         Set<String> shortcodes = new HashSet<>();
         for (DarajaB2cAccountSettings account : paybills.values()) {
-            if (!validAccount(account) || !shortcodes.add(account.getShortcode())) {
+            if (!isAccountValid(account) || !shortcodes.add(account.getShortcode())) {
                 throw new IllegalArgumentException("Daraja B2C account configuration incomplete or duplicated");
             }
         }
     }
 
-    private boolean validConnectionSettings() {
-        return !blank(baseUrl) && !blank(oauthPath) && !blank(b2cPaymentPath)
+    private boolean areConnectionSettingsValid() {
+        return !isBlank(baseUrl) && !isBlank(oauthPath) && !isBlank(b2cPaymentPath)
                 && timeoutMs > 0 && !paybills.isEmpty();
     }
 
-    private boolean validAccount(DarajaB2cAccountSettings account) {
-        boolean valid = account != null && !blank(account.getShortcode())
-                && !blank(account.getConsumerKey()) && !blank(account.getConsumerSecret())
-                && !blank(account.getInitiatorName()) && !blank(account.getSecurityCredential())
-                && !blank(account.getResultUrl()) && !blank(account.getTimeoutUrl())
-                && account.getCommandIds() != null
-                && !account.getCommandIds().isEmpty();
-        if (valid && reversalEnabled) {
-            valid = !blank(account.getReversalResultUrl()) && !blank(account.getReversalTimeoutUrl());
-        }
-        return valid;
+    private boolean isAccountValid(DarajaB2cAccountSettings account) {
+        return account != null && !isBlank(account.getShortcode())
+                && !isBlank(account.getConsumerKey()) && !isBlank(account.getConsumerSecret())
+                && !isBlank(account.getInitiatorName()) && !isBlank(account.getSecurityCredential())
+                && !isBlank(account.getResultUrl()) && !isBlank(account.getTimeoutUrl())
+                && account.getCommandIds() != null && !account.getCommandIds().isEmpty()
+                && (!reversalEnabled
+                        || (!isBlank(account.getReversalResultUrl()) && !isBlank(account.getReversalTimeoutUrl())));
     }
 
-    private boolean blank(String value) { return value == null || value.isBlank(); }
+    private boolean isBlank(String value) { return value == null || value.isBlank(); }
 }

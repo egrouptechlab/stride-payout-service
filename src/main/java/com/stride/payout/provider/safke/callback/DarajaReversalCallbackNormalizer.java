@@ -1,5 +1,6 @@
 package com.stride.payout.provider.safke.callback;
 
+import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.spi.ProviderCallbackOutcome;
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import java.math.BigDecimal;
@@ -18,12 +19,12 @@ public class DarajaReversalCallbackNormalizer {
         if (result.getResultCode() == null) {
             throw new IllegalArgumentException("reversal result lacks ResultCode");
         }
-        if (result.getResultCode() == 0) {
+        if (DarajaConstants.SUCCESS_RESULT_CODE.equals(result.getResultCode())) {
             return ProviderCallbackResult.builder()
                     .providerCorrelationId(result.getConversationId())
                     .outcome(ProviderCallbackOutcome.SUCCESS)
                     .providerTransactionId(requireReceipt(result))
-                    .resultCode("0")
+                    .resultCode(DarajaConstants.SUCCESS_RESULT_CODE)
                     .description(result.getResultDescription())
                     .amount(extractAmount(result))
                     .build();
@@ -31,7 +32,7 @@ public class DarajaReversalCallbackNormalizer {
         return ProviderCallbackResult.builder()
                 .providerCorrelationId(result.getConversationId())
                 .outcome(ProviderCallbackOutcome.FAILURE)
-                .resultCode(result.getResultCode().toString())
+                .resultCode(result.getResultCode())
                 .description(result.getResultDescription())
                 .build();
     }

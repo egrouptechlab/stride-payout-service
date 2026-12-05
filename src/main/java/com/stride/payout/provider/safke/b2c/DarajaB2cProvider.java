@@ -2,9 +2,9 @@ package com.stride.payout.provider.safke.b2c;
 
 import lombok.extern.slf4j.Slf4j;
 import com.stride.payout.enums.PayoutType;
+import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.safke.reversal.DarajaReversalGateway;
 import com.stride.payout.provider.safke.reversal.DarajaReversalPayloadFactory;
-import com.stride.payout.provider.safke.reversal.DarajaReversalRequest;
 import com.stride.payout.provider.spi.AcceptedPayout;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
@@ -14,15 +14,19 @@ import com.stride.payout.provider.spi.ProviderValidationException;
 import com.stride.payout.provider.spi.RejectedPayout;
 import com.stride.payout.provider.spi.UncertainPayout;
 import com.stride.shared.util.FailureSummary;
-import java.util.Objects;
+import java.util.function.BiFunction;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Translates a prepared payout into a Safaricom B2C request and classifies the immediate reply.
  * ResponseCode 0 means Safaricom queued the request, not that money was delivered; a missing
  * acknowledgement or transport error leaves the outcome uncertain until provider evidence arrives.
  */
+@RequiredArgsConstructor
 @Slf4j
 public class DarajaB2cProvider implements PayoutProvider {
+    static final String CODE = "SAF_KE";
+
     private final DarajaB2cAccountResolver accounts;
     private final DarajaB2cPayloadFactory payloads;
     private final DarajaB2cGateway gateway;
@@ -32,19 +36,7 @@ public class DarajaB2cProvider implements PayoutProvider {
     private final boolean enabled;
     private final boolean reversalEnabled;
 
-    public DarajaB2cProvider(DarajaB2cAccountResolver accounts, DarajaB2cPayloadFactory payloads,
-                             DarajaB2cGateway gateway, DarajaReversalPayloadFactory reversalPayloads,
-                             DarajaReversalGateway reversalGateway, boolean enabled, boolean reversalEnabled) {
-        this.accounts = Objects.requireNonNull(accounts);
-        this.payloads = Objects.requireNonNull(payloads);
-        this.gateway = Objects.requireNonNull(gateway);
-        this.reversalPayloads = Objects.requireNonNull(reversalPayloads);
-        this.reversalGateway = Objects.requireNonNull(reversalGateway);
-        this.enabled = enabled;
-        this.reversalEnabled = reversalEnabled;
-    }
-
-    @Override public String providerCode() { return "SAF_KE"; }
+    @Override public String providerCode() { return CODE; }
 
     @Override
     public boolean sendingDisabled() {
@@ -65,34 +57,29 @@ public class DarajaB2cProvider implements PayoutProvider {
     }
 
     private ProviderDispatchResult dispatchB2c(PayoutProviderRequest command) {
-        DarajaB2cAccount account;
-        DarajaB2cRequest request;
-        try {
-            account = accounts.resolve(command.getSourceIdentifier());
-            request = payloads.create(command, account);
-        } catch (IllegalArgumentException invalid) {
-            throw new ProviderValidationException(invalid);
-        }
-        try {
-            DarajaB2cAck acknowledgement = gateway.submit(request, account);
-            logAcknowledgement(command, acknowledgement);
-            return classifyAcknowledgement(acknowledgement);
-        } catch (DarajaTransportException e) {
-            return uncertain(command, e);
-        }
+        return dispatch(command, payloads::create, gateway::submit);
     }
 
     private ProviderDispatchResult dispatchReversal(PayoutProviderRequest command) {
+        return dispatch(command, reversalPayloads::create, reversalGateway::submit);
+    }
+
+    /** Resolves the account, builds one request via {@code payloadFactory}, and submits it via
+     *  {@code submit}; a transport failure after submission leaves the outcome uncertain rather
+     *  than risk a second payout. */
+    private <T> ProviderDispatchResult dispatch(PayoutProviderRequest command,
+            BiFunction<PayoutProviderRequest, DarajaB2cAccount, T> payloadFactory,
+            BiFunction<T, DarajaB2cAccount, DarajaB2cAck> submit) {
         DarajaB2cAccount account;
-        DarajaReversalRequest request;
+        T request;
         try {
             account = accounts.resolve(command.getSourceIdentifier());
-            request = reversalPayloads.create(command, account);
+            request = payloadFactory.apply(command, account);
         } catch (IllegalArgumentException invalid) {
             throw new ProviderValidationException(invalid);
         }
         try {
-            DarajaB2cAck acknowledgement = reversalGateway.submit(request, account);
+            DarajaB2cAck acknowledgement = submit.apply(request, account);
             logAcknowledgement(command, acknowledgement);
             return classifyAcknowledgement(acknowledgement);
         } catch (DarajaTransportException e) {
@@ -120,7 +107,7 @@ public class DarajaB2cProvider implements PayoutProvider {
         if (!hasResponseCode(acknowledgement)) {
             return new UncertainPayout("provider acknowledgement lacks ResponseCode");
         }
-        if (!"0".equals(acknowledgement.getResponseCode())) {
+        if (!DarajaConstants.SUCCESS_RESULT_CODE.equals(acknowledgement.getResponseCode())) {
             return rejection(acknowledgement);
         }
         if (!hasConversationId(acknowledgement)) {

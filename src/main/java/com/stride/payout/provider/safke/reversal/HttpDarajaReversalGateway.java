@@ -52,14 +52,14 @@ public final class HttpDarajaReversalGateway implements DarajaReversalGateway {
             throw new PreDispatchException(new IllegalStateException("no Daraja account configured for source"));
         }
         validateConnectionSettings(configured);
-        String accessToken = tokens.get(account.getShortcode(), () -> requestToken(configured));
+        String accessToken = tokens.getAccessToken(account.getShortcode(), () -> requestToken(configured));
         return submitRequest(request, account.getShortcode(), accessToken);
     }
 
     private void validateConnectionSettings(DarajaB2cAccountSettings account) {
-        if (blank(properties.getBaseUrl()) || blank(properties.getOauthPath())
-                || blank(properties.getReversalPath()) || blank(account.getConsumerKey())
-                || blank(account.getConsumerSecret())) {
+        if (isBlank(properties.getBaseUrl()) || isBlank(properties.getOauthPath())
+                || isBlank(properties.getReversalPath()) || isBlank(account.getConsumerKey())
+                || isBlank(account.getConsumerSecret())) {
             throw new PreDispatchException(new IllegalStateException("Daraja configuration incomplete"));
         }
     }
@@ -97,7 +97,7 @@ public final class HttpDarajaReversalGateway implements DarajaReversalGateway {
                 Duration.ofSeconds(Long.parseLong(response.getExpiresIn())));
     }
 
-    private boolean blank(String value) {
+    private boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 }

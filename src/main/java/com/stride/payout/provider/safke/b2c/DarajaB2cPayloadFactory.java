@@ -1,5 +1,6 @@
 package com.stride.payout.provider.safke.b2c;
 
+import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,7 @@ public class DarajaB2cPayloadFactory {
         request.setCommandId(commandId(command, account));
         request.setAmount(command.getAmount().longValueExact());
         request.setPartyA(account.getShortcode());
-        request.setPartyB(recipient(command));
+        request.setPartyB(normalizeRecipientIdentifier(command));
         request.setRemarks(command.getReference());
         request.setQueueTimeOutUrl(account.getTimeoutUrl());
         request.setResultUrl(account.getResultUrl());
@@ -30,7 +31,7 @@ public class DarajaB2cPayloadFactory {
     private void validate(PayoutProviderRequest command, DarajaB2cAccount account) {
         command.validate();
         Objects.requireNonNull(account, "account");
-        if (!"KES".equals(command.getCurrency())) {
+        if (!DarajaConstants.CURRENCY.equals(command.getCurrency())) {
             throw new IllegalArgumentException("Daraja B2C requires KES");
         }
         if (!account.getShortcode().equals(command.getSourceIdentifier())) {
@@ -41,7 +42,7 @@ public class DarajaB2cPayloadFactory {
         }
     }
 
-    private String recipient(PayoutProviderRequest command) {
+    private String normalizeRecipientIdentifier(PayoutProviderRequest command) {
         String recipient = command.getRecipientIdentifier().replaceFirst("^\\+", "");
         if (!recipient.matches("254[0-9]{9}")) {
             throw new IllegalArgumentException("invalid Kenyan recipient");

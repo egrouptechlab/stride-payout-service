@@ -41,6 +41,6 @@ class DarajaReversalCallbackControllerTest {
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ResultCode").value(0));
-        verify(processor).process(body);
+        verify(processor).processCallback(body);
     }
 }

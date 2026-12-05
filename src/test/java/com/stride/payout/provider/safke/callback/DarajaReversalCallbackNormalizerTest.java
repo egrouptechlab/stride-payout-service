@@ -19,7 +19,7 @@ class DarajaReversalCallbackNormalizerTest {
         parameters.setParameters(List.of(parameter));
 
         DarajaResult result = new DarajaResult();
-        result.setResultCode(0);
+        result.setResultCode("0");
         result.setConversationId("AG_1");
         result.setResultParameters(parameters);
 
@@ -30,7 +30,7 @@ class DarajaReversalCallbackNormalizerTest {
 
     private DarajaB2cCallback callbackWithNoResultParameters() {
         DarajaResult result = new DarajaResult();
-        result.setResultCode(0);
+        result.setResultCode("0");
         result.setConversationId("AG_1");
         result.setTransactionId("SKE52PAWR9");
 
@@ -57,5 +57,20 @@ class DarajaReversalCallbackNormalizerTest {
 
         assertThatThrownBy(() -> normalizer.normalizeResult(callback))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void anAlphanumericReversalRejectionCodeClassifiesAsAFailureInsteadOfFailingToParse() {
+        DarajaResult result = new DarajaResult();
+        result.setResultCode("R000001");
+        result.setResultDescription("The transaction has already been reversed");
+        result.setConversationId("AG_1");
+        DarajaB2cCallback callback = new DarajaB2cCallback();
+        callback.setResult(result);
+
+        ProviderCallbackResult normalized = normalizer.normalizeResult(callback);
+
+        assertThat(normalized.getOutcome()).isEqualTo(ProviderCallbackOutcome.FAILURE);
+        assertThat(normalized.getResultCode()).isEqualTo("R000001");
     }
 }
