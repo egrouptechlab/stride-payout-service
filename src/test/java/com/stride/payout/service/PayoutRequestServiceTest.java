@@ -193,12 +193,93 @@ class PayoutRequestServiceTest {
         @Test
         void rejectsReservedSuspenseReferencesEvenWhenCreationEnabled() {
             org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             CreatePayoutRequest request = request();
             request.setMerchantTransactionId("SUSPENSE_CASE:42");
 
             assertThatThrownBy(() -> service.create(12L, request))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
             verifyNoInteractions(dispatch);
+        }
+    }
+
+    @Nested
+    @DisplayName("createForMerchant and quoteForMerchant run the same checks and logic for a caller that already has the Merchant, e.g. the ops retry action")
+    class MerchantEntryPoints {
+        @Test
+        void createForMerchantSavesANewPayoutWithoutAnOrganisationId() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            Payout payout = new Payout();
+            payout.setPublicId(UUID.randomUUID());
+            payout.setMerchantTransactionReference("merchant-1");
+            payout.setStatus(PayoutStatus.SUBMITTED);
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
+                    .thenReturn(Optional.empty(), Optional.of(payout));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+
+            var result = service.createForMerchant(merchant, request());
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
+            assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(7L);
+            assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(3L);
+            assertThat(result.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
+            verifyNoInteractions(merchants);
+        }
+
+        @Test
+        void quoteForMerchantPricesWithoutAnOrganisationId() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(new BigDecimal("5.00")).merchantCharges(new BigDecimal("2.00"))
+                    .resolvedCharges(List.of()).build());
+
+            ChargeCalculationResult result = service.quoteForMerchant(merchant, request());
+
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo("5.00");
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("2.00");
+            verifyNoInteractions(merchants);
+        }
+
+        @Test
+        void createForMerchantStillAppliesTheReservedReferenceCheck() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            CreatePayoutRequest request = request();
+            request.setMerchantTransactionId("SUSPENSE_CASE:42");
+
+            assertThatThrownBy(() -> service.createForMerchant(merchant, request))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void createForMerchantStillAppliesTheCreationEnabledSwitch() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, "merchant-1"))
+                    .thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.createForMerchant(merchant, request()))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            verifyNoInteractions(services, assignments, accounts, dispatch);
         }
     }
 
@@ -234,6 +315,9 @@ class PayoutRequestServiceTest {
         @Test
         void quoteRejectsReservedSuspenseReferences() {
             org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             CreatePayoutRequest request = request();
             request.setMerchantTransactionId("SUSPENSE_CASE:42");
 

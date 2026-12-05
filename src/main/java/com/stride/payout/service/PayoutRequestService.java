@@ -61,20 +61,27 @@ public class PayoutRequestService {
      * as before. Only a request with no saved payout gets the full pre-checks.</p>
      */
     public PayoutRequestResponse create(Long organisationId, CreatePayoutRequest request) {
-        requireNotReservedReference(organisationId, request);
-        Merchant merchant = resolveMerchant(organisationId, request);
+        return createForMerchant(resolveMerchant(organisationId, request), request);
+    }
+
+    /**
+     * Entry point for a caller that has already resolved the Merchant directly, rather than from
+     * an organisation claim — used by the ops retry action.
+     */
+    public PayoutRequestResponse createForMerchant(Merchant merchant, CreatePayoutRequest request) {
+        requireNotReservedReference(merchant, request);
         PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
                         merchant.getId(), request.getMerchantTransactionId())
                 .flatMap(stored -> buildReplayEvent(merchant, stored, request))
-                .orElseGet(() -> buildNewRequestEvent(organisationId, merchant, request));
+                .orElseGet(() -> buildNewRequestEvent(merchant, request));
         dispatch.accept(event);
         Payout payout = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId()).orElseThrow();
         return buildResponse(payout);
     }
 
-    private PayoutRequestedEvent buildNewRequestEvent(Long organisationId, Merchant merchant, CreatePayoutRequest request) {
-        requireMerchantCreationEnabled(organisationId, request);
+    private PayoutRequestedEvent buildNewRequestEvent(Merchant merchant, CreatePayoutRequest request) {
+        requireMerchantCreationEnabled(merchant, request);
         PreparedPayoutRequest prepared = prepareFor(merchant, request);
         return toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request);
     }
@@ -113,8 +120,10 @@ public class PayoutRequestService {
      * from a brand-new request before it holds any funds.
      */
     public PayoutQuoteResponse quote(Long organisationId, CreatePayoutRequest request) {
-        PreparedPayoutRequest prepared = prepareRequest(organisationId, request);
-        Merchant merchant = prepared.getMerchant();
+        Merchant merchant = resolveMerchant(organisationId, request);
+        requireMerchantCreationEnabled(merchant, request);
+        requireNotReservedReference(merchant, request);
+        PreparedPayoutRequest prepared = prepareFor(merchant, request);
         MerchantService service = prepared.getService();
         Long payoutAccountId = prepared.getPayoutAccountId();
         ChargeCalculationResult chargeResult = dispatch.quote(
@@ -123,6 +132,17 @@ public class PayoutRequestService {
                 merchant.getId(), request.getMerchantTransactionId())
                 .map(Payout::getPublicId).orElse(null);
         return buildQuoteResponse(organisationId, request, prepared, chargeResult, existingPayoutId);
+    }
+
+    /**
+     * Prices a request for an already-resolved Merchant, the same way {@link #quote} prices one
+     * for an organisation-authenticated caller — used by the ops retry action.
+     */
+    public ChargeCalculationResult quoteForMerchant(Merchant merchant, CreatePayoutRequest request) {
+        requireMerchantCreationEnabled(merchant, request);
+        requireNotReservedReference(merchant, request);
+        PreparedPayoutRequest prepared = prepareFor(merchant, request);
+        return dispatch.quote(toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request));
     }
 
     private PayoutQuoteResponse buildQuoteResponse(Long organisationId, CreatePayoutRequest request,
@@ -142,13 +162,6 @@ public class PayoutRequestService {
                 .build();
     }
 
-    /** Applies a new request's pre-checks and resolves the merchant, service, and payout account. */
-    private PreparedPayoutRequest prepareRequest(Long organisationId, CreatePayoutRequest request) {
-        requireMerchantCreationEnabled(organisationId, request);
-        requireNotReservedReference(organisationId, request);
-        return prepareFor(resolveMerchant(organisationId, request), request);
-    }
-
     /** Resolves the service code and payout account identifier against the merchant's current setup. */
     private PreparedPayoutRequest prepareFor(Merchant merchant, CreatePayoutRequest request) {
         var service = services.findByMerchantIdAndServiceCode(merchant.getId(), request.getServiceCode())
@@ -157,22 +170,22 @@ public class PayoutRequestService {
         return new PreparedPayoutRequest(merchant, service, payoutAccountId);
     }
 
-    private void requireMerchantCreationEnabled(Long organisationId, CreatePayoutRequest request) {
+    private void requireMerchantCreationEnabled(Merchant merchant, CreatePayoutRequest request) {
         if (!merchantCreationEnabled) {
             log.warn("[Payout][CreationDisabled] Request refused before anything was saved; merchant payout "
                     + "creation is switched off. organisationId={}, merchantTransactionId={}",
-                    organisationId, request.getMerchantTransactionId());
+                    merchant.getOrganisationId(), request.getMerchantTransactionId());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "merchant payout creation is disabled");
         }
     }
 
-    private void requireNotReservedReference(Long organisationId, CreatePayoutRequest request) {
+    private void requireNotReservedReference(Merchant merchant, CreatePayoutRequest request) {
         String reference = request.getMerchantTransactionId();
         if (reference != null && reference.regionMatches(true, 0, SUSPENSE_CASE_PREFIX, 0,
                 SUSPENSE_CASE_PREFIX.length())) {
             log.warn("[Payout][ReservedReference] Request refused before anything was saved; "
                     + "merchantTransactionId uses the reserved suspense_case: prefix. organisationId={}, "
-                    + "merchantTransactionId={}", organisationId, reference);
+                    + "merchantTransactionId={}", merchant.getOrganisationId(), reference);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reserved transaction reference");
         }
     }
