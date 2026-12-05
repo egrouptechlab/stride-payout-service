@@ -30,7 +30,7 @@ public class PayoutSender {
 
     public void send(PayoutProvider provider, PreparedPayout prepared, PayoutProviderRequest command,
                      Long accountId) {
-        Optional<String> reference = prepare(provider, prepared, command);
+        Optional<String> reference = prepareProviderSubmission(provider, prepared, command);
         log.info("[Payout][Dispatch] Sending to provider. payoutId={}, providerCode={}, "
                 + "destinationType={}, reference={}",
                 prepared.getPayoutId(), prepared.getProviderCode(), command.getDestinationType(),
@@ -42,7 +42,7 @@ public class PayoutSender {
     }
 
     /** Everything before provider contact: any failure here leaves the payout unsent. */
-    private Optional<String> prepare(PayoutProvider provider, PreparedPayout prepared,
+    private Optional<String> prepareProviderSubmission(PayoutProvider provider, PreparedPayout prepared,
                                      PayoutProviderRequest command) {
         try {
             if (provider.sendingDisabled(command.getType())) {
@@ -52,7 +52,7 @@ public class PayoutSender {
                 throw new ProviderDisabledException(provider.providerCode());
             }
             Optional<String> reference =
-                    provider.reference(prepared.getPayoutId(), prepared.getSourceIdentifier());
+                    provider.generateReference(prepared.getPayoutId(), prepared.getSourceIdentifier());
             reference.ifPresent(value ->
                     persistence.assignReference(prepared.getPayoutId(), prepared.getAttemptId(), value));
             return reference;
@@ -69,9 +69,10 @@ public class PayoutSender {
     private ProviderDispatchResult submit(PayoutProvider provider, PayoutProviderRequest command) {
         try {
             return provider.dispatch(command);
-        } catch (PreDispatchException unsent) {
+        } catch (PreDispatchException | ProviderDisabledException unsent) {
             log.warn("[Payout][Retryable] Payment request never left for the provider (for example sign-in or "
-                    + "setup failed). No money moved; it can be tried again. payoutId={}, failure={}",
+                    + "setup failed, or the provider was switched off). No money moved; it can be tried again. "
+                    + "payoutId={}, failure={}",
                     command.getPayoutId(), FailureSummary.of(unsent));
             throw new PayoutNotSentException(unsent);
         } catch (ProviderValidationException invalid) {

@@ -36,4 +36,17 @@ class PayoutSenderTest {
                 .hasCauseInstanceOf(ProviderDisabledException.class);
         verify(provider, never()).dispatch(any());
     }
+
+    @Test
+    void sendTreatsAProviderDisabledExceptionFromDispatchItselfAsNotSent() {
+        PayoutProviderRequest command = new PayoutProviderRequest();
+        command.setType(PayoutType.REVERSAL);
+        when(provider.sendingDisabled(PayoutType.REVERSAL)).thenReturn(false);
+        when(provider.dispatch(command)).thenThrow(new ProviderDisabledException("SAF_KE"));
+
+        assertThatThrownBy(() -> sender.send(provider, prepared, command, accountId))
+                .isInstanceOf(PayoutNotSentException.class)
+                .hasCauseInstanceOf(ProviderDisabledException.class);
+        verify(persistence, never()).record(any(), any(), any());
+    }
 }
