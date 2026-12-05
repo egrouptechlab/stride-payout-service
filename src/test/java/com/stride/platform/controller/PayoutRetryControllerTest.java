@@ -7,9 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.stride.payout.dto.PayoutRequestResponse;
-import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
+import com.stride.platform.dto.PayoutRetryPreparedResponse;
 import com.stride.platform.service.PayoutRetryService;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,15 +22,18 @@ class PayoutRetryControllerTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new PayoutRetryController(retryService)).build();
 
     @Test
-    void postsToTheServiceWithThePathVariableAndReturnsItsResponseAsThePayload() throws Exception {
+    void postsToTheServiceWithThePathVariableAndReturnsItsPreparedResponseAsThePayload() throws Exception {
         UUID id = UUID.randomUUID();
-        when(retryService.retry(id)).thenReturn(
-                new PayoutRequestResponse(UUID.randomUUID(), "RETRY-x-y", PayoutStatus.PENDING));
+        when(retryService.retry(id)).thenReturn(new PayoutRetryPreparedResponse(
+                UUID.randomUUID(), 12L, "RETRY-x-y", "payouts", "700333", "mpesa_till", "0712345678",
+                "Jane Doe", new BigDecimal("100.00"), "KES", "invoice-1", null, "ref-1",
+                PayoutType.PAYOUT, new BigDecimal("5.00"), new BigDecimal("2.00")));
 
         mvc.perform(post("/ops/payouts/{publicId}/retry", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.payload.merchantTransactionId").value("RETRY-x-y"));
+                .andExpect(jsonPath("$.payload.merchantTransactionId").value("RETRY-x-y"))
+                .andExpect(jsonPath("$.payload.quotedCustomerCharges").value(5.00));
 
         verify(retryService).retry(id);
     }
