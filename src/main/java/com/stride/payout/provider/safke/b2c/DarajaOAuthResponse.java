@@ -11,7 +11,7 @@ import lombok.Setter;
  * excluded from diagnostic output to avoid exposing credentials through request logs.
  */
 @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown = true)
-class DarajaOAuthResponse {
+public class DarajaOAuthResponse {
     @JsonProperty("access_token") private String accessToken;
     @JsonProperty("expires_in") private String expiresIn;
     @Override public String toString() { return "DarajaOAuthResponse[redacted]"; }
