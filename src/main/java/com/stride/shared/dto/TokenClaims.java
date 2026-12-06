@@ -10,8 +10,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Identity claims assembled from proxy headers by
- * {@link com.stride.shared.config.security.HeaderAuthFilter}. Member ID and scoped role grants
- * come from the grants JSON, not standalone headers.
+ * {@link com.stride.shared.config.security.HeaderAuthFilter}. The organisation ID and scoped role
+ * grants come from the grants JSON, not standalone headers; any other grants field is ignored.
  *
  * <p>{@code organisationId} supports merchant resolution but is pending an identity-service
  * contract change. Merchant API calls require identity to supply it.</p>
@@ -23,10 +23,6 @@ import lombok.NoArgsConstructor;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TokenClaims {
     private Integer userId;
-    /**
-     * The linked member ID; {@code null} for staff/non-group users.
-     */
-    private Integer memberId;
     /**
      * Placeholder — see the class Javadoc. Always {@code null} until identity's contract adds it.
      */

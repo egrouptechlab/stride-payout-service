@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 
 class HeaderAuthFilterTest {
-    private final HeaderAuthFilter filter = new HeaderAuthFilter(mock(SignedGrantsVerifier.class));
+    private final HeaderAuthFilter filter = new HeaderAuthFilter(mock(SignedGrantsVerifier.class), new HeaderAuthConfig());
 
     private boolean shouldNotFilter(String path) {
         HttpServletRequest request = mock(HttpServletRequest.class);

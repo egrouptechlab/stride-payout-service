@@ -6,6 +6,7 @@ package com.stride.shared.dto;
  */
 public enum ErrorCode {
     VALIDATION_FAILED,
+    UNAUTHORIZED,
     FORBIDDEN,
     DUPLICATE_TRANSACTION_ID,
     MERCHANT_INACTIVE,
