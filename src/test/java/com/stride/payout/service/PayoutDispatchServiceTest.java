@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PayoutType;
+import org.mockito.ArgumentCaptor;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Payout;
@@ -488,6 +489,21 @@ class PayoutDispatchServiceTest {
 
             verify(persistence).create(any());
             verify(worker).dispatchNow(7L);
+        }
+
+        @Test
+        void createPersistsAReversalWithNoRecipientAgainstTheOriginalTransaction() {
+            prepareNewRequest();
+            event.setType(PayoutType.REVERSAL);
+            event.setRecipientIdentifier(null);
+            event.setAccountReference("SKE52PAWR9");
+
+            service().accept(event);
+
+            ArgumentCaptor<PayoutCreationCommand> created = ArgumentCaptor.forClass(PayoutCreationCommand.class);
+            verify(persistence).create(created.capture());
+            assertThat(created.getValue().getDestination().getDestinationType()).isEqualTo("TRANSACTION");
+            assertThat(created.getValue().getDestination().getRecipientIdentifier()).isEqualTo("SKE52PAWR9");
         }
 
         @Test

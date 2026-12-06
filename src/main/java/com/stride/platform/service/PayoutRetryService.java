@@ -37,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PayoutRetryService {
     private static final String PREFIX = "RETRY-";
     static final String PROPOSAL_ONLY_STATUS = "PROPOSAL_ONLY";
+    private static final String TRANSACTION_DESTINATION = "TRANSACTION";
 
     private final PayoutRepository payouts;
     private final MerchantRepository merchants;
@@ -81,7 +82,11 @@ public class PayoutRetryService {
         request.setPayoutAccountIdentifier(
                 accounts.findById(payout.getPayoutAccountId()).orElseThrow().getIdentifier());
         request.setMethod(payout.getMethod());
-        request.setRecipientIdentifier(payout.getDestinationAccount());
+        // A reversal sent to its original transaction stores that transaction, not a number, as its
+        // destination; its proposal goes back without a recipient, as Finance first sent it.
+        if (!TRANSACTION_DESTINATION.equals(payout.getDestinationType())) {
+            request.setRecipientIdentifier(payout.getDestinationAccount());
+        }
         request.setRecipientName(payout.getRecipientName());
         request.setAmount(payout.getAmount());
         request.setCurrency(payout.getCurrency());

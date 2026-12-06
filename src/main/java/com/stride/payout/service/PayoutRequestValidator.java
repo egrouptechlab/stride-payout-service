@@ -1,5 +1,6 @@
 package com.stride.payout.service;
 
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
@@ -39,7 +40,8 @@ public class PayoutRequestValidator {
         if (isBlank(event.getOriginReference()) || event.getOriginReference().length() > 64) {
             throw new IllegalArgumentException("invalid originReference");
         }
-        if (isBlank(event.getMethod()) || isBlank(event.getRecipientIdentifier()) || isBlank(event.getCurrency())) {
+        boolean recipientMissing = isBlank(event.getRecipientIdentifier()) && event.getType() != PayoutType.REVERSAL;
+        if (isBlank(event.getMethod()) || recipientMissing || isBlank(event.getCurrency())) {
             throw new IllegalArgumentException("payout method, recipient, and currency are required");
         }
         if (!isValidAmount(event.getAmount())) {

@@ -131,6 +131,21 @@ class PayoutRetryServiceTest {
     }
 
     @Test
+    void aReversalSentToItsOriginalTransactionIsProposedWithNoRecipient() {
+        Payout payout = failedNotSentPayout();
+        payout.setPayoutType(PayoutType.REVERSAL);
+        payout.setDestinationType("TRANSACTION");
+        payout.setDestinationAccount("SKE52PAWR9");
+        payout.setDestinationReference("SKE52PAWR9");
+        arrangeSuccessfulLookupsFor(payout);
+
+        PayoutRetryPreparedResponse response = service.retry(payout.getPublicId());
+
+        assertThat(response.getRecipientIdentifier()).isNull();
+        assertThat(response.getAccountReference()).isEqualTo("SKE52PAWR9");
+    }
+
+    @Test
     void mapsTheFailedPayoutsFieldsOntoThePreparedResponse() {
         Payout payout = failedNotSentPayout();
         payout.setBankId(9L);
