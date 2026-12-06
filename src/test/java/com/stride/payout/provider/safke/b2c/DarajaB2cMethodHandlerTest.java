@@ -39,6 +39,26 @@ class DarajaB2cMethodHandlerTest {
     }
 
     @Test
+    void aReversalWithNoRecipientIsSentToTheOriginalTransaction() {
+        PayoutMethodRequest request = requestBuilder().recipientIdentifier(null)
+                .type(PayoutType.REVERSAL).accountReference("SKE52PAWR9").build();
+
+        PayoutDestination destination = handler.prepareReplayDestination(request);
+
+        assertThat(destination.getDestinationType()).isEqualTo("TRANSACTION");
+        assertThat(destination.getRecipientIdentifier()).isEqualTo("SKE52PAWR9");
+        assertThat(destination.getDestinationReference()).isEqualTo("SKE52PAWR9");
+    }
+
+    @Test
+    void anOrdinaryPayoutWithNoRecipientIsStillRefused() {
+        PayoutMethodRequest request = requestBuilder().recipientIdentifier(null).type(PayoutType.PAYOUT).build();
+
+        assertThatThrownBy(() -> handler.prepareReplayDestination(request))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void prepareReplayLeavesDestinationReferenceUnsetForAnOrdinaryPayout() {
         PayoutMethodRequest request = requestBuilder()
                 .type(PayoutType.PAYOUT).accountReference("whatever").build();

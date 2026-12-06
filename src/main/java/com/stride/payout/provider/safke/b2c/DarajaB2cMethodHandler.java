@@ -15,11 +15,15 @@ import org.springframework.stereotype.Component;
  * shortcode, KES whole units, and a Kenyan mobile number; the normalized number is persisted and
  * reused for idempotency and provider submission. A {@code REVERSAL} request additionally requires
  * {@code accountReference} (the original transaction's receipt, &le;20 chars), carried through as
- * the destination's reference so the provider can be told which transaction to reverse.
+ * the destination's reference so the provider can be told which transaction to reverse. A reversal
+ * with no recipient (a C2B payer is known only by a hash) is a {@code TRANSACTION} destination whose
+ * recipient is that original transaction: Daraja reverses it from the shortcode and needs no number.
  */
 @Component
 public class DarajaB2cMethodHandler implements PayoutMethodHandler {
     private static final Set<String> METHODS = Set.of("mobile_money", "mpesa");
+    /** A reversal sent to its original transaction rather than to a phone number. */
+    static final String TRANSACTION_DESTINATION = "TRANSACTION";
 
     @Override
     public String providerCode() {
@@ -47,6 +51,16 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
         if (request.getAmount().stripTrailingZeros().scale() > 0) {
             throw new IllegalArgumentException("Daraja B2C requires a whole-unit amount");
         }
+        if (request.getType() == PayoutType.REVERSAL && isBlank(request.getRecipientIdentifier())) {
+            String transactionId = requireAccountReference(request);
+            return PayoutDestination.builder()
+                    .recipientIdentifier(transactionId)
+                    .destinationType(TRANSACTION_DESTINATION)
+                    .deliveryMethod("MOBILE_MONEY")
+                    .purpose("BUSINESS")
+                    .destinationReference(transactionId)
+                    .build();
+        }
         String recipient = MsisdnNormalizer.normalize(request.getRecipientIdentifier(), "254", 9)
                 .orElseThrow(() -> new IllegalArgumentException("invalid Kenyan payout recipient"));
         PayoutDestination.PayoutDestinationBuilder destination = PayoutDestination.builder()
@@ -58,6 +72,10 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
             destination.destinationReference(requireAccountReference(request));
         }
         return destination.build();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private String requireAccountReference(PayoutMethodRequest request) {

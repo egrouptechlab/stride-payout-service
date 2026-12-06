@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +20,7 @@ import com.stride.payout.advice.PayoutRequestExceptionHandler;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
@@ -117,6 +120,33 @@ class PayoutRequestControllerTest {
                             .content(json.writeValueAsString(request)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detail").value("payoutId and quoted charges are required"));
+        }
+
+        @Test
+        void aReversalWithNoRecipientIsAccepted() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setRecipientIdentifier(null);
+            request.setType(PayoutType.REVERSAL);
+            request.setAccountReference("SKE52PAWR9");
+            when(service.create(eq(12L), any())).thenReturn(
+                    new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING));
+
+            mvc().perform(post("/payout").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().is2xxSuccessful());
+        }
+
+        @Test
+        void aPayoutWithNoRecipientIsABadRequest() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setRecipientIdentifier(null);
+
+            mvc().perform(post("/payout").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(service);
         }
 
         @Test

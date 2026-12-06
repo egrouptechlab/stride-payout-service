@@ -1,7 +1,9 @@
 package com.stride.payout.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.stride.payout.enums.PayoutType;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -30,7 +32,11 @@ public class CreatePayoutRequest {
      */
     @NotBlank @Size(max = 40) private String payoutAccountIdentifier;
     @NotBlank private String method = "mpesa";
-    @JsonAlias("phone") @NotBlank private String recipientIdentifier;
+    /**
+     * Required, except on a {@code REVERSAL}: a reversal goes back to whoever paid the original
+     * transaction, named by {@code accountReference}, and a C2B payer's number is only a hash.
+     */
+    @JsonAlias("phone") private String recipientIdentifier;
     private String recipientName;
     @NotNull private BigDecimal amount;
     @NotBlank private String currency;
@@ -41,4 +47,10 @@ public class CreatePayoutRequest {
     private BigDecimal quotedCustomerCharges;
     private BigDecimal quotedMerchantCharges;
     private PayoutType type;
+
+    @JsonIgnore
+    @AssertTrue(message = "recipientIdentifier is required")
+    public boolean isRecipientGivenUnlessReversal() {
+        return type == PayoutType.REVERSAL || (recipientIdentifier != null && !recipientIdentifier.isBlank());
+    }
 }

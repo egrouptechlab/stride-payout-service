@@ -49,6 +49,13 @@ public class PayoutRequestService {
     private boolean merchantCreationEnabled;
 
     /**
+     * The organisation Finance sends suspense refunds as: the only one whose requests may use the
+     * {@code suspense_case:} reference. Unset, no organisation may.
+     */
+    @Value("${app.payout.suspense-refund.platform-organisation-id:#{null}}")
+    private Long platformOrganisationId;
+
+    /**
      * Creates or replays a B2C request using the merchant transaction ID as its retry key.
      * The response reports current state, which may still be awaiting a provider callback.
      *
@@ -172,9 +179,15 @@ public class PayoutRequestService {
         }
     }
 
+    /**
+     * The {@code suspense_case:} reference belongs to Finance's suspense refunds, sent as the platform
+     * organisation; any other organisation using it is refused.
+     */
     private void requireNotReservedReference(Merchant merchant, CreatePayoutRequest request) {
         String reference = request.getMerchantTransactionId();
-        if (reference != null && reference.regionMatches(true, 0, SUSPENSE_CASE_PREFIX, 0,
+        boolean isPlatform = platformOrganisationId != null
+                && platformOrganisationId.equals(merchant.getOrganisationId());
+        if (!isPlatform && reference != null && reference.regionMatches(true, 0, SUSPENSE_CASE_PREFIX, 0,
                 SUSPENSE_CASE_PREFIX.length())) {
             log.warn("[Payout][ReservedReference] Request refused before anything was saved; "
                     + "merchantTransactionId uses the reserved suspense_case: prefix. organisationId={}, "
