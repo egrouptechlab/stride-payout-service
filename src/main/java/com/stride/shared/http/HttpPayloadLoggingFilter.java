@@ -59,6 +59,10 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
  * logged. A request rejected before routing (never reaching a controller) is logged as
  * {@code unrouted <METHOD>}, with no path, since an unrouted request's resolved path cannot be
  * told apart from one carrying a path-embedded secret.</p>
+ *
+ * <p>Actuator endpoints ({@code /actuator/**}) are skipped entirely: health checks and Prometheus
+ * scraping hit them every few seconds and would otherwise swamp the log with lines that never carry
+ * a {@code payoutId}.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -76,11 +80,12 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
     @Value("${app.http-logging.success-response-bodies:false}")
     private final boolean logSuccessResponseBodies;
 
-    /** Skips token and auth endpoints, and everything when {@code INFO} logging is off. */
+    /** Skips token, auth and actuator endpoints, and everything when {@code INFO} logging is off. */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath().toLowerCase(java.util.Locale.ROOT);
-        return !log.isInfoEnabled() || path.matches(".*(?:^|/)(?:oauth[^/]*|token|auth)(?:/.*)?");
+        return !log.isInfoEnabled() || path.matches(".*(?:^|/)(?:oauth[^/]*|token|auth)(?:/.*)?")
+                || path.startsWith("/actuator/");
     }
 
     @Override
