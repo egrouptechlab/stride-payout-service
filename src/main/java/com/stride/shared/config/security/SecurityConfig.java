@@ -1,5 +1,6 @@
 package com.stride.shared.config.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +38,8 @@ public class SecurityConfig {
      */
     static final String[] DASHBOARD_PATHS = {"/config/**", "/ops/**"};
 
+    static final String AUTHENTICATION_REQUIRED_MESSAGE = "Authentication required.";
+
     private final FinanceTokenFilter financeTokenFilter;
     private final HeaderAuthFilter headerAuthFilter;
     private final DashboardApiKeyFilter dashboardApiKeyFilter;
@@ -46,8 +49,17 @@ public class SecurityConfig {
         return httpSecurity
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        // The container's error dispatch must render the real status: secured, it
+                        // turned every exception escaping a filter into an empty 403.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(UNAUTHENTICATED_PATHS).permitAll()
                         .anyRequest().authenticated()
+                )
+                // Fallback for a request no auth filter authenticated: the 401 envelope, not
+                // Spring Security's default empty 403. The filters answer their own rejections.
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, authException) ->
+                                AuthFailureResponses.write(response, AUTHENTICATION_REQUIRED_MESSAGE))
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)

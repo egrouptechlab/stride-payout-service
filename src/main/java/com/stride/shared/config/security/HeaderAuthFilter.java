@@ -1,6 +1,5 @@
 package com.stride.shared.config.security;
 
-import com.stride.shared.dto.RoleGrant;
 import com.stride.shared.dto.TokenClaims;
 import com.stride.shared.util.JsonUtils;
 import jakarta.servlet.FilterChain;
@@ -25,21 +24,60 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Builds the security context from Nginx-injected {@code X-User-*} headers. The deployment must
  * prevent direct access and ensure Nginx overwrites caller-supplied identity headers.
- * Missing or unparseable required claims are rejected.
+ *
+ * <p>Every rejection is answered here with a {@code 401} envelope ({@code errorCode
+ * UNAUTHORIZED}) whose message names the header at fault, and logged once at {@code WARN} with
+ * that same reason. Nothing is guessed: a missing, non-numeric, empty or unparseable header is
+ * refused, never defaulted.</p>
  *
  * <p>When present, {@code X-User-Grants-Signed} supplies verified grants instead of the plain
  * grants JSON; verification failure never falls back to unsigned grants. User ID and roles
  * still come from the trusted proxy headers.</p>
+ *
+ * <p>{@code app.auth.headers.require-grants} (default {@code true}) is a local-testing escape
+ * hatch: set it {@code false} to call this service without an X-User-Grants header at all. It
+ * never relaxes the User ID/Roles headers, and has no effect once a grants header is actually
+ * sent - a grants header that is sent but unusable is always rejected.</p>
+ *
+ * <p>{@code app.auth.headers.require-signed-grants} (default {@code false}) is a security
+ * hardening switch: once {@code true}, a plain X-User-Grants header is never trusted for claims -
+ * only a verified X-User-Grants-Signed counts. See {@link HeaderAuthConfig} before enabling it;
+ * identity-service does not sign grants yet.</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class HeaderAuthFilter extends OncePerRequestFilter {
 
+    static final String MISSING_IDENTITY_MESSAGE = "Missing X-User-Id or X-User-Roles header.";
+    static final String INVALID_USER_ID_MESSAGE = "X-User-Id must be a number.";
+    static final String NO_ROLES_MESSAGE = "X-User-Roles has no roles.";
+    static final String MISSING_GRANTS_MESSAGE = "Missing X-User-Grants header.";
+    static final String MISSING_SIGNED_GRANTS_MESSAGE = "Missing X-User-Grants-Signed header.";
+    static final String INVALID_GRANTS_MESSAGE = "X-User-Grants is empty or not valid JSON.";
+    static final String SIGNED_GRANTS_REQUIRED_MESSAGE =
+            "X-User-Grants-Signed is required; X-User-Grants is not accepted.";
+    static final String UNVERIFIED_SIGNED_GRANTS_MESSAGE = "X-User-Grants-Signed could not be verified.";
+
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+    private static final String USER_ID_HEADER = "X-User-Id";
+    private static final String ROLES_HEADER = "X-User-Roles";
+    private static final String GRANTS_HEADER = "X-User-Grants";
     private static final String SIGNED_GRANTS_HEADER = "X-User-Grants-Signed";
 
     private final SignedGrantsVerifier signedGrantsVerifier;
+    private final HeaderAuthConfig config;
+
+    /** Either the caller's claims or the reason they were refused, never both. */
+    private record ClaimsResolution(TokenClaims claims, String rejection) {
+        static ClaimsResolution accepted(TokenClaims claims) {
+            return new ClaimsResolution(claims, null);
+        }
+
+        static ClaimsResolution rejected(String rejection) {
+            return new ClaimsResolution(null, rejection);
+        }
+    }
 
     /**
      * Leaves public routes unfiltered and dashboard authentication to {@link DashboardApiKeyFilter}.
@@ -55,100 +93,109 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws IOException, ServletException {
 
-        Optional<TokenClaims> claims = extractClaims(request);
+        ClaimsResolution resolution = extractClaims(request);
 
-        if (claims.isEmpty()) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        if (resolution.rejection() != null) {
+            log.warn("[AUTH][HeaderClaims] request rejected, 401: reason=\"{}\", method={}, uri={}",
+                    resolution.rejection(), request.getMethod(), request.getRequestURI());
+            AuthFailureResponses.write(response, resolution.rejection());
             return;
         }
 
-        setSecurityContext(claims.get());
+        setSecurityContext(resolution.claims());
 
         filterChain.doFilter(request, response);
     }
 
     /**
-     * Requires user ID, roles and grants headers, even when signed grants are supplied.
-     * Member ID is optional for staff and other non-group users.
+     * User ID and roles are always required and must be usable as sent; grants resolution is
+     * delegated to {@link #resolveGrants}, which is where {@code require-grants}/
+     * {@code require-signed-grants} actually apply.
      */
-    private Optional<TokenClaims> extractClaims(HttpServletRequest request) {
-        ProxyHeaders headers = readProxyHeaders(request);
-        if (!headers.hasRequiredValues()) {
-            logMissingRequiredHeaders(request, headers);
-            return Optional.empty();
+    private ClaimsResolution extractClaims(HttpServletRequest request) {
+        final String userIdHeader = request.getHeader(USER_ID_HEADER);
+        final String rolesHeader = request.getHeader(ROLES_HEADER);
+
+        if (userIdHeader == null || rolesHeader == null) {
+            return ClaimsResolution.rejected(MISSING_IDENTITY_MESSAGE);
         }
 
-        Optional<TokenClaims> grantsClaims = parseGrants(headers);
-        if (grantsClaims.isEmpty()) {
-            logInvalidGrants(request, headers);
-            return Optional.empty();
+        Integer userId = parseUserId(userIdHeader);
+        if (userId == null) {
+            return ClaimsResolution.rejected(INVALID_USER_ID_MESSAGE);
         }
 
-        return Optional.of(buildClaims(headers, grantsClaims.get(), request));
-    }
+        List<String> roles = Arrays.stream(rolesHeader.split(","))
+                .map(String::strip)
+                .filter(role -> !role.isEmpty())
+                .toList();
+        if (roles.isEmpty()) {
+            return ClaimsResolution.rejected(NO_ROLES_MESSAGE);
+        }
 
-    private ProxyHeaders readProxyHeaders(HttpServletRequest request) {
-        return new ProxyHeaders(
-                request.getHeader("X-User-Id"),
-                request.getHeader("X-User-Roles"),
-                request.getHeader("X-User-Grants"),
-                request.getHeader(SIGNED_GRANTS_HEADER));
-    }
+        ClaimsResolution grants = resolveGrants(request.getHeader(GRANTS_HEADER), request.getHeader(SIGNED_GRANTS_HEADER));
+        if (grants.rejection() != null) {
+            return grants;
+        }
 
-    private Optional<TokenClaims> parseGrants(ProxyHeaders headers) {
-        // A bad signed header must not let the caller downgrade to unsigned grants.
-        return headers.signedGrants() != null
-                ? signedGrantsVerifier.verify(headers.signedGrants())
-                : JsonUtils.fromJson(headers.grantsJson(), TokenClaims.class);
-    }
+        log.info("[AUTH][HeaderClaims] extracted claims: userId={}, organisationId={}, rolesCount={}, method={}, uri={}",
+                userId, grants.claims().getOrganisationId(), roles.size(), request.getMethod(), request.getRequestURI());
 
-    private TokenClaims buildClaims(ProxyHeaders headers, TokenClaims grantClaims, HttpServletRequest request) {
-        List<String> roles = List.of(headers.roles().split(","));
-
-        log.info("[AUTH][HeaderClaims] extracted claims: userId={}, memberId={}, rolesCount={}, method={}, uri={}",
-                headers.userId(),
-                grantClaims.getMemberId(),
-                roles.size(),
-                request.getMethod(),
-                request.getRequestURI());
-
-        return TokenClaims.builder()
-                .userId(Integer.valueOf(headers.userId()))
-                .memberId(grantClaims.getMemberId())
-                .organisationId(grantClaims.getOrganisationId())
+        return ClaimsResolution.accepted(TokenClaims.builder()
+                .userId(userId)
+                .organisationId(grants.claims().getOrganisationId())
                 .roles(roles)
-                .roleGrants(grantClaims.getRoleGrants())
-                .build();
+                .roleGrants(grants.claims().getRoleGrants())
+                .build());
     }
 
-    private void logMissingRequiredHeaders(HttpServletRequest request, ProxyHeaders headers) {
-        log.error("[AUTH][HeaderClaims] Request refused with 401: the proxy did not send all identity "
-                + "headers. method={}, uri={}, hasUserId={}, hasRoles={}, hasGrants={}",
-                request.getMethod(), request.getRequestURI(),
-                headers.userId() != null, headers.roles() != null, headers.grantsJson() != null);
+    private static Integer parseUserId(String value) {
+        try {
+            return Integer.valueOf(value.strip());
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
     }
 
-    private void logInvalidGrants(HttpServletRequest request, ProxyHeaders headers) {
-        log.error("[AUTH][HeaderClaims] Request refused with 401: could not read or verify the {} header. "
-                + "method={}, uri={}",
-                headers.signedGrants() != null ? SIGNED_GRANTS_HEADER : "X-User-Grants",
-                request.getMethod(), request.getRequestURI());
+    /**
+     * Signed grants, when present, are always verified and always win - a bad signature never
+     * falls back to the plain header. Once {@code requireSignedGrants} is on, the plain header is
+     * never trusted for claims at all. A grants header that is sent must be usable;
+     * {@code requireGrants} is only consulted when no usable grants header was sent, and off means
+     * proceed with no grants instead of rejecting (local testing only).
+     */
+    private ClaimsResolution resolveGrants(String grantsJson, String signedGrants) {
+        if (signedGrants != null) {
+            return signedGrantsVerifier.verify(signedGrants)
+                    .map(ClaimsResolution::accepted)
+                    .orElseGet(() -> ClaimsResolution.rejected(UNVERIFIED_SIGNED_GRANTS_MESSAGE));
+        }
+        if (grantsJson != null && config.isRequireSignedGrants()) {
+            if (config.isRequireGrants()) {
+                return ClaimsResolution.rejected(SIGNED_GRANTS_REQUIRED_MESSAGE);
+            }
+            log.warn("[AUTH][HeaderClaims] plain X-User-Grants ignored, signed grants required; proceeding without grants");
+            return ClaimsResolution.accepted(new TokenClaims());
+        }
+        if (grantsJson != null) {
+            Optional<TokenClaims> parsed = JsonUtils.fromJson(grantsJson, TokenClaims.class);
+            return parsed.map(ClaimsResolution::accepted)
+                    .orElseGet(() -> ClaimsResolution.rejected(INVALID_GRANTS_MESSAGE));
+        }
+        if (config.isRequireGrants()) {
+            return ClaimsResolution.rejected(
+                    config.isRequireSignedGrants() ? MISSING_SIGNED_GRANTS_MESSAGE : MISSING_GRANTS_MESSAGE);
+        }
+        log.warn("[AUTH][HeaderClaims] no grants header sent and none required; proceeding without grants");
+        return ClaimsResolution.accepted(new TokenClaims());
     }
 
     /**
      * Preserves upstream authority names; roles used with {@code hasRole()} must already
-     * have the {@code ROLE_} prefix.
+     * have the {@code ROLE_} prefix. Roles are known to be non-empty here.
      */
     private void setSecurityContext(TokenClaims claims) {
-        if (claims.getRoles() == null || claims.getRoles().isEmpty()) {
-            log.error("[AUTH][SecurityContext] Caller has no roles, so they are not signed in; check the roles "
-                    + "sent by the proxy. userId={}, memberId={}",
-                    claims.getUserId(), claims.getMemberId());
-            return;
-        }
-
         List<SimpleGrantedAuthority> authorities = claims.getRoles().stream()
-                .map(String::trim)
                 .map(SimpleGrantedAuthority::new)
                 .toList();
 
