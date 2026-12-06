@@ -1,20 +1,31 @@
 package com.stride.payout.util;
 
+import com.stride.payout.enums.NotificationType;
+import com.stride.payout.messaging.publish.CommunicationRequestPayload;
+import com.stride.payout.messaging.publish.CommunicationRequestPayload.NotificationEnvelope;
 import com.stride.payout.messaging.publish.FinancePayoutResult;
-import com.stride.payout.messaging.publish.NotificationPayoutResult;
+import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutCharge;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
- * Maps a terminal payout to Finance and Notification event contracts. Customer charges reduce
+ * Maps a terminal payout to Finance and Communication event contracts. Customer charges reduce
  * recipient amount, while merchant charges are added to total debit; neither consumer receives
  * the mutable JPA entity itself.
  */
 @UtilityClass
 public class PayoutEventPayloads {
+    private static final String MOBILE_MONEY_DESTINATION = "MOBILE_MONEY";
+    private static final String BANK_ACCOUNT_DESTINATION = "BANK_ACCOUNT";
+    private static final String AMOUNT_PATTERN = "#,##0.##";
+
     public FinancePayoutResult buildFinanceResult(Payout payout, Long organisationId, List<PayoutCharge> charges) {
         FinancePayoutResult event = new FinancePayoutResult();
         event.setPayoutId(payout.getPublicId());
@@ -38,19 +49,51 @@ public class PayoutEventPayloads {
         return event;
     }
 
-    public NotificationPayoutResult buildNotificationResult(Payout payout) {
-        NotificationPayoutResult event = new NotificationPayoutResult();
-        event.setPayoutId(payout.getPublicId());
-        event.setMerchantId(payout.getMerchantId());
-        event.setOriginReference(payout.getMerchantTransactionReference());
-        event.setRecipientIdentifier(payout.getDestinationAccount());
-        event.setReference(payout.getDescription());
-        event.setAmount(payout.getAmount());
-        event.setRecipientAmount(calculateRecipientAmount(payout));
-        event.setCurrency(payout.getCurrency());
-        event.setStatus(payout.getStatus());
-        event.setProviderTransactionId(payout.getProviderTransactionId());
-        return event;
+    /**
+     * Builds a rendered communication request for a successful payout, or empty when the
+     * destination type is unrecognised or the recipient it needs is missing. A mobile money
+     * destination gets an SMS to the payee's own number; a bank account destination notifies the
+     * merchant by email instead, since the money landed in the merchant's own account.
+     */
+    public Optional<CommunicationRequestPayload> buildCommunicationRequest(Payout payout, Merchant merchant, String senderName) {
+        Optional<NotificationEnvelope> envelope = switch (payout.getDestinationType()) {
+            case MOBILE_MONEY_DESTINATION -> buildMobileMoneyEnvelope(payout);
+            case BANK_ACCOUNT_DESTINATION -> buildMerchantEmailEnvelope(payout, merchant);
+            default -> Optional.empty();
+        };
+        return envelope.map(value -> CommunicationRequestPayload.builder()
+                .senderName(senderName)
+                .referenceNumber("payout:" + payout.getPublicId())
+                .envelope(List.of(value))
+                .build());
+    }
+
+    private Optional<NotificationEnvelope> buildMobileMoneyEnvelope(Payout payout) {
+        if (isBlank(payout.getDestinationAccount())) {
+            return Optional.empty();
+        }
+        String recipient = payout.getRecipientName() != null ? payout.getRecipientName() : payout.getDestinationAccount();
+        String message = "You have received %s %s from %s. Ref: %s.".formatted(
+                payout.getCurrency(), formatAmount(calculateRecipientAmount(payout)), recipient,
+                payout.getMerchantTransactionReference());
+        return Optional.of(new NotificationEnvelope(payout.getDestinationAccount(), null, message, NotificationType.SMS));
+    }
+
+    private Optional<NotificationEnvelope> buildMerchantEmailEnvelope(Payout payout, Merchant merchant) {
+        if (merchant == null || isBlank(merchant.getEmail())) {
+            return Optional.empty();
+        }
+        String message = "Your payout of %s %s has been sent to your bank account. Ref: %s.".formatted(
+                payout.getCurrency(), formatAmount(calculateRecipientAmount(payout)), payout.getMerchantTransactionReference());
+        return Optional.of(new NotificationEnvelope(null, merchant.getEmail(), message, NotificationType.EMAIL));
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String formatAmount(BigDecimal amount) {
+        return new DecimalFormat(AMOUNT_PATTERN, DecimalFormatSymbols.getInstance(Locale.ENGLISH)).format(amount);
     }
 
     private BigDecimal calculateRecipientAmount(Payout payout) {

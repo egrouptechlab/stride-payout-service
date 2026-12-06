@@ -64,6 +64,10 @@ app:
           sender-name: ${IMBANK_SOURCE_NAME:Stride}
           callback-secret: ${IMBANK_CALLBACK_SECRET:}
           reference-offset: ${IMBANK_REFERENCE_OFFSET:0}
+  # Merchant notification on a successful payout, sent to the shared communication queue below.
+  payout-notification:
+    enabled: ${PAYOUT_NOTIFICATION_ENABLED:false}
+    sender-name: ${PAYOUT_NOTIFICATION_SENDER_NAME:Stride Pay}
   # Exchange, queue, routing, and dead-letter contracts.
   rabbitmq:
     exchanges:
@@ -77,14 +81,14 @@ app:
             dead-letter-exchange: ${PAYOUT_FINANCE_DLX:finance.payout-results.v1.dlx}
             dead-letter-queue: ${PAYOUT_FINANCE_DLQ:finance.payout-results.v1.dlq}
             dead-letter-routing-key: finance.payout-results.v1.dlx-key
-      notification:
-        name: ${PAYOUT_NOTIFICATION_EXCHANGE:notification}
+      communication:
+        name: ${PAYOUT_COMMUNICATION_EXCHANGE:communication}
         queues:
-          payout-results:
-            name: ${PAYOUT_NOTIFICATION_QUEUE:notification.payout-results.v1}
-            routing-key: notification.payout.result.v1
-            event-types: [ notification.payout.result.v1 ]
-            dead-letter-exchange: ${PAYOUT_NOTIFICATION_DLX:notification.payout-results.v1.dlx}
-            dead-letter-queue: ${PAYOUT_NOTIFICATION_DLQ:notification.payout-results.v1.dlq}
-            dead-letter-routing-key: notification.payout-results.v1.dlx-key
+          requests:
+            name: ${PAYOUT_COMMUNICATION_QUEUE:communication.requests.v1}
+            routing-key: communication.requested
+            event-types: [ communication.requested ]
+            dead-letter-exchange: ${PAYOUT_COMMUNICATION_DLX:communication.requests.v1.dlx}
+            dead-letter-queue: ${PAYOUT_COMMUNICATION_DLQ:communication.requests.v1.dlq}
+            dead-letter-routing-key: communication.requests.v1.dlx-key
 
