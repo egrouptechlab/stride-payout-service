@@ -123,7 +123,7 @@ public class PayoutRequestService {
         UUID existingPayoutId = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId())
                 .map(Payout::getPublicId).orElse(null);
-        return buildQuoteResponse(organisationId, request, prepared, chargeResult, existingPayoutId);
+        return buildQuoteResponse(request, prepared, chargeResult, existingPayoutId);
     }
 
     /**
@@ -136,10 +136,10 @@ public class PayoutRequestService {
         return dispatch.quote(toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request));
     }
 
-    private PayoutQuoteResponse buildQuoteResponse(Long organisationId, CreatePayoutRequest request,
+    private PayoutQuoteResponse buildQuoteResponse(CreatePayoutRequest request,
             PreparedPayoutRequest prepared, ChargeCalculationResult chargeResult, UUID existingPayoutId) {
         return PayoutQuoteResponse.builder()
-                .organisationId(organisationId)
+                .organisationId(prepared.getMerchant().getOrganisationId())
                 .merchantId(prepared.getMerchant().getId())
                 .merchantServiceId(prepared.getService().getId())
                 .payoutAccountId(prepared.getPayoutAccountId())

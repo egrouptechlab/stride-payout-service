@@ -226,6 +226,7 @@ class PayoutRequestServiceTest {
             org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
+            merchant.setOrganisationId(12L);
             MerchantService merchantService = new MerchantService();
             merchantService.setId(7L);
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
@@ -258,6 +259,7 @@ class PayoutRequestServiceTest {
         private void systemMerchantReady() {
             org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             systemMerchant.setId(9L);
+            systemMerchant.setOrganisationId(77L);
             reversalService.setId(8L);
             when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
             when(services.findByMerchantIdAndServiceCode(9L, "REVERSAL")).thenReturn(Optional.of(reversalService));
@@ -281,6 +283,18 @@ class PayoutRequestServiceTest {
             assertThat(result.getMerchantId()).isEqualTo(9L);
             assertThat(result.getMerchantServiceId()).isEqualTo(8L);
             verify(merchants, org.mockito.Mockito.never()).findByOrganisationId(any());
+        }
+
+        @Test
+        void aSystemQuoteReportsTheSystemMerchantsOrganisation() {
+            systemMerchantReady();
+            CreatePayoutRequest request = request();
+            request.setApplyCharges(false);
+            request.setServiceCode(null);
+
+            var result = service.quote(null, request);
+
+            assertThat(result.getOrganisationId()).isEqualTo(systemMerchant.getOrganisationId()).isEqualTo(77L);
         }
 
         @Test
