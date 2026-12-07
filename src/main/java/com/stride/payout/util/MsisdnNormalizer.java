@@ -4,9 +4,10 @@ import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
- * Formats payer input as {@code +<dialCode><national>} using country reference data.
- * Removes non-digits, recognizes an international prefix or local trunk zero, and requires
- * the configured national length. This is format normalization, not mobile-network validation.
+ * Formats payer input as {@code <dialCode><national>}, with no leading {@code +}: providers and
+ * stored destinations use the plain-digit MSISDN. Removes non-digits, recognizes an international
+ * prefix or local trunk zero, and requires the configured national length. This is format
+ * normalization, not mobile-network validation.
  */
 @UtilityClass
 public class MsisdnNormalizer {
@@ -35,7 +36,7 @@ public class MsisdnNormalizer {
             return Optional.empty();
         }
 
-        return Optional.of("+" + dialCode + national);
+        return Optional.of(dialCode + national);
     }
 
     private String extractNationalNumber(String digits, boolean hadPlus, String dialCode, int nationalNumberLength) {
