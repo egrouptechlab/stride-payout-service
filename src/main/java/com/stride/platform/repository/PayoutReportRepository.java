@@ -4,6 +4,8 @@ import com.stride.payout.model.Payout;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -20,12 +22,26 @@ import org.springframework.data.repository.query.Param;
  */
 public interface PayoutReportRepository extends Repository<Payout, Long> {
 
-    String FROM_WHERE = """
+    /** The select list for {@link PayoutReportRowDto}, in its constructor's order; shared by the list and detail reads. */
+    String SELECT_ROW = """
+            SELECT new com.stride.platform.dto.PayoutReportRowDto(
+                p.publicId, p.merchantId, m.tradingName, m.merchantCode, ms.serviceCode,
+                p.merchantTransactionReference, p.destinationType, p.destinationAccount, p.recipientName,
+                pa.identifier, pa.name, pp.code, pp.name, p.amount, p.currency,
+                p.customerCharges, p.merchantCharges, p.providerRequestId, p.providerTransactionId,
+                p.createdAt, p.submittedAt, p.completedAt, p.updatedAt,
+                p.status, p.statusDescription, p.payoutType)
+            """;
+
+    String JOINS = """
             FROM Payout p
             JOIN Merchant m ON m.id = p.merchantId
             JOIN MerchantService ms ON ms.id = p.merchantServiceId
             JOIN PayoutAccount pa ON pa.id = p.payoutAccountId
             JOIN PaymentProvider pp ON pp.id = pa.paymentProviderId
+            """;
+
+    String FROM_WHERE = JOINS + """
             WHERE (:#{#filters.status} IS NULL OR p.status = :#{#filters.status})
             AND (:#{#filters.destinationType} IS NULL OR p.destinationType = :#{#filters.destinationType})
             AND (:#{#filters.payoutType} IS NULL OR p.payoutType = :#{#filters.payoutType})
@@ -43,14 +59,7 @@ public interface PayoutReportRepository extends Repository<Payout, Long> {
             AND (:#{#filters.maxAmount} IS NULL OR p.amount <= :#{#filters.maxAmount})
             """;
 
-    @Query(value = """
-            SELECT new com.stride.platform.dto.PayoutReportRowDto(
-                p.publicId, p.merchantId, m.tradingName, m.merchantCode, ms.serviceCode,
-                p.merchantTransactionReference, p.destinationType, p.destinationAccount,
-                pa.identifier, pa.name, pp.code, pp.name, p.amount, p.currency,
-                p.customerCharges, p.merchantCharges, p.providerRequestId, p.providerTransactionId,
-                p.submittedAt, p.completedAt, p.status, p.statusDescription, p.payoutType)
-            """ + FROM_WHERE + """
+    @Query(value = SELECT_ROW + FROM_WHERE + """
             ORDER BY CASE WHEN p.submittedAt IS NULL THEN 1 ELSE 0 END, p.submittedAt DESC, p.id DESC
             """,
             countQuery = "SELECT COUNT(p) " + FROM_WHERE)
@@ -61,4 +70,14 @@ public interface PayoutReportRepository extends Repository<Payout, Long> {
             @Param("completedFrom") LocalDateTime completedFrom,
             @Param("completedTo") LocalDateTime completedTo,
             Pageable pageable);
+
+    /** The single-payout read behind the ops detail route, with the same joined names as the list. */
+    @Query(SELECT_ROW + JOINS + "WHERE p.publicId = :publicId")
+    Optional<PayoutReportRowDto> findRowByPublicId(@Param("publicId") UUID publicId);
+
+    /**
+     * Resolves a payout's internal ID from its public one, for the attempts/callbacks ops reads -
+     * both are keyed by {@code payout_id}, not the public UUID.
+     */
+    Optional<Payout> findByPublicId(UUID publicId);
 }

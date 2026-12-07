@@ -1,11 +1,19 @@
 package com.stride.platform.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.ProviderPayoutCallback;
+import com.stride.payout.provider.spi.PayoutAttemptState;
+import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.repository.PayoutReportRepository;
@@ -13,6 +21,7 @@ import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,16 +30,22 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 class PayoutReportServiceTest {
     private final PayoutReportRepository payouts = mock(PayoutReportRepository.class);
 
-    private final PayoutReportService service = new PayoutReportService(payouts);
+    private final PayoutAttemptRepository attemptRepository = mock(PayoutAttemptRepository.class);
+
+    private final ProviderPayoutCallbackRepository callbackRepository = mock(ProviderPayoutCallbackRepository.class);
+
+    private final PayoutReportService service =
+            new PayoutReportService(payouts, attemptRepository, callbackRepository);
 
     private static PayoutReportRowDto row() {
         return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",
-                "merchant-1", "MOBILE_WALLET", "0712345678", "600111", "Acme B2C float", "SAF_KE",
-                "Safaricom", null, "KES", null, null, null, null, null, null, PayoutStatus.PENDING,
+                "merchant-1", "MOBILE_WALLET", "0712345678", null, "600111", "Acme B2C float", "SAF_KE",
+                "Safaricom", null, "KES", null, null, null, null, null, null, null, null, PayoutStatus.PENDING,
                 null, null);
     }
 
@@ -90,6 +105,123 @@ class PayoutReportServiceTest {
             ArgumentCaptor<LocalDateTime> completedTo = ArgumentCaptor.forClass(LocalDateTime.class);
             org.mockito.Mockito.verify(payouts).findAllWithFilters(any(), any(), any(), any(), completedTo.capture(), any());
             assertThat(completedTo.getValue()).isEqualTo(LocalDateTime.of(2026, 11, 21, 0, 0));
+        }
+    }
+
+    @Nested
+    @DisplayName("A single payout is read cross-merchant by its public ID, or 404 if no such payout exists")
+    class Get {
+        @Test
+        void returnsTheRowForAnExistingPayout() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(row()));
+
+            PayoutReportRowDto result = service.get(publicId);
+
+            assertThat(result.getMerchantTradingName()).isEqualTo("Acme Water");
+        }
+
+        @Test
+        void rejectsAnUnknownPublicId() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.get(publicId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+    }
+
+    @Nested
+    @DisplayName("A payout's attempts are listed cross-merchant by its public ID, empty before dispatch, or 404 if unknown")
+    class Attempts {
+        @Test
+        void rejectsAnUnknownPublicId() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listAttempts(publicId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
+        void returnsEmptyAttemptsForPayoutNotYetDispatched() {
+            UUID publicId = UUID.randomUUID();
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(publicId);
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.of(payout));
+            when(attemptRepository.findAttemptResponsesByPayoutId(9L)).thenReturn(List.of());
+
+            assertThat(service.listAttempts(publicId)).isEmpty();
+        }
+
+        @Test
+        void mapsAttemptFields() {
+            UUID publicId = UUID.randomUUID();
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(publicId);
+            PayoutAttemptResponse attempt = new PayoutAttemptResponse(2, "SAF_KE", "Safaricom", PayoutAttemptState.SETTLED,
+                    "0", "Success", LocalDateTime.of(2026, 11, 20, 10, 0), LocalDateTime.of(2026, 11, 20, 10, 1), 1);
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.of(payout));
+            when(attemptRepository.findAttemptResponsesByPayoutId(9L)).thenReturn(List.of(attempt));
+
+            assertThat(service.listAttempts(publicId)).containsExactly(attempt);
+        }
+    }
+
+    @Nested
+    @DisplayName("A payout's provider callbacks are listed cross-merchant by its public ID, empty before any arrive, or 404 if unknown")
+    class Callbacks {
+        @Test
+        void rejectsAnUnknownPublicId() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listCallbacks(publicId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
+        void returnsEmptyCallbacksForPayoutWithNoneYetReceived() {
+            UUID publicId = UUID.randomUUID();
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(publicId);
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.of(payout));
+            when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of());
+
+            assertThat(service.listCallbacks(publicId)).isEmpty();
+        }
+
+        @Test
+        void mapsCallbackFields() {
+            UUID publicId = UUID.randomUUID();
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(publicId);
+            ProviderPayoutCallback callback = new ProviderPayoutCallback();
+            callback.setMessageType("B2C_RESULT");
+            callback.setProviderRequestId("req-1");
+            callback.setProviderTransactionId("txn-1");
+            callback.setResultCode("0");
+            callback.setDecision("MATCHED");
+            callback.setReasonCode("OK");
+            callback.setCreatedAt(LocalDateTime.of(2026, 11, 20, 10, 0));
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.of(payout));
+            when(callbackRepository.findByPayoutIdOrderByIdAsc(9L)).thenReturn(List.of(callback));
+
+            List<PayoutCallbackResponse> result = service.listCallbacks(publicId);
+
+            assertThat(result).singleElement().satisfies(c -> {
+                assertThat(c.getMessageType()).isEqualTo("B2C_RESULT");
+                assertThat(c.getProviderRequestId()).isEqualTo("req-1");
+                assertThat(c.getProviderTransactionId()).isEqualTo("txn-1");
+                assertThat(c.getResultCode()).isEqualTo("0");
+                assertThat(c.getDecision()).isEqualTo("MATCHED");
+                assertThat(c.getReasonCode()).isEqualTo("OK");
+                assertThat(c.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 0));
+            });
         }
     }
 }

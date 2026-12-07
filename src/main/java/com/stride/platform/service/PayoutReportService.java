@@ -1,26 +1,39 @@
 package com.stride.platform.service;
 
+import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
+import com.stride.payout.model.Payout;
+import com.stride.payout.model.ProviderPayoutCallback;
+import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.repository.PayoutReportRepository;
 import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Ops-facing payout report across every merchant, with merchant/service/account/provider names
  * already joined into each row. Not merchant-scoped: unlike the merchant self-service list, this
- * route takes {@code merchantId} as a real filter field.
+ * route takes {@code merchantId} as a real filter field, and a single payout, its attempts, and
+ * its callbacks are each read by public ID alone - with no merchant-ownership check to apply.
  */
 @Service
 @RequiredArgsConstructor
 public class PayoutReportService {
     private final PayoutReportRepository payouts;
+    private final PayoutAttemptRepository attemptRepository;
+    private final ProviderPayoutCallbackRepository callbackRepository;
 
     /**
      * A date-only bound is converted to a start/end-of-day {@code LocalDateTime} before it can
@@ -41,5 +54,39 @@ public class PayoutReportService {
 
     private LocalDateTime endOfDayExclusive(LocalDate date) {
         return date == null ? null : date.plusDays(1).atStartOfDay();
+    }
+
+    /** Reads one payout cross-merchant by its public ID; 404 if no such payout exists. */
+    public PayoutReportRowDto get(UUID publicId) {
+        return payouts.findRowByPublicId(publicId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
+    }
+
+    /**
+     * Lists every provider submission for a payout, oldest first, cross-merchant by public ID. A
+     * payout the dispatch worker has not yet picked up has none; this returns an empty list, not
+     * an error.
+     */
+    public List<PayoutAttemptResponse> listAttempts(UUID publicId) {
+        return attemptRepository.findAttemptResponsesByPayoutId(resolvePayout(publicId).getId());
+    }
+
+    /** Lists every provider callback received for a payout, in the order received, cross-merchant by public ID. */
+    public List<PayoutCallbackResponse> listCallbacks(UUID publicId) {
+        return callbackRepository.findByPayoutIdOrderByIdAsc(resolvePayout(publicId).getId()).stream()
+                .map(this::buildCallbackResponse)
+                .toList();
+    }
+
+    /** No merchant-ownership check: this route is cross-merchant by design. */
+    private Payout resolvePayout(UUID publicId) {
+        return payouts.findByPublicId(publicId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
+    }
+
+    private PayoutCallbackResponse buildCallbackResponse(ProviderPayoutCallback callback) {
+        return new PayoutCallbackResponse(callback.getMessageType(), callback.getProviderRequestId(),
+                callback.getProviderTransactionId(), callback.getResultCode(), callback.getDecision(),
+                callback.getReasonCode(), callback.getCreatedAt());
     }
 }

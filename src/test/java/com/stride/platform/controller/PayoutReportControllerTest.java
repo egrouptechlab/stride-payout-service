@@ -1,5 +1,6 @@
 package com.stride.platform.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -7,21 +8,34 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.PayoutCallbackResponse;
+import com.stride.payout.enums.PayoutStatus;
+import com.stride.payout.enums.PayoutType;
+import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.service.PayoutReportService;
 import com.stride.shared.dto.PageResponse;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
-/** The ops-only {@code GET /ops/payouts} route: a filtered, paged, cross-merchant payout report. */
+/**
+ * The ops-only {@code /ops/payouts} routes: the filtered, paged, cross-merchant payout report,
+ * and the single-payout detail, attempts and callbacks reads behind it.
+ */
 class PayoutReportControllerTest {
     private final PayoutReportService reports = mock(PayoutReportService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new PayoutReportController(reports)).build();
@@ -31,12 +45,21 @@ class PayoutReportControllerTest {
                 row -> row);
     }
 
+    private static PayoutReportRowDto row(UUID publicId) {
+        return new PayoutReportRowDto(publicId, 5L, "Acme Water", "ACME01", "payouts", "merchant-1",
+                "MOBILE_MONEY", "254712345678", "Jane Wanjiru", "600111", "Acme B2C float", "SAF_KE",
+                "Safaricom", new BigDecimal("100.00"), "KES", BigDecimal.ZERO, new BigDecimal("5.00"),
+                "req-1", "txn-1", LocalDateTime.of(2026, 11, 20, 9, 0), LocalDateTime.of(2026, 11, 20, 9, 1),
+                LocalDateTime.of(2026, 11, 20, 9, 2), LocalDateTime.of(2026, 11, 20, 9, 3),
+                PayoutStatus.SUCCESS, "Provider confirmed payout", PayoutType.PAYOUT);
+    }
+
     @Nested
     @DisplayName("Query parameters bind onto the filter DTO and reach the service unchanged")
     class Filtering {
         @Test
         void bindsQueryParametersOntoTheFilter() throws Exception {
-            when(reports.list(org.mockito.ArgumentMatchers.any())).thenReturn(emptyPage());
+            when(reports.list(any())).thenReturn(emptyPage());
 
             mvc.perform(get("/ops/payouts").param("merchantId", "5").param("providerCode", "SAF_KE"))
                     .andExpect(status().isOk());
@@ -53,13 +76,79 @@ class PayoutReportControllerTest {
     class ResponseEnvelope {
         @Test
         void thePageIsTheSuccessPayload() throws Exception {
-            when(reports.list(org.mockito.ArgumentMatchers.any())).thenReturn(emptyPage());
+            when(reports.list(any())).thenReturn(emptyPage());
 
             mvc.perform(get("/ops/payouts"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.resultCode").value(200))
                     .andExpect(jsonPath("$.payload.content").isEmpty());
+        }
+
+        @Test
+        void eachRowCarriesTheRecipientNameAndItsCreatedAndUpdatedTimes() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.list(any())).thenReturn(PageResponse.of(
+                    new PageImpl<>(List.of(row(publicId)), PageRequest.of(0, 20), 1), r -> r));
+
+            mvc.perform(get("/ops/payouts"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload.content[0].recipientName").value("Jane Wanjiru"))
+                    .andExpect(jsonPath("$.payload.content[0].createdAt").exists())
+                    .andExpect(jsonPath("$.payload.content[0].updatedAt").exists());
+        }
+    }
+
+    @Nested
+    @DisplayName("A single payout is read cross-merchant by public ID, in the success envelope, or 404 if unknown")
+    class Detail {
+        @Test
+        void returnsTheRowAsThePayload() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.get(publicId)).thenReturn(row(publicId));
+
+            mvc.perform(get("/ops/payouts/{publicId}", publicId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.payload.payoutId").value(publicId.toString()))
+                    .andExpect(jsonPath("$.payload.merchantTradingName").value("Acme Water"))
+                    .andExpect(jsonPath("$.payload.recipientName").value("Jane Wanjiru"));
+        }
+
+        @Test
+        void anUnknownPublicIdIsA404() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.get(publicId)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
+
+            mvc.perform(get("/ops/payouts/{publicId}", publicId)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    @DisplayName("A payout's attempts and callbacks are read cross-merchant by public ID, in the success envelope")
+    class Timeline {
+        @Test
+        void attemptsAreThePayload() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.listAttempts(publicId)).thenReturn(List.of(new PayoutAttemptResponse(1, "SAF_KE",
+                    "Safaricom", PayoutAttemptState.SETTLED, "0", "Success", null, null, 1)));
+
+            mvc.perform(get("/ops/payouts/{publicId}/attempts", publicId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload[0].attemptNumber").value(1))
+                    .andExpect(jsonPath("$.payload[0].providerName").value("Safaricom"));
+        }
+
+        @Test
+        void callbacksAreThePayload() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.listCallbacks(publicId)).thenReturn(List.of(new PayoutCallbackResponse("B2C_RESULT",
+                    "req-1", "txn-1", "0", "MATCHED", "OK", null)));
+
+            mvc.perform(get("/ops/payouts/{publicId}/callbacks", publicId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload[0].messageType").value("B2C_RESULT"))
+                    .andExpect(jsonPath("$.payload[0].decision").value("MATCHED"));
         }
     }
 }

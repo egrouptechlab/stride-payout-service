@@ -24,6 +24,7 @@ public class PayoutReportRowDto {
     private final String merchantTransactionReference;
     private final String destinationType;
     private final String destinationAccount;
+    private final String recipientName;
     private final String payoutAccountIdentifier;
     private final String payoutAccountName;
     private final String providerCode;
@@ -34,8 +35,10 @@ public class PayoutReportRowDto {
     private final BigDecimal merchantCharges;
     private final String providerRequestId;
     private final String providerTransactionId;
+    private final LocalDateTime createdAt;
     private final LocalDateTime submittedAt;
     private final LocalDateTime completedAt;
+    private final LocalDateTime updatedAt;
     private final PayoutStatus status;
     private final String statusDescription;
     private final PayoutType payoutType;
