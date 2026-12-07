@@ -14,4 +14,7 @@ import org.springframework.stereotype.Repository;
 public interface MerchantRepository extends JpaRepository<Merchant, Long> {
 
     Optional<Merchant> findByOrganisationId(Long organisationId);
+
+    /** The merchant flagged {@code is_system}; a unique index allows at most one. */
+    Optional<Merchant> findBySystemTrue();
 }

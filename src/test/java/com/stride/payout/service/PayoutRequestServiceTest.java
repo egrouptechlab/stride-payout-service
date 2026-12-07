@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestServiceTest {
@@ -105,36 +106,8 @@ class PayoutRequestServiceTest {
         return request;
     }
 
-    /** Merchant 5 belongs to organisation 12, with service "payouts" and account 3 (identifier 700333). */
-    private Merchant platformReadyMerchant(String merchantTransactionId) {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-        Merchant merchant = new Merchant();
-        merchant.setId(5L);
-        merchant.setOrganisationId(12L);
-        MerchantService merchantService = new MerchantService();
-        merchantService.setId(7L);
-        Payout payout = new Payout();
-        payout.setPublicId(UUID.randomUUID());
-        payout.setStatus(PayoutStatus.SUBMITTED);
-        when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-        when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
-        when(payouts.findByMerchantIdAndMerchantTransactionReference(5L, merchantTransactionId))
-                .thenReturn(Optional.empty(), Optional.of(payout));
-        when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
-        when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
-        when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
-                .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
-                .resolvedCharges(List.of()).build());
-        return merchant;
-    }
-
-    private CreatePayoutRequest suspenseRefund(String merchantTransactionId) {
-        CreatePayoutRequest request = request();
-        request.setMerchantTransactionId(merchantTransactionId);
-        return request;
-    }
     @Nested
-    @DisplayName("A request from a known organisation is dispatched as an API payout; an unknown organisation, creation switched off or a reserved suspense reference is refused first")
+    @DisplayName("A request from a known organisation is dispatched as an API payout; an unknown organisation or creation switched off is refused first")
     class Create {
         @Test
         void createsApiRequestForClaimedMerchant() {
@@ -218,41 +191,6 @@ class PayoutRequestServiceTest {
             verifyNoInteractions(services, assignments, accounts, dispatch);
         }
 
-        @Test
-        void rejectsReservedSuspenseReferencesEvenWhenCreationEnabled() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-            Merchant merchant = new Merchant();
-            merchant.setId(5L);
-            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-            CreatePayoutRequest request = request();
-            request.setMerchantTransactionId("SUSPENSE_CASE:42");
-
-            assertThatThrownBy(() -> service.create(12L, request))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-            verifyNoInteractions(dispatch);
-        }
-
-        @Test
-        void createsASuspenseRefundFromThePlatformOrganisation() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "platformOrganisationId", 12L);
-            platformReadyMerchant("suspense_case:7f1c");
-
-            service.create(12L, suspenseRefund("suspense_case:7f1c"));
-
-            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
-            verify(dispatch).accept(captured.capture());
-            assertThat(captured.getValue().getOriginReference()).isEqualTo("suspense_case:7f1c");
-        }
-
-        @Test
-        void rejectsASuspenseReferenceFromAnyOtherOrganisation() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "platformOrganisationId", 99L);
-            platformReadyMerchant("suspense_case:7f1c");
-
-            assertThatThrownBy(() -> service.create(12L, suspenseRefund("suspense_case:7f1c")))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-            verifyNoInteractions(dispatch);
-        }
     }
 
     @Nested
@@ -281,7 +219,7 @@ class PayoutRequestServiceTest {
     }
 
     @Nested
-    @DisplayName("A quote returns the IDs and total debit Finance holds, and refuses reserved suspense references")
+    @DisplayName("A quote returns the IDs and total debit Finance holds")
     class Quote {
         @Test
         void quoteReturnsTheIdsAndTotalsFinanceHolds() {
@@ -309,29 +247,88 @@ class PayoutRequestServiceTest {
             assertThat(result.getExistingPayoutId()).isNull();
         }
 
-        @Test
-        void quoteRejectsReservedSuspenseReferences() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
-            Merchant merchant = new Merchant();
-            merchant.setId(5L);
-            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
-            CreatePayoutRequest request = request();
-            request.setMerchantTransactionId("SUSPENSE_CASE:42");
+    }
 
-            assertThatThrownBy(() -> service.quote(12L, request))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    @Nested
+    @DisplayName("A payout sent with applyCharges false resolves against the system merchant's REVERSAL service; one with charges applied needs a merchant organisation")
+    class SystemPayouts {
+        private final Merchant systemMerchant = new Merchant();
+        private final MerchantService reversalService = new MerchantService();
+
+        private void systemMerchantReady() {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            systemMerchant.setId(9L);
+            reversalService.setId(8L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
+            when(services.findByMerchantIdAndServiceCode(9L, "REVERSAL")).thenReturn(Optional.of(reversalService));
+            when(assignments.findByMerchantId(9L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
+        }
+
+        @Test
+        void chargesNotAppliedWithoutAnOrganisationUsesTheSystemMerchantsReversalService() {
+            systemMerchantReady();
+            CreatePayoutRequest request = request();
+            request.setApplyCharges(false);
+            request.setServiceCode(null);
+
+            var result = service.quote(null, request);
+
+            verify(services).findByMerchantIdAndServiceCode(9L, "REVERSAL");
+            assertThat(result.getMerchantId()).isEqualTo(9L);
+            assertThat(result.getMerchantServiceId()).isEqualTo(8L);
+            verify(merchants, org.mockito.Mockito.never()).findByOrganisationId(any());
+        }
+
+        @Test
+        void chargesNotAppliedWithAMerchantOrganisationIsRefused() {
+            CreatePayoutRequest request = request();
+            request.setApplyCharges(false);
+
+            assertThatThrownBy(() -> service.create(42L, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("applyCharges false is only for system payouts")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
             verifyNoInteractions(dispatch);
         }
 
         @Test
-        void quotesASuspenseRefundForThePlatformOrganisation() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "platformOrganisationId", 12L);
-            platformReadyMerchant("suspense_case:7f1c");
+        void chargesNotAppliedWithNoSystemMerchantIs409() {
+            when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
+            CreatePayoutRequest request = request();
+            request.setApplyCharges(false);
 
-            var result = service.quote(12L, suspenseRefund("suspense_case:7f1c"));
+            assertThatThrownBy(() -> service.quote(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system merchant not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+        }
 
-            assertThat(result.getMerchantId()).isEqualTo(5L);
-            assertThat(result.getTotalDebit()).isEqualByComparingTo("100.00");
+        @Test
+        void chargesAppliedWithoutAnOrganisationIs403() {
+            CreatePayoutRequest request = request();
+            request.setApplyCharges(null);
+
+            assertThatThrownBy(() -> service.quote(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting("statusCode").isEqualTo(HttpStatus.FORBIDDEN);
+        }
+
+        @Test
+        void aMerchantMayUseASuspenseCaseReference() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
+            CreatePayoutRequest request = request();
+            request.setMerchantTransactionId("suspense_case:abc");
+
+            service.quote(12L, request);
+
+            verify(dispatch).quote(any());
         }
     }
 

@@ -25,7 +25,7 @@ import lombok.Setter;
 @Setter
 public class CreatePayoutRequest {
     @NotBlank private String merchantTransactionId;
-    @NotBlank private String serviceCode;
+    private String serviceCode;
     /**
      * The payout source by its own number (payout_account.identifier: the B2C/B2B shortcode or
      * bank account number), resolved against the merchant's own assignments.
@@ -56,6 +56,13 @@ public class CreatePayoutRequest {
     @JsonIgnore
     public boolean isChargesApplied() {
         return !Boolean.FALSE.equals(applyCharges);
+    }
+
+    /** A system payout (charges not applied) is resolved to the system service, so names none. */
+    @JsonIgnore
+    @AssertTrue(message = "serviceCode is required")
+    public boolean isServiceCodeGivenUnlessSystem() {
+        return !isChargesApplied() || (serviceCode != null && !serviceCode.isBlank());
     }
 
     @JsonIgnore
