@@ -11,6 +11,7 @@ import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -30,6 +31,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class FinanceTokenFilter extends OncePerRequestFilter {
     static final String TOKEN_HEADER = "X-Payout-Service-Token";
+    static final String USER_ID_HEADER = "X-User-Id";
+    static final String ROLES_HEADER = "X-User-Roles";
     static final String REJECTED_HEADER = "X-Payout-Service-Auth";
     static final String[] PROTECTED_PATHS = {"/payout", "/payout/**"};
 
@@ -54,6 +57,10 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
             response.setHeader(REJECTED_HEADER, "rejected");
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
+        }
+        if (request.getHeader(USER_ID_HEADER) == null && request.getHeader(ROLES_HEADER) == null) {
+            // Finance acting for the platform, not for a merchant: HeaderAuthFilter stands aside for this call.
+            SecurityContextHolder.getContext().setAuthentication(new FinanceSystemAuthentication());
         }
         filterChain.doFilter(request, response);
     }

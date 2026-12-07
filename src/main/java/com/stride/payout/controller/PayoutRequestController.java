@@ -9,6 +9,7 @@ import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutQuoteResponse;
 import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.dto.PayoutSummaryResponse;
+import com.stride.shared.config.security.FinanceSystemAuthentication;
 import com.stride.shared.dto.PageResponse;
 import com.stride.shared.dto.TokenClaims;
 import com.stride.payout.service.PayoutLookupService;
@@ -50,7 +51,7 @@ public class PayoutRequestController {
     @PostMapping
     public ResponseEntity<PayoutRequestResponse> create(@Valid @RequestBody CreatePayoutRequest request,
                                                         Authentication authentication) {
-        Long organisationId = organisationId(authentication);
+        Long organisationId = organisationIdOrNull(authentication);
         requireQuotedFields(request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(requests.create(organisationId, request));
     }
@@ -69,7 +70,7 @@ public class PayoutRequestController {
     @PostMapping("/quote")
     public ResponseEntity<PayoutQuoteResponse> quote(@Valid @RequestBody CreatePayoutRequest request,
                                                       Authentication authentication) {
-        return ResponseEntity.ok(requests.quote(organisationId(authentication), request));
+        return ResponseEntity.ok(requests.quote(organisationIdOrNull(authentication), request));
     }
 
     /**
@@ -119,6 +120,11 @@ public class PayoutRequestController {
     @GetMapping("/{payoutId}/callbacks")
     public List<PayoutCallbackResponse> listCallbacks(@PathVariable UUID payoutId, Authentication authentication) {
         return lookups.listCallbacks(organisationId(authentication), payoutId);
+    }
+
+    /** Null for Finance's own system calls, which carry no merchant; every other caller needs the claim. */
+    private Long organisationIdOrNull(Authentication authentication) {
+        return authentication instanceof FinanceSystemAuthentication ? null : organisationId(authentication);
     }
 
     private Long organisationId(Authentication authentication) {

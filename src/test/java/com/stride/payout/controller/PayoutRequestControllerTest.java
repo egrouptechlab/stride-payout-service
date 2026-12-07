@@ -25,6 +25,7 @@ import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
 import com.stride.shared.advice.GlobalExceptionHandler;
+import com.stride.shared.config.security.FinanceSystemAuthentication;
 import com.stride.shared.dto.TokenClaims;
 import java.math.BigDecimal;
 import java.util.List;
@@ -177,6 +178,63 @@ class PayoutRequestControllerTest {
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.detail").value(
                             "payout provider is temporarily unavailable; retry later with the same merchantTransactionId"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A Finance system caller, authenticated by token alone, is served the create and quote routes with no organisation; reads stay closed to it")
+    class SystemCaller {
+        private final FinanceSystemAuthentication finance = new FinanceSystemAuthentication();
+
+        @Test
+        void quoteIsCalledWithNoOrganisation() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setApplyCharges(false);
+            request.setServiceCode(null);
+
+            mvc().perform(post("/payout/quote").principal(finance)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().isOk());
+            verify(service).quote(eq(null), any());
+        }
+
+        @Test
+        void createIsCalledWithNoOrganisation() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setApplyCharges(false);
+            request.setServiceCode(null);
+            when(service.create(eq(null), any())).thenReturn(
+                    new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING));
+
+            mvc().perform(post("/payout").principal(finance)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().isAccepted());
+            verify(service).create(eq(null), any());
+        }
+
+        @Test
+        void readingAPayoutIsStillForbidden() throws Exception {
+            mvc().perform(get("/payout/{id}", UUID.randomUUID()).principal(finance))
+                    .andExpect(status().isForbidden());
+            verifyNoInteractions(lookups);
+        }
+    }
+
+    @Nested
+    @DisplayName("A merchant caller must name its service code while charges are applied; only a system payout may leave it out")
+    class MerchantCaller {
+        @Test
+        void aMissingServiceCodeIsABadRequestWhileChargesAreApplied() throws Exception {
+            CreatePayoutRequest request = quotedRequest();
+            request.setServiceCode(null);
+
+            mvc().perform(post("/payout/quote").principal(authentication(12L))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(service);
         }
     }
 }

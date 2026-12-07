@@ -41,6 +41,10 @@ public class Merchant extends BaseEntity {
     @Column(name = "industry_mcc", columnDefinition = "char(4)")
     private String industryMcc;
 
+    /** The single merchant Finance's system payouts (suspense reversals) are sent as; at most one row. */
+    @Column(name = "is_system", nullable = false)
+    private boolean system;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted;
 }

@@ -86,7 +86,18 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         final String path = request.getServletPath();
         return Arrays.stream(SecurityConfig.UNAUTHENTICATED_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
-                || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path));
+                || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
+                || isFinanceSystemCall(request, path);
+    }
+
+    /**
+     * A {@code /payout} call carrying neither identity header is Finance acting for the platform;
+     * {@link FinanceTokenFilter} has already verified its token and set its authentication. A call
+     * with only one of the two headers is still filtered, and refused here as before.
+     */
+    private static boolean isFinanceSystemCall(HttpServletRequest request, String path) {
+        return Arrays.stream(FinanceTokenFilter.PROTECTED_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
+                && request.getHeader(USER_ID_HEADER) == null && request.getHeader(ROLES_HEADER) == null;
     }
 
     @Override

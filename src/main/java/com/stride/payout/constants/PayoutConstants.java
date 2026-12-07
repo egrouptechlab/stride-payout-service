@@ -10,6 +10,6 @@ import lombok.experimental.UtilityClass;
 public class PayoutConstants {
     public static final String ACTIVE_STATUS = "ACTIVE";
 
-    /** Reserved {@code merchantTransactionId} prefix for system-issued suspense refunds. */
-    public static final String SUSPENSE_CASE_PREFIX = "suspense_case:";
+    /** The system merchant's service every system payout (applyCharges false) is resolved against. */
+    public static final String SYSTEM_SERVICE_CODE = "REVERSAL";
 }

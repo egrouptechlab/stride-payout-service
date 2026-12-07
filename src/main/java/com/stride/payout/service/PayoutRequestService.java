@@ -1,6 +1,6 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.SUSPENSE_CASE_PREFIX;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_SERVICE_CODE;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
@@ -24,6 +24,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -49,13 +50,6 @@ public class PayoutRequestService {
     private boolean merchantCreationEnabled;
 
     /**
-     * The organisation Finance sends suspense refunds as: the only one whose requests may use the
-     * {@code suspense_case:} reference. Unset, no organisation may.
-     */
-    @Value("${app.payout.suspense-refund.platform-organisation-id:#{null}}")
-    private Long platformOrganisationId;
-
-    /**
      * Creates or replays a B2C request using the merchant transaction ID as its retry key.
      * The response reports current state, which may still be awaiting a provider callback.
      *
@@ -67,9 +61,8 @@ public class PayoutRequestService {
      * different {@code payoutId} is 409 {@code PAYOUT_ID_CONFLICT} and changed details are refused
      * as before. Only a request with no saved payout gets the full pre-checks.</p>
      */
-    public PayoutRequestResponse create(Long organisationId, CreatePayoutRequest request) {
-        Merchant merchant = resolveMerchant(organisationId, request);
-        requireNotReservedReference(merchant, request);
+    public PayoutRequestResponse create(@Nullable Long organisationId, CreatePayoutRequest request) {
+        Merchant merchant = resolveCaller(organisationId, request);
         PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
                         merchant.getId(), request.getMerchantTransactionId())
                 .flatMap(stored -> buildReplayEvent(merchant, stored, request))
@@ -119,10 +112,9 @@ public class PayoutRequestService {
      * when the merchant transaction ID already has a saved payout, so Finance can tell a replay
      * from a brand-new request before it holds any funds.
      */
-    public PayoutQuoteResponse quote(Long organisationId, CreatePayoutRequest request) {
-        Merchant merchant = resolveMerchant(organisationId, request);
+    public PayoutQuoteResponse quote(@Nullable Long organisationId, CreatePayoutRequest request) {
+        Merchant merchant = resolveCaller(organisationId, request);
         requireMerchantCreationEnabled(merchant, request);
-        requireNotReservedReference(merchant, request);
         PreparedPayoutRequest prepared = prepareFor(merchant, request);
         MerchantService service = prepared.getService();
         Long payoutAccountId = prepared.getPayoutAccountId();
@@ -131,7 +123,7 @@ public class PayoutRequestService {
         UUID existingPayoutId = payouts.findByMerchantIdAndMerchantTransactionReference(
                 merchant.getId(), request.getMerchantTransactionId())
                 .map(Payout::getPublicId).orElse(null);
-        return buildQuoteResponse(organisationId, request, prepared, chargeResult, existingPayoutId);
+        return buildQuoteResponse(request, prepared, chargeResult, existingPayoutId);
     }
 
     /**
@@ -140,15 +132,14 @@ public class PayoutRequestService {
      */
     public ChargeCalculationResult quoteForMerchant(Merchant merchant, CreatePayoutRequest request) {
         requireMerchantCreationEnabled(merchant, request);
-        requireNotReservedReference(merchant, request);
         PreparedPayoutRequest prepared = prepareFor(merchant, request);
         return dispatch.quote(toEvent(merchant, prepared.getService().getId(), prepared.getPayoutAccountId(), request));
     }
 
-    private PayoutQuoteResponse buildQuoteResponse(Long organisationId, CreatePayoutRequest request,
+    private PayoutQuoteResponse buildQuoteResponse(CreatePayoutRequest request,
             PreparedPayoutRequest prepared, ChargeCalculationResult chargeResult, UUID existingPayoutId) {
         return PayoutQuoteResponse.builder()
-                .organisationId(organisationId)
+                .organisationId(prepared.getMerchant().getOrganisationId())
                 .merchantId(prepared.getMerchant().getId())
                 .merchantServiceId(prepared.getService().getId())
                 .payoutAccountId(prepared.getPayoutAccountId())
@@ -180,20 +171,30 @@ public class PayoutRequestService {
     }
 
     /**
-     * The {@code suspense_case:} reference belongs to Finance's suspense refunds, sent as the platform
-     * organisation; any other organisation using it is refused.
+     * A request with charges applied belongs to the merchant of the caller's organisation. One
+     * without ({@code applyCharges} false) is a system payout from Finance: it carries no
+     * organisation, is sent as the system merchant, and uses that merchant's reversal service.
      */
-    private void requireNotReservedReference(Merchant merchant, CreatePayoutRequest request) {
-        String reference = request.getMerchantTransactionId();
-        boolean isPlatform = platformOrganisationId != null
-                && platformOrganisationId.equals(merchant.getOrganisationId());
-        if (!isPlatform && reference != null && reference.regionMatches(true, 0, SUSPENSE_CASE_PREFIX, 0,
-                SUSPENSE_CASE_PREFIX.length())) {
-            log.warn("[Payout][ReservedReference] Request refused before anything was saved; "
-                    + "merchantTransactionId uses the reserved suspense_case: prefix. organisationId={}, "
-                    + "merchantTransactionId={}", merchant.getOrganisationId(), reference);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reserved transaction reference");
+    private Merchant resolveCaller(Long organisationId, CreatePayoutRequest request) {
+        if (request.isChargesApplied()) {
+            if (organisationId == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required");
+            }
+            return resolveMerchant(organisationId, request);
         }
+        if (organisationId != null) {
+            log.warn("[Payout][ChargesNotApplied] Request refused before anything was saved; applyCharges false "
+                    + "is only for system payouts. organisationId={}, merchantTransactionId={}",
+                    organisationId, request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "applyCharges false is only for system payouts");
+        }
+        Merchant systemMerchant = merchants.findBySystemTrue().orElseThrow(() -> {
+            log.error("[Payout][NoSystemMerchant] System payout refused before anything was saved; no merchant "
+                    + "is flagged is_system. merchantTransactionId={}", request.getMerchantTransactionId());
+            return new ResponseStatusException(HttpStatus.CONFLICT, "system merchant not configured");
+        });
+        request.setServiceCode(SYSTEM_SERVICE_CODE);
+        return systemMerchant;
     }
 
     private Merchant resolveMerchant(Long organisationId, CreatePayoutRequest request) {
@@ -262,6 +263,7 @@ public class PayoutRequestService {
         event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
         event.setChannel("API");
         event.setType(request.getType() == null ? PayoutType.PAYOUT : request.getType());
+        event.setApplyCharges(request.isChargesApplied());
         return event;
     }
 
