@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
-import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PayoutType;
 import org.mockito.ArgumentCaptor;
 import com.stride.payout.exception.PayoutRequestConflictException;
@@ -36,7 +35,6 @@ import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -434,32 +432,16 @@ class PayoutDispatchServiceTest {
         }
 
         @Test
-        void pricesANewReversalAtZeroChargesWithoutConsultingTheFeeResolver() {
+        void pricesANewRequestAtZeroChargesWithoutConsultingTheFeeResolverWhenChargesAreNotApplied() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
+            event.setApplyCharges(false);
             event.setAccountReference("SKE52PAWR9");
 
             ChargeCalculationResult result = service().quote(event);
 
             assertThat(result.getCustomerCharges()).isEqualByComparingTo(BigDecimal.ZERO);
             assertThat(result.getMerchantCharges()).isEqualByComparingTo(BigDecimal.ZERO);
-            verify(charges, never()).resolve(any(), any());
-        }
-
-        @Test
-        void pricesANewRefundByResolvingChargesExcludingPlatformRevenue() {
-            prepareNewRequest();
-            event.setType(PayoutType.REFUND);
-            when(charges.resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE)))
-                    .thenReturn(ChargeCalculationResult.builder()
-                            .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("12.00"))
-                            .resolvedCharges(List.of()).build());
-
-            ChargeCalculationResult result = service().quote(event);
-
-            assertThat(result.getCustomerCharges()).isEqualByComparingTo(BigDecimal.ZERO);
-            assertThat(result.getMerchantCharges()).isEqualByComparingTo(new BigDecimal("12.00"));
-            verify(charges).resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE));
             verify(charges, never()).resolve(any(), any());
         }
     }
@@ -495,6 +477,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWithNoRecipientAgainstTheOriginalTransaction() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
+            event.setApplyCharges(false);
             event.setRecipientIdentifier(null);
             event.setAccountReference("SKE52PAWR9");
 
@@ -510,6 +493,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWhoseResolvedChargesMatchItsOwnZeroQuote() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
+            event.setApplyCharges(false);
             event.setAccountReference("SKE52PAWR9");
             event.setQuotedCustomerCharges(BigDecimal.ZERO);
             event.setQuotedMerchantCharges(BigDecimal.ZERO);
@@ -517,20 +501,45 @@ class PayoutDispatchServiceTest {
 
             assertThatCode(() -> service().accept(event)).doesNotThrowAnyException();
         }
+    }
+
+    @Nested
+    @DisplayName("A new request is priced only when applyCharges is true, whatever its type")
+    class Pricing {
+        @Test
+        void chargesNotAppliedPricesNothing() {
+            prepareNewRequest();
+            event.setType(PayoutType.REVERSAL);
+            event.setAccountReference("SKE52PAWR9");
+            event.setApplyCharges(false);
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo("0");
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("0");
+            verifyNoInteractions(charges);
+        }
 
         @Test
-        void createPersistsARefundWhoseProviderCostResolvedChargesMatchItsOwnQuote() {
+        void chargesAppliedResolvesTheFeePlanWhateverTheType() {
             prepareNewRequest();
-            event.setType(PayoutType.REFUND);
-            when(charges.resolve(2L, new BigDecimal("100.00"), Set.of(ChargeCategory.REVENUE)))
-                    .thenReturn(ChargeCalculationResult.builder()
-                            .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("12.00"))
-                            .resolvedCharges(List.of()).build());
-            event.setQuotedCustomerCharges(BigDecimal.ZERO);
-            event.setQuotedMerchantCharges(new BigDecimal("12.00"));
-            event.setPayoutId(UUID.randomUUID());
+            event.setType(PayoutType.REVERSAL);
+            event.setAccountReference("SKE52PAWR9");
+            event.setApplyCharges(true);
 
-            assertThatCode(() -> service().accept(event)).doesNotThrowAnyException();
+            service().quote(event);
+
+            verify(charges).resolve(event.getMerchantServiceId(), event.getAmount());
+        }
+
+        @Test
+        void chargesNotAppliedOnAPayoutTypeAlsoPricesNothing() {
+            prepareNewRequest();
+            event.setApplyCharges(false);
+
+            service().quote(event);
+
+            verifyNoInteractions(charges);
         }
     }
 }

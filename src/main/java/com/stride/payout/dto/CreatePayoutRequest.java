@@ -47,6 +47,16 @@ public class CreatePayoutRequest {
     private BigDecimal quotedCustomerCharges;
     private BigDecimal quotedMerchantCharges;
     private PayoutType type;
+    /**
+     * Finance's instruction on pricing: {@code false} means no charges are applied to this payout.
+     * Absent means {@code true}, so a caller that never sends it is priced as before.
+     */
+    private Boolean applyCharges;
+
+    @JsonIgnore
+    public boolean isChargesApplied() {
+        return !Boolean.FALSE.equals(applyCharges);
+    }
 
     @JsonIgnore
     @AssertTrue(message = "recipientIdentifier is required")

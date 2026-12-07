@@ -262,6 +262,7 @@ public class PayoutRequestService {
         event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
         event.setChannel("API");
         event.setType(request.getType() == null ? PayoutType.PAYOUT : request.getType());
+        event.setApplyCharges(request.isChargesApplied());
         return event;
     }
 
