@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,7 @@ class HeaderAuthFilterTest {
     }
 
     @Nested
+    @DisplayName("A /payout call with no identity headers is Finance's system call and skips this filter; anything else still needs them")
     class FinanceSystemCalls {
         @Test
         void payoutPathWithNoIdentityHeadersIsNotFiltered() {

@@ -220,7 +220,11 @@ class PayoutRequestControllerTest {
                     .andExpect(status().isForbidden());
             verifyNoInteractions(lookups);
         }
+    }
 
+    @Nested
+    @DisplayName("A merchant caller must name its service code while charges are applied; only a system payout may leave it out")
+    class MerchantCaller {
         @Test
         void aMissingServiceCodeIsABadRequestWhileChargesAreApplied() throws Exception {
             CreatePayoutRequest request = quotedRequest();
