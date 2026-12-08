@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -49,6 +50,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 class PayoutLookupServiceTest {
@@ -185,6 +187,78 @@ class PayoutLookupServiceTest {
             ArgumentCaptor<LocalDateTime> submittedTo = ArgumentCaptor.forClass(LocalDateTime.class);
             verify(payouts).findWithFilters(any(), any(), any(), submittedTo.capture(), any(), any(), any());
             assertThat(submittedTo.getValue()).isEqualTo(LocalDateTime.of(2026, 11, 21, 0, 0));
+        }
+    }
+
+    @Nested
+    @DisplayName("Finance's system caller reads a payout by id only when it belongs to the system merchant; another merchant's payout is 403, a missing one 404")
+    class SystemPayouts {
+        private final Merchant systemMerchant = new Merchant();
+
+        private Payout payoutOf(long merchantId) {
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(UUID.randomUUID());
+            payout.setMerchantId(merchantId);
+            payout.setMerchantTransactionReference("refund_hold:41");
+            payout.setStatus(PayoutStatus.PENDING);
+            payout.setAmount(new BigDecimal("100.00"));
+            payout.setCurrency("KES");
+            payout.setCustomerCharges(BigDecimal.ZERO);
+            payout.setMerchantCharges(BigDecimal.ZERO);
+            return payout;
+        }
+
+        private void systemMerchantIs(long id) {
+            systemMerchant.setId(id);
+            systemMerchant.setSystem(true);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
+        }
+
+        @Test
+        void aSystemMerchantPayoutIsReturned() {
+            systemMerchantIs(4L);
+            Payout payout = payoutOf(4L);
+            when(payouts.findByPublicId(payout.getPublicId())).thenReturn(Optional.of(payout));
+            when(payouts.findLookupNamesByIds(List.of(9L))).thenReturn(List.of(lookupNames(9L)));
+
+            PayoutSummaryResponse result = service.getSystemPayout(payout.getPublicId());
+
+            assertThat(result.getPayoutId()).isEqualTo(payout.getPublicId());
+            assertThat(result.getMerchantTransactionId()).isEqualTo("refund_hold:41");
+            verify(merchants, never()).findByOrganisationId(any());
+        }
+
+        @Test
+        void anotherMerchantsPayoutIsForbidden() {
+            systemMerchantIs(4L);
+            Payout payout = payoutOf(5L);
+            when(payouts.findByPublicId(payout.getPublicId())).thenReturn(Optional.of(payout));
+
+            assertThatThrownBy(() -> service.getSystemPayout(payout.getPublicId()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting("statusCode").isEqualTo(HttpStatus.FORBIDDEN);
+        }
+
+        @Test
+        void aPayoutNeverSavedIsNotFound() {
+            systemMerchantIs(4L);
+            UUID payoutId = UUID.randomUUID();
+            when(payouts.findByPublicId(payoutId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.getSystemPayout(payoutId))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting("statusCode").isEqualTo(HttpStatus.NOT_FOUND);
+        }
+
+        @Test
+        void noSystemMerchantIsForbiddenNotNotFound() {
+            when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.getSystemPayout(UUID.randomUUID()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting("statusCode").isEqualTo(HttpStatus.FORBIDDEN);
+            verify(payouts, never()).findByPublicId(any());
         }
     }
 

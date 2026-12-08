@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.advice.PayoutRequestExceptionHandler;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
@@ -183,7 +185,7 @@ class PayoutRequestControllerTest {
     }
 
     @Nested
-    @DisplayName("A Finance system caller, authenticated by token alone, is served the create and quote routes with no organisation; reads stay closed to it")
+    @DisplayName("A Finance system caller, authenticated by token alone, is served the create and quote routes with no organisation; reads stay closed to it except a system merchant payout by id")
     class SystemCaller {
         private final FinanceSystemAuthentication finance = new FinanceSystemAuthentication();
 
@@ -216,8 +218,35 @@ class PayoutRequestControllerTest {
         }
 
         @Test
-        void readingAPayoutIsStillForbidden() throws Exception {
-            mvc().perform(get("/payout/{id}", UUID.randomUUID()).principal(finance))
+        void readingASystemMerchantPayoutIsServedWithNoOrganisation() throws Exception {
+            UUID payoutId = UUID.randomUUID();
+            PayoutSummaryResponse summary = new PayoutSummaryResponse(payoutId, "refund_hold:41", PayoutStatus.PENDING,
+                    null, null, null, null, "REFUND", null, null, null, null, new BigDecimal("100.00"), "KES",
+                    BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+            when(lookups.getSystemPayout(payoutId)).thenReturn(summary);
+
+            mvc().perform(get("/payout/{id}", payoutId).principal(finance))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payoutId").value(payoutId.toString()));
+            verify(lookups).getSystemPayout(payoutId);
+            verify(lookups, never()).getPayout(any(), any());
+        }
+
+        @Test
+        void readingAnotherMerchantsPayoutIsStillForbidden() throws Exception {
+            UUID payoutId = UUID.randomUUID();
+            when(lookups.getSystemPayout(payoutId)).thenThrow(
+                    new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required"));
+
+            mvc().perform(get("/payout/{id}", payoutId).principal(finance))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        void otherReadsAreStillForbidden() throws Exception {
+            mvc().perform(get("/payout/{id}/attempts", UUID.randomUUID()).principal(finance))
+                    .andExpect(status().isForbidden());
+            mvc().perform(get("/payout").principal(finance))
                     .andExpect(status().isForbidden());
             verifyNoInteractions(lookups);
         }
