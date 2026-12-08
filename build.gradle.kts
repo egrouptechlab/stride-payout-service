@@ -73,3 +73,8 @@ tasks.withType<Test> {
 tasks.bootJar {
     exclude("org/projectlombok/**")
 }
+
+// A local credentials file must never be packaged, even if one is dropped into src/main/resources again.
+tasks.processResources {
+    exclude("creds", "creds.*")
+}
