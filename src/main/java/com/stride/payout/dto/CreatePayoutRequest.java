@@ -28,9 +28,10 @@ public class CreatePayoutRequest {
     private String serviceCode;
     /**
      * The payout source by its own number (payout_account.identifier: the B2C/B2B shortcode or
-     * bank account number), resolved against the merchant's own assignments.
+     * bank account number), resolved against the merchant's own assignments. Required, except on a
+     * system {@code REFUND}, which leaves from the system merchant's single B2C account.
      */
-    @NotBlank @Size(max = 40) private String payoutAccountIdentifier;
+    @Size(max = 40) private String payoutAccountIdentifier;
     @NotBlank private String method = "mpesa";
     /**
      * Required, except on a {@code REVERSAL}: a reversal goes back to whoever paid the original

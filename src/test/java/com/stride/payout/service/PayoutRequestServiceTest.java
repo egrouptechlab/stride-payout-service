@@ -387,6 +387,108 @@ class PayoutRequestServiceTest {
     }
 
     @Nested
+    @DisplayName("A system refund without a payout account identifier uses the system merchant's single active B2C account; every other request without one is a 400")
+    class SystemRefundAccount {
+        private final Merchant systemMerchant = new Merchant();
+
+        private void systemMerchantWith(MerchantPayoutAccount... systemAssignments) {
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            systemMerchant.setId(9L);
+            systemMerchant.setSystem(true);
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
+            when(services.findByMerchantIdAndServiceCode(9L, "REFUND")).thenReturn(Optional.of(refundService));
+            when(services.findByMerchantIdAndServiceCode(9L, "REVERSAL")).thenReturn(Optional.of(refundService));
+            when(assignments.findByMerchantId(9L)).thenReturn(List.of(systemAssignments));
+        }
+
+        private MerchantPayoutAccount activeAssignment(Long accountId) {
+            MerchantPayoutAccount assignment = assignment(accountId);
+            assignment.setMerchantId(9L);
+            assignment.setStatus("ACTIVE");
+            return assignment;
+        }
+
+        private PayoutAccount typedAccount(Long id, String type, String status) {
+            PayoutAccount account = account(id, "60011" + id);
+            account.setAccountType(type);
+            account.setStatus(status);
+            return account;
+        }
+
+        private CreatePayoutRequest refundWithNoIdentifier() {
+            CreatePayoutRequest request = requestFor(null);
+            request.setType(PayoutType.REFUND);
+            request.setServiceCode(null);
+            return request;
+        }
+
+        @Test
+        void aSystemRefundWithNoIdentifierUsesTheSystemMerchantsOneB2cAccount() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
+
+            var result = service.quote(null, refundWithNoIdentifier());
+
+            assertThat(result.getPayoutAccountId()).isEqualTo(1L);
+        }
+
+        @Test
+        void noneOrSeveralB2cAccountsIs409() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "INACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+            verify(payouts, org.mockito.Mockito.never()).save(any());
+        }
+
+        @Test
+        void aMerchantRequestWithNoIdentifierIs400() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            CreatePayoutRequest request = refundWithNoIdentifier();
+            request.setServiceCode("payouts");
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("payoutAccountIdentifier is required")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void aSystemReversalStillNeedsTheIdentifier() {
+            systemMerchantWith(activeAssignment(1L));
+            CreatePayoutRequest request = requestFor("   ");
+            request.setType(PayoutType.REVERSAL);
+            request.setServiceCode(null);
+
+            assertThatThrownBy(() -> service.create(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("payoutAccountIdentifier is required")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+    }
+
+    @Nested
     @DisplayName("The payout account identifier resolves only among the merchant's own assignments, never another's and never by guessing between two")
     class PayoutAccountResolution {
         @Test

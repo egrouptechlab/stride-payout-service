@@ -1,5 +1,7 @@
 package com.stride.payout.provider.safke.b2c;
 
+import static com.stride.payout.constants.PayoutConstants.B2C_SHORTCODE_ACCOUNT_TYPE;
+
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.spi.PayoutDestination;
@@ -37,7 +39,7 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
 
     @Override
     public PayoutDestination prepareDestination(PayoutMethodRequest request, PayoutRoute route) {
-        if (!"B2C_SHORTCODE".equals(route.getAccountType())) {
+        if (!B2C_SHORTCODE_ACCOUNT_TYPE.equals(route.getAccountType())) {
             throw new IllegalArgumentException("payout account does not support Daraja B2C");
         }
         return prepareReplayDestination(request);

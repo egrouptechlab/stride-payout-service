@@ -28,19 +28,22 @@ BEGIN
 END
 GO
 
--- 2. provider_tariff. charge_type_id takes the type of charge_type.id, so the foreign key is valid
---    whether that column is smallint or bigint.
+-- 2. provider_tariff. payment_provider_id, charge_type_id and fee_plan_id take the type of the id they reference, so the foreign key is valid
+--    whether those columns are smallint or bigint.
 IF OBJECT_ID(N'dbo.provider_tariff', N'U') IS NULL
 BEGIN
     DECLARE @chargeTypeIdType nvarchar(20) = (
         SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
         WHERE c.object_id = OBJECT_ID(N'dbo.charge_type') AND c.name = N'id');
+    DECLARE @providerIdType nvarchar(20) = (
+        SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+        WHERE c.object_id = OBJECT_ID(N'dbo.payment_provider') AND c.name = N'id');
     DECLARE @feePlanIdType nvarchar(20) = (
         SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
         WHERE c.object_id = OBJECT_ID(N'dbo.fee_plan') AND c.name = N'id');
     EXEC (N'CREATE TABLE dbo.provider_tariff (
         id                  bigint IDENTITY(1,1) NOT NULL CONSTRAINT pk_provider_tariff PRIMARY KEY,
-        payment_provider_id bigint NOT NULL CONSTRAINT fk_provider_tariff_provider
+        payment_provider_id ' + @providerIdType + N' NOT NULL CONSTRAINT fk_provider_tariff_provider
                                 REFERENCES dbo.payment_provider(id),
         payout_type         nvarchar(16) NOT NULL CONSTRAINT ck_provider_tariff_type
                                 CHECK (payout_type IN (N''PAYOUT'', N''REFUND'', N''REVERSAL'')),
