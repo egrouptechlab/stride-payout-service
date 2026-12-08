@@ -1,5 +1,7 @@
 -- Apply once to the existing SQL Server payout database. Flyway remains disabled.
--- Marks which merchant Finance's system payouts (suspense reversals, applyCharges=false) are sent as.
+-- Marks which merchant Finance's system payouts (suspense reversals and merchant refunds, sent with no
+-- merchant headers) are sent as. Finance sets the two charge flags: a reversal sends applySystemCharges=false
+-- and applyProviderCharges=false; a merchant refund applySystemCharges=false and applyProviderCharges=true.
 USE [payout];
 GO
 SET ANSI_NULLS ON;

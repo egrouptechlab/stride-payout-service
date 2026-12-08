@@ -12,17 +12,27 @@ SET ARITHABORT ON;
 SET NUMERIC_ROUNDABORT OFF;
 GO
 
--- 1. Widen the charge_type.category check to allow PROVIDER. The constraint is named ck_charge_type_category in the
---    MySQL baseline; this finds whichever check constraint on charge_type covers `category` (any name, or none),
---    leaves it alone if it already allows PROVIDER, and otherwise replaces it.
+-- 1. Widen the charge_type.category check to allow PROVIDER. The constraint is ck_charge_type_category in the
+--    MySQL baseline, so it is looked up by that name first. Only if no constraint has that name is it found
+--    another way: the check bound to the category column itself, or else a table-level check whose definition
+--    names the [category] column (SQL Server stores definitions with bracketed column names). A check that
+--    merely mentions the word "category" elsewhere is never dropped. Left alone if it already allows PROVIDER;
+--    otherwise replaced. Safe to re-run: the second run finds ck_charge_type_category allowing PROVIDER.
 DECLARE @existing sysname, @definition nvarchar(max);
 SELECT @existing = cc.name, @definition = cc.definition
 FROM sys.check_constraints cc
-WHERE cc.parent_object_id = OBJECT_ID(N'dbo.charge_type') AND cc.definition LIKE N'%category%';
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.charge_type') AND cc.name = N'ck_charge_type_category';
+IF @existing IS NULL
+    SELECT TOP (1) @existing = cc.name, @definition = cc.definition
+    FROM sys.check_constraints cc
+    LEFT JOIN sys.columns c ON c.object_id = cc.parent_object_id AND c.column_id = cc.parent_column_id
+    WHERE cc.parent_object_id = OBJECT_ID(N'dbo.charge_type')
+      AND (c.name = N'category' OR (cc.parent_column_id = 0 AND cc.definition LIKE N'%[[]category]%'))
+    ORDER BY CASE WHEN c.name = N'category' THEN 0 ELSE 1 END, cc.name;
 IF @existing IS NULL OR @definition NOT LIKE N'%PROVIDER%'
 BEGIN
     IF @existing IS NOT NULL
-        EXEC (N'ALTER TABLE dbo.charge_type DROP CONSTRAINT ' + N'[' + @existing + N']');
+        EXEC (N'ALTER TABLE dbo.charge_type DROP CONSTRAINT ' + QUOTENAME(@existing));
     ALTER TABLE dbo.charge_type ADD CONSTRAINT ck_charge_type_category
         CHECK (category IN (N'REVENUE', N'PASS_THROUGH', N'PAYABLE', N'PROVIDER'));
 END
@@ -84,7 +94,10 @@ GO
 --      FROM dbo.fee_plan WHERE code = N'SAF_KE_B2C';      -- repeat per band
 --
 -- 3. One tariff row per send type, all pointing at the same charge type and plan (use a separate plan where
---    Safaricom's rate differs by type):
+--    Safaricom's rate differs by type). Only AFTER Finance's merchant-refund build is live and each merchant's
+--    fee plan has been checked for a provider cost already inside Stride's fee: an older Finance cannot post the
+--    PROVIDER_FEE line a tariff adds to its merchant payouts. effective_from / effective_to are stored in UTC
+--    (the API at /config/provider-tariffs takes East Africa Time), hence SYSUTCDATETIME() below:
 --      INSERT INTO dbo.provider_tariff (payment_provider_id, payout_type, charge_type_id, fee_plan_id,
 --                                       effective_from, effective_to, status)
 --      SELECT p.id, v.payout_type, ct.id, fp.id, SYSUTCDATETIME(), NULL, N'ACTIVE'
