@@ -35,8 +35,12 @@ public class PayoutChargeResolver {
     private final FeePlanTierRepository tiers;
     private final Clock clock;
 
+    /**
+     * Resolves the system charges of a merchant service. {@code PROVIDER} charge types are never
+     * included: the provider's fee is priced from its tariff by {@link ProviderTariffResolver}.
+     */
     public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount) {
-        return resolve(merchantServiceId, amount, Set.of());
+        return resolve(merchantServiceId, amount, Set.of(ChargeCategory.PROVIDER));
     }
 
     /**

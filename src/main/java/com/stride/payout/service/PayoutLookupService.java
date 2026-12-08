@@ -68,6 +68,24 @@ public class PayoutLookupService {
     }
 
     /**
+     * Reads a payout by public ID for Finance's system caller (its token, no merchant headers), only
+     * when the payout belongs to the system merchant: Finance asks this before releasing the hold of
+     * a refund or reversal whose re-forward was refused. A payout that was never saved is 404, which
+     * Finance reads as "safe to release". Another merchant's payout stays 403, as before, so it is
+     * never mistaken for a missing one; so is every read when no system merchant is configured.
+     */
+    public PayoutSummaryResponse getSystemPayout(UUID payoutId) {
+        Merchant systemMerchant = merchants.findBySystemTrue()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "system merchant not configured"));
+        Payout payout = payouts.findByPublicId(payoutId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
+        if (!systemMerchant.getId().equals(payout.getMerchantId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required");
+        }
+        return summaryMapper(List.of(payout)).apply(payout);
+    }
+
+    /**
      * Lists the merchant's own payouts against the given filter/pagination criteria. A date-only
      * bound is converted to a start/end-of-day {@code LocalDateTime} before it can compare
      * against {@code submittedAt}/{@code completedAt}: a {@code *To} date includes the whole of

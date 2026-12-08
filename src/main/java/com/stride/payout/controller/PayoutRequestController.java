@@ -75,10 +75,15 @@ public class PayoutRequestController {
 
     /**
      * Reads a payout by public ID after the request service verifies merchant ownership. A valid
-     * ID belonging to another merchant is returned as not found.
+     * ID belonging to another merchant is returned as not found. Finance's system caller (token, no
+     * merchant headers) may read only the system merchant's payouts, so it can confirm whether a
+     * refund or reversal it re-forwarded was saved; every other read stays closed to it.
      */
     @GetMapping("/{payoutId}")
     public PayoutSummaryResponse getPayout(@PathVariable UUID payoutId, Authentication authentication) {
+        if (authentication instanceof FinanceSystemAuthentication) {
+            return lookups.getSystemPayout(payoutId);
+        }
         return lookups.getPayout(organisationId(authentication), payoutId);
     }
 

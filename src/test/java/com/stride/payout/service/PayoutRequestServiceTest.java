@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestServiceTest {
@@ -54,7 +56,7 @@ class PayoutRequestServiceTest {
 
     /** Merchant 5 is assigned account 1 (identifier 600111) and account 3 (identifier 700333). */
     private void enabledWithTwoAssignedAccounts(String firstIdentifier, String secondIdentifier) {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+        ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
         Merchant merchant = new Merchant();
         merchant.setId(5L);
         MerchantService merchantService = new MerchantService();
@@ -111,7 +113,7 @@ class PayoutRequestServiceTest {
     class Create {
         @Test
         void createsApiRequestForClaimedMerchant() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -146,7 +148,7 @@ class PayoutRequestServiceTest {
 
         @Test
         void createsRequestWithExplicitRefundType() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -173,7 +175,7 @@ class PayoutRequestServiceTest {
 
         @Test
         void rejectsUnknownOrganisationBeforeDispatch() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             assertThatThrownBy(() -> service.create(12L, request())).isInstanceOf(ResponseStatusException.class);
             verifyNoInteractions(dispatch);
         }
@@ -198,7 +200,7 @@ class PayoutRequestServiceTest {
     class MerchantEntryPoints {
         @Test
         void quoteForMerchantPricesWithoutAnOrganisationId() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -223,7 +225,7 @@ class PayoutRequestServiceTest {
     class Quote {
         @Test
         void quoteReturnsTheIdsAndTotalsFinanceHolds() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             merchant.setOrganisationId(12L);
@@ -251,13 +253,32 @@ class PayoutRequestServiceTest {
     }
 
     @Nested
-    @DisplayName("A payout sent with applyCharges false resolves against the system merchant's REVERSAL service; one with charges applied needs a merchant organisation")
+    @DisplayName("Both charge flags on the request reach the dispatched event")
+    class ChargeFlags {
+        @Test
+        void toEventCopiesBothFlagsIntoTheEventPassedToDispatch() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            CreatePayoutRequest request = request();
+            request.setApplySystemCharges(false);
+            request.setApplyProviderCharges(false);
+
+            service.create(12L, request);
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().isApplySystemCharges()).isFalse();
+            assertThat(captured.getValue().isApplyProviderCharges()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("A request with no merchant headers belongs to the system merchant, found by type; one with merchant headers needs a service code")
     class SystemPayouts {
         private final Merchant systemMerchant = new Merchant();
         private final MerchantService reversalService = new MerchantService();
 
         private void systemMerchantReady() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             systemMerchant.setId(9L);
             systemMerchant.setOrganisationId(77L);
             reversalService.setId(8L);
@@ -271,10 +292,11 @@ class PayoutRequestServiceTest {
         }
 
         @Test
-        void chargesNotAppliedWithoutAnOrganisationUsesTheSystemMerchantsReversalService() {
+        void noMerchantHeadersResolvesTheSystemMerchantWhateverTheFlags() {
             systemMerchantReady();
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(true);
+            request.setType(PayoutType.REVERSAL);
             request.setServiceCode(null);
 
             var result = service.quote(null, request);
@@ -282,14 +304,30 @@ class PayoutRequestServiceTest {
             verify(services).findByMerchantIdAndServiceCode(9L, "REVERSAL");
             assertThat(result.getMerchantId()).isEqualTo(9L);
             assertThat(result.getMerchantServiceId()).isEqualTo(8L);
-            verify(merchants, org.mockito.Mockito.never()).findByOrganisationId(any());
+            verify(merchants, never()).findByOrganisationId(any());
+        }
+
+        @Test
+        void aSystemRefundUsesTheSystemRefundService() {
+            systemMerchantReady();
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            when(services.findByMerchantIdAndServiceCode(9L, "REFUND")).thenReturn(Optional.of(refundService));
+            CreatePayoutRequest request = request();
+            request.setType(PayoutType.REFUND);
+            request.setServiceCode(null);
+
+            var result = service.quote(null, request);
+
+            verify(services).findByMerchantIdAndServiceCode(9L, "REFUND");
+            assertThat(result.getMerchantServiceId()).isEqualTo(10L);
         }
 
         @Test
         void aSystemQuoteReportsTheSystemMerchantsOrganisation() {
             systemMerchantReady();
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setType(PayoutType.REVERSAL);
             request.setServiceCode(null);
 
             var result = service.quote(null, request);
@@ -298,37 +336,62 @@ class PayoutRequestServiceTest {
         }
 
         @Test
-        void chargesNotAppliedWithAMerchantOrganisationIsRefused() {
+        void merchantHeadersWithSystemChargesOffAreAllowed() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(false);
 
-            assertThatThrownBy(() -> service.create(42L, request))
+            service.quote(12L, request);
+
+            verify(merchants).findByOrganisationId(12L);
+            verify(merchants, never()).findBySystemTrue();
+        }
+
+        @Test
+        void aMerchantRequestStillNeedsAServiceCode() {
+            CreatePayoutRequest request = request();
+            request.setServiceCode(null);
+
+            assertThatThrownBy(() -> service.create(12L, request))
                     .isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining("applyCharges false is only for system payouts")
+                    .hasMessageContaining("serviceCode is required")
                     .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
             verifyNoInteractions(dispatch);
         }
 
         @Test
-        void chargesNotAppliedWithNoSystemMerchantIs409() {
+        void aSystemRequestThatIsNeitherARefundNorAReversalIs400AndSavesNothing() {
+            CreatePayoutRequest payout = request();
+            payout.setType(PayoutType.PAYOUT);
+            CreatePayoutRequest untyped = request();
+            untyped.setType(null);
+
+            for (CreatePayoutRequest request : List.of(payout, untyped)) {
+                assertThatThrownBy(() -> service.create(null, request))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThatThrownBy(() -> service.quote(null, request))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+            verifyNoInteractions(dispatch, payouts);
+        }
+
+        @Test
+        void noSystemMerchantIs409() {
             when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setType(PayoutType.REVERSAL);
 
             assertThatThrownBy(() -> service.quote(null, request))
                     .isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("system merchant not configured")
                     .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
-        }
-
-        @Test
-        void chargesAppliedWithoutAnOrganisationIs403() {
-            CreatePayoutRequest request = request();
-            request.setApplyCharges(null);
-
-            assertThatThrownBy(() -> service.quote(null, request))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .extracting("statusCode").isEqualTo(HttpStatus.FORBIDDEN);
         }
 
         @Test
@@ -343,6 +406,158 @@ class PayoutRequestServiceTest {
             service.quote(12L, request);
 
             verify(dispatch).quote(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("A system refund without a payout account identifier uses the system merchant's single active B2C account; every other request without one is a 400")
+    class SystemRefundAccount {
+        private final Merchant systemMerchant = new Merchant();
+
+        private void systemMerchantWith(MerchantPayoutAccount... systemAssignments) {
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            systemMerchant.setId(9L);
+            systemMerchant.setSystem(true);
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
+            when(services.findByMerchantIdAndServiceCode(9L, "REFUND")).thenReturn(Optional.of(refundService));
+            when(services.findByMerchantIdAndServiceCode(9L, "REVERSAL")).thenReturn(Optional.of(refundService));
+            when(assignments.findByMerchantId(9L)).thenReturn(List.of(systemAssignments));
+        }
+
+        private MerchantPayoutAccount activeAssignment(Long accountId) {
+            MerchantPayoutAccount assignment = assignment(accountId);
+            assignment.setMerchantId(9L);
+            assignment.setStatus("ACTIVE");
+            return assignment;
+        }
+
+        private PayoutAccount typedAccount(Long id, String type, String status) {
+            PayoutAccount account = account(id, "60011" + id);
+            account.setAccountType(type);
+            account.setStatus(status);
+            return account;
+        }
+
+        private CreatePayoutRequest refundWithNoIdentifier() {
+            CreatePayoutRequest request = requestFor(null);
+            request.setType(PayoutType.REFUND);
+            request.setServiceCode(null);
+            return request;
+        }
+
+        @Test
+        void aSystemRefundWithNoIdentifierUsesTheSystemMerchantsOneB2cAccount() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
+
+            var result = service.quote(null, refundWithNoIdentifier());
+
+            assertThat(result.getPayoutAccountId()).isEqualTo(1L);
+        }
+
+        @Test
+        void noneOrSeveralB2cAccountsIs409() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "INACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+            verify(payouts, never()).save(any());
+        }
+
+        @Test
+        void aSystemMerchantWithNoAssignmentsIs409() {
+            systemMerchantWith();
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void anInactiveAssignmentToAnActiveB2cAccountIsNotPicked() {
+            MerchantPayoutAccount inactive = activeAssignment(1L);
+            inactive.setStatus("INACTIVE");
+            systemMerchantWith(inactive);
+            when(accounts.findAllById(List.of())).thenReturn(List.of());
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void aReplayOfASavedSystemRefundKeepsTheStoredAccountEvenIfAssignmentsNowGive409() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+            Payout stored = new Payout();
+            stored.setPublicId(UUID.randomUUID());
+            stored.setStatus(PayoutStatus.SUBMITTED);
+            stored.setMerchantServiceId(10L);
+            stored.setPayoutAccountId(5L);
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            refundService.setServiceCode("REFUND");
+            when(services.findById(10L)).thenReturn(Optional.of(refundService));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(9L, "merchant-1"))
+                    .thenReturn(Optional.of(stored));
+
+            service.create(null, refundWithNoIdentifier());
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(5L);
+            assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(10L);
+        }
+
+        @Test
+        void aMerchantRequestWithNoIdentifierIs400() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            CreatePayoutRequest request = refundWithNoIdentifier();
+            request.setServiceCode("payouts");
+
+            assertThatThrownBy(() -> service.create(12L, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("payoutAccountIdentifier is required")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void aSystemReversalStillNeedsTheIdentifier() {
+            systemMerchantWith(activeAssignment(1L));
+            CreatePayoutRequest request = requestFor("   ");
+            request.setType(PayoutType.REVERSAL);
+            request.setServiceCode(null);
+
+            assertThatThrownBy(() -> service.create(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("payoutAccountIdentifier is required")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
         }
     }
 

@@ -9,7 +9,10 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class PayoutConstants {
     public static final String ACTIVE_STATUS = "ACTIVE";
+    public static final String B2C_SHORTCODE_ACCOUNT_TYPE = "B2C_SHORTCODE";
 
-    /** The system merchant's service every system payout (applyCharges false) is resolved against. */
-    public static final String SYSTEM_SERVICE_CODE = "REVERSAL";
+    /** The system merchant's service a request with no merchant headers of type REVERSAL (or PAYOUT) resolves to. */
+    public static final String SYSTEM_REVERSAL_SERVICE_CODE = "REVERSAL";
+    /** The system merchant's service a request with no merchant headers of type REFUND resolves to. */
+    public static final String SYSTEM_REFUND_SERVICE_CODE = "REFUND";
 }

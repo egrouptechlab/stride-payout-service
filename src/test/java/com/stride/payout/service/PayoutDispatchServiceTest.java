@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.dto.ResolvedCharge;
+import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutType;
 import org.mockito.ArgumentCaptor;
 import com.stride.payout.exception.PayoutRequestConflictException;
@@ -55,6 +57,8 @@ class PayoutDispatchServiceTest {
 
     private final PayoutChargeResolver charges = mock(PayoutChargeResolver.class);
 
+    private final ProviderTariffResolver tariffs = mock(ProviderTariffResolver.class);
+
     private final PayoutPersistenceService persistence = mock(PayoutPersistenceService.class);
 
     private final PayoutRepository payouts = mock(PayoutRepository.class);
@@ -70,7 +74,7 @@ class PayoutDispatchServiceTest {
     private PayoutDispatchService service() {
         when(provider.providerCode()).thenReturn("SAF_KE");
         return new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
-                charges, persistence, payouts, attempts, accounts,
+                charges, tariffs, persistence, payouts, attempts, accounts,
                 new PayoutProviderRegistry(List.of(provider)),
                 new PayoutMethodRegistry(List.of(new DarajaB2cMethodHandler())), worker);
     }
@@ -317,7 +321,7 @@ class PayoutDispatchServiceTest {
             when(accounts.findById(3L)).thenReturn(Optional.of(account));
             BankRepository banks = mock(BankRepository.class);
             PayoutDispatchService dispatch = new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
-                    charges, persistence, payouts, attempts, accounts, new PayoutProviderRegistry(List.of()),
+                    charges, tariffs, persistence, payouts, attempts, accounts, new PayoutProviderRegistry(List.of()),
                     new PayoutMethodRegistry(List.of(new ImBankMethodHandler(new ImBankConfig(), banks))), worker);
 
             dispatch.accept(event);
@@ -435,7 +439,7 @@ class PayoutDispatchServiceTest {
         void pricesANewRequestAtZeroChargesWithoutConsultingTheFeeResolverWhenChargesAreNotApplied() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setAccountReference("SKE52PAWR9");
 
             ChargeCalculationResult result = service().quote(event);
@@ -477,7 +481,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWithNoRecipientAgainstTheOriginalTransaction() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setRecipientIdentifier(null);
             event.setAccountReference("SKE52PAWR9");
 
@@ -493,7 +497,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWhoseResolvedChargesMatchItsOwnZeroQuote() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setAccountReference("SKE52PAWR9");
             event.setQuotedCustomerCharges(BigDecimal.ZERO);
             event.setQuotedMerchantCharges(BigDecimal.ZERO);
@@ -504,14 +508,14 @@ class PayoutDispatchServiceTest {
     }
 
     @Nested
-    @DisplayName("A new request is priced only when applyCharges is true, whatever its type")
+    @DisplayName("A new request is priced only when applySystemCharges is true, whatever its type")
     class Pricing {
         @Test
-        void chargesNotAppliedPricesNothing() {
+        void systemChargesOffPricesNoChargeTypes() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
             event.setAccountReference("SKE52PAWR9");
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
 
             ChargeCalculationResult result = service().quote(event);
 
@@ -525,7 +529,7 @@ class PayoutDispatchServiceTest {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
             event.setAccountReference("SKE52PAWR9");
-            event.setApplyCharges(true);
+            event.setApplySystemCharges(true);
 
             service().quote(event);
 
@@ -535,11 +539,80 @@ class PayoutDispatchServiceTest {
         @Test
         void chargesNotAppliedOnAPayoutTypeAlsoPricesNothing() {
             prepareNewRequest();
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
 
             service().quote(event);
 
             verifyNoInteractions(charges);
+        }
+    }
+
+    @Nested
+    @DisplayName("The provider's tariff line is added when applyProviderCharges is true, independently of system charges")
+    class ProviderCharges {
+        private ResolvedCharge providerLine() {
+            return ResolvedCharge.builder().chargeTypeId(30L).feePlanId(40L).baseAmount(new BigDecimal("100.00"))
+                    .amount(new BigDecimal("15.00")).paidBy(PaidBy.MERCHANT).ledgerAccountCode("PROVIDER_FEE").build();
+        }
+
+        private ResolvedCharge systemLine() {
+            return ResolvedCharge.builder().chargeTypeId(1L).feePlanId(2L).baseAmount(new BigDecimal("100.00"))
+                    .amount(new BigDecimal("10.00")).paidBy(PaidBy.MERCHANT).ledgerAccountCode("PLATFORM_FEE").build();
+        }
+
+        @Test
+        void providerChargesOnAddTheLineAndRaiseTheTotalDebit() {
+            prepareNewRequest(BigDecimal.ZERO, new BigDecimal("10.00"));
+            when(charges.resolve(2L, new BigDecimal("100.00"))).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("10.00"))
+                    .resolvedCharges(List.of(systemLine())).build());
+            when(tariffs.resolve("SAF_KE", PayoutType.PAYOUT, new BigDecimal("100.00")))
+                    .thenReturn(Optional.of(providerLine()));
+            event.setApplyProviderCharges(true);
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("25.00");
+            assertThat(event.getAmount().add(result.getMerchantCharges())).isEqualByComparingTo("125.00");
+            assertThat(result.getResolvedCharges()).extracting(ResolvedCharge::getChargeTypeId)
+                    .containsExactly(1L, 30L);
+        }
+
+        @Test
+        void providerChargesOffNeverConsultsTheTariff() {
+            prepareNewRequest();
+            event.setApplyProviderCharges(false);
+
+            service().quote(event);
+
+            verifyNoInteractions(tariffs);
+        }
+
+        @Test
+        void systemChargesOffProviderOnPricesOnlyTheTariff() {
+            prepareNewRequest();
+            event.setType(PayoutType.REFUND);
+            event.setApplySystemCharges(false);
+            event.setApplyProviderCharges(true);
+            when(tariffs.resolve("SAF_KE", PayoutType.REFUND, new BigDecimal("100.00")))
+                    .thenReturn(Optional.of(providerLine()));
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("15.00");
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo("0");
+            assertThat(result.getResolvedCharges()).containsExactly(providerLine());
+            verifyNoInteractions(charges);
+        }
+
+        @Test
+        void aMissingTypeIsLookedUpAsAPayout() {
+            prepareNewRequest();
+            event.setType(null);
+
+            service().quote(event);
+
+            verify(tariffs).resolve("SAF_KE", PayoutType.PAYOUT, new BigDecimal("100.00"));
         }
     }
 }

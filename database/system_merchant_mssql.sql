@@ -1,5 +1,7 @@
 -- Apply once to the existing SQL Server payout database. Flyway remains disabled.
--- Marks which merchant Finance's system payouts (suspense reversals, applyCharges=false) are sent as.
+-- Marks which merchant Finance's system payouts (suspense reversals and merchant refunds, sent with no
+-- merchant headers) are sent as. Finance sets the two charge flags: a reversal sends applySystemCharges=false
+-- and applyProviderCharges=false; a merchant refund applySystemCharges=false and applyProviderCharges=true.
 USE [payout];
 GO
 SET ANSI_NULLS ON;
@@ -30,6 +32,15 @@ GO
 --      INSERT INTO dbo.merchant_service (merchant_id, service_code, ...)
 --      SELECT id, N'REVERSAL', ... FROM dbo.merchant WHERE is_system = 1;
 --
+-- 2b. Give that merchant a REFUND merchant_service too (merchant refunds sent with no merchant headers),
+--    also with NO merchant_service_charge rows:
+--      INSERT INTO dbo.merchant_service (merchant_id, service_code, ...)
+--      SELECT id, N'REFUND', ... FROM dbo.merchant WHERE is_system = 1;
+--
 -- 3. Assign that merchant a payout_account for every paybill that reverses (merchant_payout_account row
 --    per payout_account.identifier Finance names as payoutAccountIdentifier).
+--
+-- 4. Assign that merchant EXACTLY ONE active Safaricom payout_account of account_type B2C_SHORTCODE
+--    (an active merchant_payout_account row). A refund names no account and leaves from it; with none or
+--    several active B2C_SHORTCODE accounts the refund is refused with 409 "system refund account not configured".
 */

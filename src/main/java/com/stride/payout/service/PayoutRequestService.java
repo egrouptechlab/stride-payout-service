@@ -1,6 +1,9 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.SYSTEM_SERVICE_CODE;
+import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
+import static com.stride.payout.constants.PayoutConstants.B2C_SHORTCODE_ACCOUNT_TYPE;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_REFUND_SERVICE_CODE;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_REVERSAL_SERVICE_CODE;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
@@ -85,14 +88,17 @@ public class PayoutRequestService {
      * rows are read by the IDs stored on the payout, never re-resolved from current assignments,
      * so the replay's fingerprint matches after configuration has changed. A request naming a
      * different service or account is not this payout's replay: it takes the new-request path,
-     * where the pre-checks or the fingerprint refuse it exactly as before.
+     * where the pre-checks or the fingerprint refuse it exactly as before. A system refund names
+     * no account, so its replay always keeps the stored one: re-resolving the system merchant's
+     * single B2C account could refuse a payout already in flight after the assignment changed.
      */
     private Optional<PayoutRequestedEvent> buildReplayEvent(Merchant merchant, Payout stored, CreatePayoutRequest request) {
         boolean sameService = services.findById(stored.getMerchantServiceId())
                 .map(MerchantService::getServiceCode)
                 .filter(code -> code.equals(request.getServiceCode()))
                 .isPresent();
-        boolean sameAccount = request.getPayoutAccountIdentifier() != null
+        boolean sameAccount = isSystemRefundWithoutAccount(merchant, request)
+                || request.getPayoutAccountIdentifier() != null
                 && accounts.findById(stored.getPayoutAccountId())
                         .map(PayoutAccount::getIdentifier)
                         .filter(identifier -> identifier.equals(request.getPayoutAccountIdentifier().strip()))
@@ -104,6 +110,11 @@ public class PayoutRequestService {
             return Optional.empty();
         }
         return Optional.of(toEvent(merchant, stored.getMerchantServiceId(), stored.getPayoutAccountId(), request));
+    }
+
+    private boolean isSystemRefundWithoutAccount(Merchant merchant, CreatePayoutRequest request) {
+        return merchant.isSystem() && request.getType() == PayoutType.REFUND
+                && (request.getPayoutAccountIdentifier() == null || request.getPayoutAccountIdentifier().isBlank());
     }
 
     /**
@@ -171,29 +182,33 @@ public class PayoutRequestService {
     }
 
     /**
-     * A request with charges applied belongs to the merchant of the caller's organisation. One
-     * without ({@code applyCharges} false) is a system payout from Finance: it carries no
-     * organisation, is sent as the system merchant, and uses that merchant's reversal service.
+     * A request carrying a merchant organisation belongs to that merchant and must name a service.
+     * One without (Finance's token only) belongs to the system merchant, whose service is found by
+     * the request's type: REFUND uses the refund service, REVERSAL the reversal service. Any other
+     * type, or none, is a 400 before anything is looked up or saved: the system merchant sends
+     * nothing else.
      */
     private Merchant resolveCaller(Long organisationId, CreatePayoutRequest request) {
-        if (request.isChargesApplied()) {
-            if (organisationId == null) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required");
+        if (organisationId != null) {
+            if (request.getServiceCode() == null || request.getServiceCode().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is required");
             }
             return resolveMerchant(organisationId, request);
         }
-        if (organisationId != null) {
-            log.warn("[Payout][ChargesNotApplied] Request refused before anything was saved; applyCharges false "
-                    + "is only for system payouts. organisationId={}, merchantTransactionId={}",
-                    organisationId, request.getMerchantTransactionId());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "applyCharges false is only for system payouts");
+        if (request.getType() != PayoutType.REFUND && request.getType() != PayoutType.REVERSAL) {
+            log.warn("[Payout][SystemTypeRefused] System request refused before anything was saved; type must be "
+                    + "REFUND or REVERSAL. type={}, merchantTransactionId={}",
+                    request.getType(), request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a request with no merchant headers must have type REFUND or REVERSAL");
         }
         Merchant systemMerchant = merchants.findBySystemTrue().orElseThrow(() -> {
             log.error("[Payout][NoSystemMerchant] System payout refused before anything was saved; no merchant "
                     + "is flagged is_system. merchantTransactionId={}", request.getMerchantTransactionId());
             return new ResponseStatusException(HttpStatus.CONFLICT, "system merchant not configured");
         });
-        request.setServiceCode(SYSTEM_SERVICE_CODE);
+        request.setServiceCode(request.getType() == PayoutType.REFUND
+                ? SYSTEM_REFUND_SERVICE_CODE : SYSTEM_REVERSAL_SERVICE_CODE);
         return systemMerchant;
     }
 
@@ -220,7 +235,17 @@ public class PayoutRequestService {
      * {@link PayoutEligibilityResolver}, so the event and its replay fingerprint are unchanged.
      */
     private Long resolvePayoutAccountId(Merchant merchant, CreatePayoutRequest request) {
-        String identifier = request.getPayoutAccountIdentifier().strip();
+        String identifier = request.getPayoutAccountIdentifier() == null
+                ? "" : request.getPayoutAccountIdentifier().strip();
+        if (identifier.isEmpty()) {
+            if (merchant.isSystem() && request.getType() == PayoutType.REFUND) {
+                return resolveSystemRefundAccountId(merchant, request);
+            }
+            log.warn("[Payout][MissingAccount] Request refused before anything was saved; no "
+                    + "payoutAccountIdentifier. merchantId={}, merchantTransactionId={}",
+                    merchant.getId(), request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payoutAccountIdentifier is required");
+        }
         List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
                 .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
         List<PayoutAccount> matches = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
@@ -233,6 +258,25 @@ public class PayoutRequestService {
                     identifier);
         }
         return matches.getFirst().getId();
+    }
+
+    /** A system refund names no account: it leaves from the system merchant's one active B2C shortcode. */
+    private Long resolveSystemRefundAccountId(Merchant merchant, CreatePayoutRequest request) {
+        List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
+                .filter(assignment -> ACTIVE_STATUS.equals(assignment.getStatus()))
+                .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
+        List<PayoutAccount> b2cAccounts = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
+                .filter(account -> ACTIVE_STATUS.equals(account.getStatus())
+                        && B2C_SHORTCODE_ACCOUNT_TYPE.equals(account.getAccountType()))
+                .toList();
+        if (b2cAccounts.size() != 1) {
+            log.error("[Payout][NoSystemRefundAccount] System refund refused before anything was saved; the "
+                    + "system merchant needs exactly one active B2C_SHORTCODE account but has {}. "
+                    + "merchantId={}, merchantTransactionId={}",
+                    b2cAccounts.size(), merchant.getId(), request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "system refund account not configured");
+        }
+        return b2cAccounts.getFirst().getId();
     }
 
     private ResponseStatusException createInvalidAccountException(String reason, Merchant merchant, CreatePayoutRequest request,
@@ -263,7 +307,8 @@ public class PayoutRequestService {
         event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
         event.setChannel("API");
         event.setType(request.getType() == null ? PayoutType.PAYOUT : request.getType());
-        event.setApplyCharges(request.isChargesApplied());
+        event.setApplySystemCharges(request.isSystemChargesApplied());
+        event.setApplyProviderCharges(request.isProviderChargesApplied());
         return event;
     }
 
