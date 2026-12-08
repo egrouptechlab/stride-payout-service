@@ -35,6 +35,12 @@ public class PayoutReportController {
         return ok(reports.listAccounts(merchantId));
     }
 
+    /** The system merchant's accounts: where a platform payment can be paid from, with each one's provider. */
+    @GetMapping("/accounts/system")
+    public ResponseEntity<ResponseDto> listSystemAccounts() {
+        return ok(reports.listSystemAccounts());
+    }
+
     @GetMapping("/{publicId}")
     public ResponseEntity<ResponseDto> get(@PathVariable UUID publicId) {
         return ok(reports.get(publicId));

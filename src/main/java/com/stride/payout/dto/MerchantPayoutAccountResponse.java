@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public class MerchantPayoutAccountResponse {
+    /** Payout's own ID for the account: what Finance's float account names as its owner. */
+    private final Long payoutAccountId;
     private final String accountType;
     private final String identifier;
     private final String name;

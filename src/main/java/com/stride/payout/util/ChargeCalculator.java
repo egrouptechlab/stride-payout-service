@@ -76,7 +76,7 @@ public class ChargeCalculator {
         for (ChargeType chargeType : sortedChargeTypes) {
             resolveCharge(chargeType, context)
                     .ifPresent(charge -> {
-                        context.computedByChargeTypeId().put(chargeType.getId(), charge.getAmount());
+                        context.getComputedByChargeTypeId().put(chargeType.getId(), charge.getAmount());
                         resolvedCharges.add(charge);
                     });
         }
@@ -84,7 +84,7 @@ public class ChargeCalculator {
     }
 
     private Optional<ResolvedCharge> resolveCharge(ChargeType chargeType, ChargeCalculationContext context) {
-        MerchantServiceCharge configured = context.configuredByChargeTypeId().get(chargeType.getId());
+        MerchantServiceCharge configured = context.getConfiguredByChargeTypeId().get(chargeType.getId());
         if (!isApplicable(chargeType, configured)) return Optional.empty();
         return Optional.of(createResolvedCharge(chargeType, configured, context));
     }
@@ -101,8 +101,8 @@ public class ChargeCalculator {
             throw new IllegalStateException("charge type " + chargeType.getId() + " must not be paid by the "
                     + "customer; no B2C payout ever charges the recipient");
         }
-        BigDecimal base = calculationBase(chargeType, context.amount(), context.computedByChargeTypeId());
-        List<FeePlanTier> tiers = context.tiersByFeePlanId().getOrDefault(feePlanId, List.of());
+        BigDecimal base = calculationBase(chargeType, context.getAmount(), context.getComputedByChargeTypeId());
+        List<FeePlanTier> tiers = context.getTiersByFeePlanId().getOrDefault(feePlanId, List.of());
         BigDecimal chargeAmount = resolveTierAmount(chargeType.getId(), tiers, base);
         return ResolvedCharge.builder()
                 .chargeTypeId(chargeType.getId())

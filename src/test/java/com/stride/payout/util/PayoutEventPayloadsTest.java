@@ -50,10 +50,10 @@ class PayoutEventPayloadsTest {
         assertThat(payload.getReferenceNumber()).isEqualTo("payout:" + payout.getPublicId());
         assertThat(payload.getEnvelope()).hasSize(1);
         NotificationEnvelope envelope = payload.getEnvelope().get(0);
-        assertThat(envelope.mobileNumber()).isEqualTo("254712345678");
-        assertThat(envelope.email()).isNull();
-        assertThat(envelope.notificationType()).isEqualTo(NotificationType.SMS);
-        assertThat(envelope.message()).contains("KES", "1,000", "REF-1");
+        assertThat(envelope.getMobileNumber()).isEqualTo("254712345678");
+        assertThat(envelope.getEmail()).isNull();
+        assertThat(envelope.getNotificationType()).isEqualTo(NotificationType.SMS);
+        assertThat(envelope.getMessage()).contains("KES", "1,000", "REF-1");
     }
 
     @Test
@@ -65,9 +65,9 @@ class PayoutEventPayloadsTest {
 
         assertThat(result).isPresent();
         NotificationEnvelope envelope = result.get().getEnvelope().get(0);
-        assertThat(envelope.mobileNumber()).isNull();
-        assertThat(envelope.email()).isEqualTo("merchant@example.com");
-        assertThat(envelope.notificationType()).isEqualTo(NotificationType.EMAIL);
+        assertThat(envelope.getMobileNumber()).isNull();
+        assertThat(envelope.getEmail()).isEqualTo("merchant@example.com");
+        assertThat(envelope.getNotificationType()).isEqualTo(NotificationType.EMAIL);
     }
 
     @Test

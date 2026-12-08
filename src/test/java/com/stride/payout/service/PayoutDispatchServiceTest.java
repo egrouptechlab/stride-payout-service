@@ -606,6 +606,22 @@ class PayoutDispatchServiceTest {
         }
 
         @Test
+        void aPlatformPaymentWithSystemChargesOffPricesOnlyItsOwnTariff() {
+            prepareNewRequest();
+            event.setType(PayoutType.PLATFORM_PAYMENT);
+            event.setApplySystemCharges(false);
+            event.setApplyProviderCharges(true);
+            when(tariffs.resolve("SAF_KE", PayoutType.PLATFORM_PAYMENT, new BigDecimal("100.00")))
+                    .thenReturn(Optional.of(providerLine()));
+
+            ChargeCalculationResult result = service().quote(event);
+
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("15.00");
+            assertThat(result.getCustomerCharges()).isEqualByComparingTo("0");
+            verifyNoInteractions(charges);
+        }
+
+        @Test
         void aMissingTypeIsLookedUpAsAPayout() {
             prepareNewRequest();
             event.setType(null);

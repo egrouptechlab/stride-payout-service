@@ -372,11 +372,11 @@ class PayoutRequestServiceTest {
             for (CreatePayoutRequest request : List.of(payout, untyped)) {
                 assertThatThrownBy(() -> service.create(null, request))
                         .isInstanceOf(ResponseStatusException.class)
-                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .hasMessageContaining("must have type REFUND, REVERSAL or PLATFORM_PAYMENT")
                         .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
                 assertThatThrownBy(() -> service.quote(null, request))
                         .isInstanceOf(ResponseStatusException.class)
-                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .hasMessageContaining("must have type REFUND, REVERSAL or PLATFORM_PAYMENT")
                         .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
             }
             verifyNoInteractions(dispatch, payouts);
@@ -554,6 +554,103 @@ class PayoutRequestServiceTest {
             request.setServiceCode(null);
 
             assertThatThrownBy(() -> service.create(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("payoutAccountIdentifier is required")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+    }
+
+    @Nested
+    @DisplayName("A system platform payment resolves the system merchant's PLATFORM_PAYMENT service and leaves from the account it names, among the system merchant's own assignments")
+    class SystemPlatformPayment {
+        private final Merchant systemMerchant = new Merchant();
+        private final MerchantService platformService = new MerchantService();
+
+        private void systemMerchantWithPlatformService(boolean configured) {
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            systemMerchant.setId(9L);
+            systemMerchant.setSystem(true);
+            platformService.setId(11L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
+            when(services.findByMerchantIdAndServiceCode(9L, "PLATFORM_PAYMENT"))
+                    .thenReturn(configured ? Optional.of(platformService) : Optional.empty());
+            MerchantPayoutAccount assigned = assignment(3L);
+            assigned.setMerchantId(9L);
+            when(assignments.findByMerchantId(9L)).thenReturn(List.of(assigned));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(new BigDecimal("15.00"))
+                    .resolvedCharges(List.of()).build());
+        }
+
+        private CreatePayoutRequest platformPayment(String identifier) {
+            CreatePayoutRequest request = requestFor(identifier);
+            request.setType(PayoutType.PLATFORM_PAYMENT);
+            request.setServiceCode(null);
+            request.setApplySystemCharges(false);
+            request.setApplyProviderCharges(true);
+            return request;
+        }
+
+        @Test
+        void quoteUsesTheSystemPlatformPaymentServiceAndTheNamedAccount() {
+            systemMerchantWithPlatformService(true);
+
+            var result = service.quote(null, platformPayment("700333"));
+
+            verify(services).findByMerchantIdAndServiceCode(9L, "PLATFORM_PAYMENT");
+            assertThat(result.getMerchantServiceId()).isEqualTo(11L);
+            assertThat(result.getPayoutAccountId()).isEqualTo(3L);
+            assertThat(result.getMerchantCharges()).isEqualByComparingTo("15.00");
+        }
+
+        @Test
+        void createDispatchesThePlatformPaymentTypeAndBothChargeFlags() {
+            systemMerchantWithPlatformService(true);
+            Payout saved = new Payout();
+            saved.setPublicId(UUID.randomUUID());
+            saved.setStatus(PayoutStatus.SUBMITTED);
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(9L, "merchant-1"))
+                    .thenReturn(Optional.empty(), Optional.of(saved));
+
+            service.create(null, platformPayment("700333"));
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getType()).isEqualTo(PayoutType.PLATFORM_PAYMENT);
+            assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(11L);
+            assertThat(captured.getValue().isApplySystemCharges()).isFalse();
+            assertThat(captured.getValue().isApplyProviderCharges()).isTrue();
+        }
+
+        @Test
+        void aServiceNotConfiguredForTheSystemMerchantIsRefusedAsAnUnknownService() {
+            systemMerchantWithPlatformService(false);
+
+            assertThatThrownBy(() -> service.quote(null, platformPayment("700333")))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("unknown payout service")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void anIdentifierTheSystemMerchantDoesNotHaveAssignedIsRefused() {
+            systemMerchantWithPlatformService(true);
+
+            assertThatThrownBy(() -> service.quote(null, platformPayment("999999")))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("unknown payout account")
+                    .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void noIdentifierIsRefusedAndNeverFallsBackToTheRefundAccount() {
+            systemMerchantWithPlatformService(true);
+
+            assertThatThrownBy(() -> service.quote(null, platformPayment(null)))
                     .isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("payoutAccountIdentifier is required")
                     .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);

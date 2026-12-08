@@ -67,22 +67,22 @@ class PayoutDashboardServiceTest {
         void everyFigureIsEmptyOrZero() {
             PayoutDashboardDto result = service.load(period(TODAY, TODAY));
 
-            assertThat(result.paidOut()).isEmpty();
-            assertThat(result.successRate()).isEqualTo(new PayoutDashboardDto.SuccessRate(0, 0, null));
-            assertThat(result.completionSeconds()).isEqualTo(new PayoutDashboardDto.CompletionSeconds(0, null, null));
-            assertThat(result.payouts().total()).isZero();
-            assertThat(result.payouts().byStatus()).isEmpty();
-            assertThat(result.providerSuccess()).isEmpty();
-            assertThat(result.failureCodes()).isEmpty();
-            assertThat(result.topMerchants()).isEmpty();
-            assertThat(result.series().unit()).isEqualTo("hour");
-            assertThat(result.series().buckets()).hasSize(24)
+            assertThat(result.getPaidOut()).isEmpty();
+            assertThat(result.getSuccessRate()).isEqualTo(new PayoutDashboardDto.SuccessRate(0, 0, null));
+            assertThat(result.getCompletionSeconds()).isEqualTo(new PayoutDashboardDto.CompletionSeconds(0, null, null));
+            assertThat(result.getPayouts().getTotal()).isZero();
+            assertThat(result.getPayouts().getByStatus()).isEmpty();
+            assertThat(result.getProviderSuccess()).isEmpty();
+            assertThat(result.getFailureCodes()).isEmpty();
+            assertThat(result.getTopMerchants()).isEmpty();
+            assertThat(result.getSeries().getUnit()).isEqualTo("hour");
+            assertThat(result.getSeries().getBuckets()).hasSize(24)
                     .allSatisfy(bucket -> {
-                        assertThat(bucket.paid()).isEmpty();
-                        assertThat(bucket.successRateBps()).isNull();
+                        assertThat(bucket.getPaid()).isEmpty();
+                        assertThat(bucket.getSuccessRateBps()).isNull();
                     });
-            assertThat(result.previous().paidOut()).isEmpty();
-            assertThat(result.previous().series().buckets()).hasSize(24);
+            assertThat(result.getPrevious().getPaidOut()).isEmpty();
+            assertThat(result.getPrevious().getSeries().getBuckets()).hasSize(24);
         }
     }
 
@@ -99,11 +99,11 @@ class PayoutDashboardServiceTest {
 
             PayoutDashboardDto result = service.load(period(TODAY, TODAY));
 
-            assertThat(result.paidOut()).containsExactly(
+            assertThat(result.getPaidOut()).containsExactly(
                     new PaidOut("KES", 5, "6400.00", "25.00"),
                     new PaidOut("USD", 1, "12.50", "0.25"));
-            Bucket ten = result.series().buckets().get(10);
-            assertThat(ten.paid()).extracting(PayoutDashboardDto.Paid::currency).containsExactly("KES", "USD");
+            Bucket ten = result.getSeries().getBuckets().get(10);
+            assertThat(ten.getPaid()).extracting(PayoutDashboardDto.Paid::getCurrency).containsExactly("KES", "USD");
         }
 
         @Test
@@ -114,8 +114,8 @@ class PayoutDashboardServiceTest {
 
             PayoutDashboardDto result = service.load(period(TODAY, TODAY));
 
-            assertThat(result.paidOut()).containsExactly(new PaidOut("KES", 2, "18014398509481986.03", "0.03"));
-            assertThat(result.series().buckets().get(1).paid().get(0).amount()).isEqualTo("9007199254740993.01");
+            assertThat(result.getPaidOut()).containsExactly(new PaidOut("KES", 2, "18014398509481986.03", "0.03"));
+            assertThat(result.getSeries().getBuckets().get(1).getPaid().get(0).getAmount()).isEqualTo("9007199254740993.01");
         }
 
         @Test
@@ -127,8 +127,8 @@ class PayoutDashboardServiceTest {
 
             PayoutDashboardDto result = service.load(period(from, from.plusDays(99)));
 
-            assertThat(result.series().unit()).isEqualTo("week");
-            assertThat(result.series().buckets().get(0).paid().get(0).amount()).isEqualTo("9007199254740993.03");
+            assertThat(result.getSeries().getUnit()).isEqualTo("week");
+            assertThat(result.getSeries().getBuckets().get(0).getPaid().get(0).getAmount()).isEqualTo("9007199254740993.03");
         }
     }
 
@@ -139,8 +139,8 @@ class PayoutDashboardServiceTest {
         void aLivePeriodIsComparedWithTheSameElapsedTimeBefore() {
             PayoutDashboardDto result = service.load(period(TODAY, TODAY));
 
-            assertThat(result.previous().fromDay()).isEqualTo("2026-12-07");
-            assertThat(result.previous().toDay()).isEqualTo("2026-12-07");
+            assertThat(result.getPrevious().getFromDay()).isEqualTo("2026-12-07");
+            assertThat(result.getPrevious().getToDay()).isEqualTo("2026-12-07");
             verify(repository).completedBuckets(any(), eq(LocalDate.of(2026, 12, 7).atStartOfDay()),
                     eq(LocalDate.of(2026, 12, 7).atTime(13, 0)), any(), any(), any());
             verify(repository).completionTimes(any(), eq(LocalDate.of(2026, 12, 7).atStartOfDay()),
@@ -159,8 +159,8 @@ class PayoutDashboardServiceTest {
         void aPastPeriodIsComparedWithTheWholeOfThePeriodBefore() {
             PayoutDashboardDto result = service.load(period(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)));
 
-            assertThat(result.previous().fromDay()).isEqualTo("2026-11-24");
-            assertThat(result.previous().toDay()).isEqualTo("2026-11-30");
+            assertThat(result.getPrevious().getFromDay()).isEqualTo("2026-11-24");
+            assertThat(result.getPrevious().getToDay()).isEqualTo("2026-11-30");
             verify(repository).completedBuckets(any(), eq(LocalDate.of(2026, 11, 24).atStartOfDay()),
                     eq(LocalDate.of(2026, 12, 1).atStartOfDay()), any(), any(), any());
         }
@@ -175,13 +175,13 @@ class PayoutDashboardServiceTest {
                     row(TODAY, 0, PayoutStatus.SUCCESS, "KES", 1, "10.00", "0.00"),
                     row(TODAY, 23, PayoutStatus.SUCCESS, "KES", 1, "20.00", "0.00")));
 
-            List<Bucket> buckets = service.load(period(TODAY, TODAY)).series().buckets();
+            List<Bucket> buckets = service.load(period(TODAY, TODAY)).getSeries().getBuckets();
 
-            assertThat(buckets.get(0).start()).isEqualTo("2026-12-08T00:00:00+03:00");
-            assertThat(buckets.get(0).paid().get(0).amount()).isEqualTo("10.00");
-            assertThat(buckets.get(23).start()).isEqualTo("2026-12-08T23:00:00+03:00");
-            assertThat(buckets.get(23).paid().get(0).amount()).isEqualTo("20.00");
-            assertThat(buckets.get(12).paid()).isEmpty();
+            assertThat(buckets.get(0).getStart()).isEqualTo("2026-12-08T00:00:00+03:00");
+            assertThat(buckets.get(0).getPaid().get(0).getAmount()).isEqualTo("10.00");
+            assertThat(buckets.get(23).getStart()).isEqualTo("2026-12-08T23:00:00+03:00");
+            assertThat(buckets.get(23).getPaid().get(0).getAmount()).isEqualTo("20.00");
+            assertThat(buckets.get(12).getPaid()).isEmpty();
         }
 
         @Test
@@ -191,26 +191,26 @@ class PayoutDashboardServiceTest {
                     row(from.plusDays(2), 23, PayoutStatus.SUCCESS, "KES", 1, "10.00", "0.00"),
                     row(from.plusDays(2), 23, PayoutStatus.FAILED, "KES", 1, "10.00", "0.00")));
 
-            PayoutDashboardDto.Series series = service.load(period(from, from.plusDays(6))).series();
+            PayoutDashboardDto.Series series = service.load(period(from, from.plusDays(6))).getSeries();
 
-            assertThat(series.unit()).isEqualTo("day");
-            assertThat(series.buckets()).extracting(Bucket::start).containsExactly(
+            assertThat(series.getUnit()).isEqualTo("day");
+            assertThat(series.getBuckets()).extracting(Bucket::getStart).containsExactly(
                     "2026-12-01T00:00:00+03:00", "2026-12-02T00:00:00+03:00", "2026-12-03T00:00:00+03:00",
                     "2026-12-04T00:00:00+03:00", "2026-12-05T00:00:00+03:00", "2026-12-06T00:00:00+03:00",
                     "2026-12-07T00:00:00+03:00");
-            assertThat(series.buckets().get(2).successRateBps()).isEqualTo(5000);
-            assertThat(series.buckets().get(3).successRateBps()).isNull();
+            assertThat(series.getBuckets().get(2).getSuccessRateBps()).isEqualTo(5000);
+            assertThat(series.getBuckets().get(3).getSuccessRateBps()).isNull();
         }
 
         @Test
         void overNinetyDaysAreWeeksFromTheFirstDayWithAShortLastWeek() {
             LocalDate from = LocalDate.of(2026, 8, 1);
 
-            List<Bucket> buckets = service.load(period(from, from.plusDays(99))).series().buckets();
+            List<Bucket> buckets = service.load(period(from, from.plusDays(99))).getSeries().getBuckets();
 
             assertThat(buckets).hasSize(15);
-            assertThat(buckets.get(1).start()).isEqualTo("2026-08-08T00:00:00+03:00");
-            assertThat(buckets.get(14).start()).isEqualTo("2026-11-07T00:00:00+03:00");
+            assertThat(buckets.get(1).getStart()).isEqualTo("2026-08-08T00:00:00+03:00");
+            assertThat(buckets.get(14).getStart()).isEqualTo("2026-11-07T00:00:00+03:00");
         }
 
         @Test
@@ -231,12 +231,12 @@ class PayoutDashboardServiceTest {
                     row(TODAY.minusDays(1), 21, PayoutStatus.SUCCESS, "KES", 1, "10.00", "0.00"),
                     row(TODAY, 20, PayoutStatus.SUCCESS, "KES", 1, "20.00", "0.00")));
 
-            List<Bucket> buckets = utcStored.load(period(TODAY, TODAY)).series().buckets();
+            List<Bucket> buckets = utcStored.load(period(TODAY, TODAY)).getSeries().getBuckets();
 
-            assertThat(buckets.get(0).start()).isEqualTo("2026-12-08T00:00:00+03:00");
-            assertThat(buckets.get(0).paid().get(0).amount()).isEqualTo("10.00");
-            assertThat(buckets.get(23).paid().get(0).amount()).isEqualTo("20.00");
-            assertThat(buckets.get(21).paid()).isEmpty();
+            assertThat(buckets.get(0).getStart()).isEqualTo("2026-12-08T00:00:00+03:00");
+            assertThat(buckets.get(0).getPaid().get(0).getAmount()).isEqualTo("10.00");
+            assertThat(buckets.get(23).getPaid().get(0).getAmount()).isEqualTo("20.00");
+            assertThat(buckets.get(21).getPaid()).isEmpty();
         }
 
         @Test
@@ -246,11 +246,11 @@ class PayoutDashboardServiceTest {
             completedInPeriod(from.atStartOfDay(), List.of(
                     row(LocalDate.of(2026, 12, 3), 21, PayoutStatus.SUCCESS, "KES", 1, "10.00", "0.00")));
 
-            List<Bucket> buckets = utcStored.load(period(from, from.plusDays(6))).series().buckets();
+            List<Bucket> buckets = utcStored.load(period(from, from.plusDays(6))).getSeries().getBuckets();
 
-            assertThat(buckets.get(2).paid()).isEmpty();
-            assertThat(buckets.get(3).start()).isEqualTo("2026-12-04T00:00:00+03:00");
-            assertThat(buckets.get(3).paid().get(0).amount()).isEqualTo("10.00");
+            assertThat(buckets.get(2).getPaid()).isEmpty();
+            assertThat(buckets.get(3).getStart()).isEqualTo("2026-12-04T00:00:00+03:00");
+            assertThat(buckets.get(3).getPaid().get(0).getAmount()).isEqualTo("10.00");
         }
     }
 
@@ -286,7 +286,7 @@ class PayoutDashboardServiceTest {
                     new PayoutProviderOutcomeRow(1L, "SAF_KE", "Safaricom", PayoutStatus.UNKNOWN, 2L),
                     new PayoutProviderOutcomeRow(2L, "IMBANK", "I&M Bank", PayoutStatus.UNKNOWN, 1L)));
 
-            List<PayoutDashboardDto.ProviderSuccess> providers = service.load(period(TODAY, TODAY)).providerSuccess();
+            List<PayoutDashboardDto.ProviderSuccess> providers = service.load(period(TODAY, TODAY)).getProviderSuccess();
 
             assertThat(providers).containsExactly(
                     new PayoutDashboardDto.ProviderSuccess(new PayoutDashboardDto.Provider(1L, "SAF_KE", "Safaricom"),
@@ -304,10 +304,10 @@ class PayoutDashboardServiceTest {
             rows.add(new PayoutMerchantPaidRow(1L, "M1", "USD", 1L, new BigDecimal("5.00")));
             when(repository.paidByMerchant(any(), any(), any(), any(), any(), any())).thenReturn(rows);
 
-            List<PayoutDashboardDto.TopMerchant> top = service.load(period(TODAY, TODAY)).topMerchants();
+            List<PayoutDashboardDto.TopMerchant> top = service.load(period(TODAY, TODAY)).getTopMerchants();
 
-            assertThat(top).filteredOn(m -> m.currency().equals("KES")).hasSize(10);
-            assertThat(top).filteredOn(m -> m.currency().equals("USD")).hasSize(1);
+            assertThat(top).filteredOn(m -> m.getCurrency().equals("KES")).hasSize(10);
+            assertThat(top).filteredOn(m -> m.getCurrency().equals("USD")).hasSize(1);
         }
 
         @Test
@@ -316,10 +316,10 @@ class PayoutDashboardServiceTest {
                     new PayoutStatusCountRow(PayoutStatus.SUCCESS, 5L),
                     new PayoutStatusCountRow(PayoutStatus.FAILED, 1L)));
 
-            PayoutDashboardDto.Payouts payouts = service.load(period(TODAY, TODAY)).payouts();
+            PayoutDashboardDto.Payouts payouts = service.load(period(TODAY, TODAY)).getPayouts();
 
-            assertThat(payouts.total()).isEqualTo(6);
-            assertThat(payouts.byStatus()).containsEntry("SUCCESS", 5L).containsEntry("FAILED", 1L);
+            assertThat(payouts.getTotal()).isEqualTo(6);
+            assertThat(payouts.getByStatus()).containsEntry("SUCCESS", 5L).containsEntry("FAILED", 1L);
             verify(repository).submittedByStatus(eq(TODAY.atStartOfDay()), eq(TODAY.plusDays(1).atStartOfDay()),
                     any(), any(), any());
         }

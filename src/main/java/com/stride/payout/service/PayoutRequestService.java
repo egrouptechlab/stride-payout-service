@@ -4,6 +4,7 @@ import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 import static com.stride.payout.constants.PayoutConstants.B2C_SHORTCODE_ACCOUNT_TYPE;
 import static com.stride.payout.constants.PayoutConstants.SYSTEM_REFUND_SERVICE_CODE;
 import static com.stride.payout.constants.PayoutConstants.SYSTEM_REVERSAL_SERVICE_CODE;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_PLATFORM_PAYMENT_SERVICE_CODE;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
@@ -184,7 +185,8 @@ public class PayoutRequestService {
     /**
      * A request carrying a merchant organisation belongs to that merchant and must name a service.
      * One without (Finance's token only) belongs to the system merchant, whose service is found by
-     * the request's type: REFUND uses the refund service, REVERSAL the reversal service. Any other
+     * the request's type: REFUND uses the refund service, REVERSAL the reversal service, PLATFORM_PAYMENT
+     * the platform payment service (and names its own source account). Any other
      * type, or none, is a 400 before anything is looked up or saved: the system merchant sends
      * nothing else.
      */
@@ -195,21 +197,31 @@ public class PayoutRequestService {
             }
             return resolveMerchant(organisationId, request);
         }
-        if (request.getType() != PayoutType.REFUND && request.getType() != PayoutType.REVERSAL) {
+        if (systemServiceCode(request.getType()) == null) {
             log.warn("[Payout][SystemTypeRefused] System request refused before anything was saved; type must be "
-                    + "REFUND or REVERSAL. type={}, merchantTransactionId={}",
+                    + "REFUND, REVERSAL or PLATFORM_PAYMENT. type={}, merchantTransactionId={}",
                     request.getType(), request.getMerchantTransactionId());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "a request with no merchant headers must have type REFUND or REVERSAL");
+                    "a request with no merchant headers must have type REFUND, REVERSAL or PLATFORM_PAYMENT");
         }
         Merchant systemMerchant = merchants.findBySystemTrue().orElseThrow(() -> {
             log.error("[Payout][NoSystemMerchant] System payout refused before anything was saved; no merchant "
                     + "is flagged is_system. merchantTransactionId={}", request.getMerchantTransactionId());
             return new ResponseStatusException(HttpStatus.CONFLICT, "system merchant not configured");
         });
-        request.setServiceCode(request.getType() == PayoutType.REFUND
-                ? SYSTEM_REFUND_SERVICE_CODE : SYSTEM_REVERSAL_SERVICE_CODE);
+        request.setServiceCode(systemServiceCode(request.getType()));
         return systemMerchant;
+    }
+
+    /** The system merchant's service code for a type it may send, or null for a type it may not. */
+    private String systemServiceCode(PayoutType type) {
+        if (type == null) return null;
+        return switch (type) {
+            case REFUND -> SYSTEM_REFUND_SERVICE_CODE;
+            case REVERSAL -> SYSTEM_REVERSAL_SERVICE_CODE;
+            case PLATFORM_PAYMENT -> SYSTEM_PLATFORM_PAYMENT_SERVICE_CODE;
+            case PAYOUT -> null;
+        };
     }
 
     private Merchant resolveMerchant(Long organisationId, CreatePayoutRequest request) {

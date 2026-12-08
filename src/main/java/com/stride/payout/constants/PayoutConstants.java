@@ -15,4 +15,6 @@ public class PayoutConstants {
     public static final String SYSTEM_REVERSAL_SERVICE_CODE = "REVERSAL";
     /** The system merchant's service a request with no merchant headers of type REFUND resolves to. */
     public static final String SYSTEM_REFUND_SERVICE_CODE = "REFUND";
+    /** The system merchant's service a request with no merchant headers of type PLATFORM_PAYMENT resolves to. */
+    public static final String SYSTEM_PLATFORM_PAYMENT_SERVICE_CODE = "PLATFORM_PAYMENT";
 }

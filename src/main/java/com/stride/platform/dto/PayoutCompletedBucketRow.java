@@ -3,6 +3,7 @@ package com.stride.platform.dto;
 import com.stride.payout.enums.PayoutStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import lombok.Value;
 
 /**
  * Payouts that ended in one stored hour ({@code day} and {@code hour} are in
@@ -10,6 +11,13 @@ import java.time.LocalDate;
  * {@code PayoutDashboardRepository#completedBuckets}. The dashboard rolls these up into its
  * paid-out sums, success rate and series, so the three always agree.
  */
-public record PayoutCompletedBucketRow(LocalDate day, Integer hour, PayoutStatus status, String currency,
-        Long count, BigDecimal amount, BigDecimal merchantCharges) {
+@Value
+public class PayoutCompletedBucketRow {
+    LocalDate day;
+    Integer hour;
+    PayoutStatus status;
+    String currency;
+    Long count;
+    BigDecimal amount;
+    BigDecimal merchantCharges;
 }

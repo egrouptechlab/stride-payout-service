@@ -132,8 +132,8 @@ public class PayoutDashboardService {
     private static List<PaidOut> paidOut(List<PayoutCompletedBucketRow> rows) {
         Map<String, Sum> byCurrency = new TreeMap<>();
         for (PayoutCompletedBucketRow row : rows) {
-            if (row.status() == PayoutStatus.SUCCESS) {
-                byCurrency.computeIfAbsent(row.currency(), currency -> new Sum()).add(row);
+            if (row.getStatus() == PayoutStatus.SUCCESS) {
+                byCurrency.computeIfAbsent(row.getCurrency(), currency -> new Sum()).add(row);
             }
         }
         return byCurrency.entrySet().stream()
@@ -146,8 +146,8 @@ public class PayoutDashboardService {
         long success = 0;
         long ended = 0;
         for (PayoutCompletedBucketRow row : rows) {
-            ended += row.count();
-            if (row.status() == PayoutStatus.SUCCESS) success += row.count();
+            ended += row.getCount();
+            if (row.getStatus() == PayoutStatus.SUCCESS) success += row.getCount();
         }
         return new SuccessRate(success, ended, rateBps(success, ended));
     }
@@ -155,7 +155,7 @@ public class PayoutDashboardService {
     /** Nearest-rank percentiles of whole seconds from request ({@code createdAt}) to completion. */
     static CompletionSeconds completionSeconds(List<PayoutCompletionTimeRow> rows) {
         long[] seconds = rows.stream()
-                .mapToLong(row -> Math.max(0, Duration.between(row.createdAt(), row.completedAt()).toSeconds()))
+                .mapToLong(row -> Math.max(0, Duration.between(row.getCreatedAt(), row.getCompletedAt()).toSeconds()))
                 .sorted()
                 .toArray();
         if (seconds.length == 0) return new CompletionSeconds(0, null, null);
@@ -169,7 +169,7 @@ public class PayoutDashboardService {
 
     private static Payouts payouts(Scope scope, LocalDateTime start, LocalDateTime end) {
         Map<PayoutStatus, Long> counts = new EnumMap<>(PayoutStatus.class);
-        scope.submittedByStatus(start, end).forEach(row -> counts.merge(row.status(), row.count(), Long::sum));
+        scope.submittedByStatus(start, end).forEach(row -> counts.merge(row.getStatus(), row.getCount(), Long::sum));
         Map<String, Long> byStatus = new LinkedHashMap<>();
         counts.forEach((status, count) -> byStatus.put(status.name(), count));
         return new Payouts(counts.values().stream().mapToLong(Long::longValue).sum(), byStatus);
@@ -178,16 +178,16 @@ public class PayoutDashboardService {
     private static List<ProviderSuccess> providerSuccess(Scope scope, LocalDateTime start, LocalDateTime end) {
         Map<Long, ProviderCounts> byProvider = new LinkedHashMap<>();
         for (PayoutProviderOutcomeRow row : scope.endedByProvider(start, end)) {
-            ProviderCounts counts = byProvider.computeIfAbsent(row.providerId(), id -> new ProviderCounts(row));
-            if (row.status() == PayoutStatus.SUCCESS) counts.success += row.count();
-            else counts.failed += row.count();
+            ProviderCounts counts = byProvider.computeIfAbsent(row.getProviderId(), id -> new ProviderCounts(row));
+            if (row.getStatus() == PayoutStatus.SUCCESS) counts.success += row.getCount();
+            else counts.failed += row.getCount();
         }
         for (PayoutProviderOutcomeRow row : scope.unknownByProvider(start, end)) {
-            byProvider.computeIfAbsent(row.providerId(), id -> new ProviderCounts(row)).unknown += row.count();
+            byProvider.computeIfAbsent(row.getProviderId(), id -> new ProviderCounts(row)).unknown += row.getCount();
         }
         return byProvider.values().stream()
                 .sorted(Comparator.comparingLong((ProviderCounts counts) -> counts.success + counts.failed + counts.unknown)
-                        .reversed().thenComparing(counts -> counts.provider.code()))
+                        .reversed().thenComparing(counts -> counts.provider.getCode()))
                 .map(counts -> new ProviderSuccess(counts.provider, counts.success, counts.failed, 0, counts.unknown,
                         rateBps(counts.success, counts.success + counts.failed)))
                 .toList();
@@ -195,7 +195,7 @@ public class PayoutDashboardService {
 
     private static List<FailureCode> failureCodes(Scope scope, LocalDateTime start, LocalDateTime end) {
         return scope.failureCodes(start, end).stream()
-                .map(row -> new FailureCode(row.resultCode() == null ? NO_CODE : row.resultCode(), row.count()))
+                .map(row -> new FailureCode(row.getResultCode() == null ? NO_CODE : row.getResultCode(), row.getCount()))
                 .toList();
     }
 
@@ -204,9 +204,9 @@ public class PayoutDashboardService {
         Map<String, Integer> taken = new TreeMap<>();
         List<TopMerchant> top = new ArrayList<>();
         for (PayoutMerchantPaidRow row : scope.paidByMerchant(start, end)) {
-            if (taken.merge(row.currency(), 1, Integer::sum) <= TOP) {
-                top.add(new TopMerchant(row.merchantId(), row.merchantName(), row.currency(), row.count(),
-                        plain(row.amount())));
+            if (taken.merge(row.getCurrency(), 1, Integer::sum) <= TOP) {
+                top.add(new TopMerchant(row.getMerchantId(), row.getMerchantName(), row.getCurrency(), row.getCount(),
+                        plain(row.getAmount())));
             }
         }
         return top;
@@ -224,10 +224,10 @@ public class PayoutDashboardService {
         for (PayoutCompletedBucketRow row : rows) {
             BucketCounts bucket = buckets.get(unit.bucketOf(first, eatHour(row, storageZone)));
             if (bucket == null) continue;
-            bucket.ended += row.count();
-            if (row.status() == PayoutStatus.SUCCESS) {
-                bucket.success += row.count();
-                bucket.paid.computeIfAbsent(row.currency(), currency -> new Sum()).add(row);
+            bucket.ended += row.getCount();
+            if (row.getStatus() == PayoutStatus.SUCCESS) {
+                bucket.success += row.getCount();
+                bucket.paid.computeIfAbsent(row.getCurrency(), currency -> new Sum()).add(row);
             }
         }
         List<Bucket> out = new ArrayList<>(buckets.size());
@@ -242,7 +242,7 @@ public class PayoutDashboardService {
 
     /** The EAT hour a bucket row's stored (storage-zone) date and hour fall in. */
     static LocalDateTime eatHour(PayoutCompletedBucketRow row, ZoneId storageZone) {
-        return row.day().atTime(row.hour() == null ? 0 : row.hour(), 0)
+        return row.getDay().atTime(row.getHour() == null ? 0 : row.getHour(), 0)
                 .atZone(storageZone).withZoneSameInstant(TimeConfig.ZONE).toLocalDateTime();
     }
 
@@ -289,9 +289,9 @@ public class PayoutDashboardService {
         BigDecimal fees = BigDecimal.ZERO;
 
         void add(PayoutCompletedBucketRow row) {
-            count += row.count();
-            if (row.amount() != null) amount = amount.add(row.amount());
-            if (row.merchantCharges() != null) fees = fees.add(row.merchantCharges());
+            count += row.getCount();
+            if (row.getAmount() != null) amount = amount.add(row.getAmount());
+            if (row.getMerchantCharges() != null) fees = fees.add(row.getMerchantCharges());
         }
     }
 
@@ -308,7 +308,7 @@ public class PayoutDashboardService {
         long unknown;
 
         ProviderCounts(PayoutProviderOutcomeRow row) {
-            provider = new Provider(row.providerId(), row.providerCode(), row.providerName());
+            provider = new Provider(row.getProviderId(), row.getProviderCode(), row.getProviderName());
         }
     }
 
