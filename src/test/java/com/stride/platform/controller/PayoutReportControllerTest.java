@@ -17,7 +17,9 @@ import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.platform.dto.PayoutReportFilterDto;
+import com.stride.platform.dto.PayoutReportPageDto;
 import com.stride.platform.dto.PayoutReportRowDto;
+import com.stride.platform.dto.PayoutTotalDto;
 import com.stride.platform.service.PayoutReportService;
 import com.stride.shared.dto.PageResponse;
 import java.math.BigDecimal;
@@ -44,9 +46,10 @@ class PayoutReportControllerTest {
     private final PayoutReportService reports = mock(PayoutReportService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new PayoutReportController(reports)).build();
 
-    private static PageResponse<PayoutReportRowDto> emptyPage() {
-        return PageResponse.of(new PageImpl<PayoutReportRowDto>(List.of(), PageRequest.of(0, 20), 0),
-                row -> row);
+    private static PayoutReportPageDto emptyPage() {
+        return new PayoutReportPageDto(
+                PageResponse.of(new PageImpl<PayoutReportRowDto>(List.of(), PageRequest.of(0, 20), 0), row -> row),
+                List.of());
     }
 
     private static PayoutReportRowDto row(UUID publicId) {
@@ -73,6 +76,22 @@ class PayoutReportControllerTest {
             org.assertj.core.api.Assertions.assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
             org.assertj.core.api.Assertions.assertThat(captured.getValue().getProviderCode()).isEqualTo("SAF_KE");
         }
+
+        @Test
+        void bindsTheCompletedDayRange() throws Exception {
+            when(reports.list(any())).thenReturn(emptyPage());
+
+            mvc.perform(get("/ops/payouts").param("status", "SUCCESS")
+                            .param("completedFrom", "2026-12-01").param("completedTo", "2026-12-07"))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<PayoutReportFilterDto> captured = ArgumentCaptor.forClass(PayoutReportFilterDto.class);
+            verify(reports).list(captured.capture());
+            org.assertj.core.api.Assertions.assertThat(captured.getValue().getCompletedFrom())
+                    .isEqualTo(java.time.LocalDate.of(2026, 12, 1));
+            org.assertj.core.api.Assertions.assertThat(captured.getValue().getCompletedTo())
+                    .isEqualTo(java.time.LocalDate.of(2026, 12, 7));
+        }
     }
 
     @Nested
@@ -90,10 +109,28 @@ class PayoutReportControllerTest {
         }
 
         @Test
+        void thePageIsFlattenedBesideThePerCurrencyTotals() throws Exception {
+            when(reports.list(any())).thenReturn(new PayoutReportPageDto(
+                    PageResponse.of(new PageImpl<PayoutReportRowDto>(List.of(), PageRequest.of(0, 20), 0), r -> r),
+                    List.of(new PayoutTotalDto("KES", new BigDecimal("1500.00"), new BigDecimal("30.00"),
+                            new BigDecimal("12.50")))));
+
+            mvc.perform(get("/ops/payouts"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload.content").isArray())
+                    .andExpect(jsonPath("$.payload.page").value(0))
+                    .andExpect(jsonPath("$.payload.totalElements").value(0))
+                    .andExpect(jsonPath("$.payload.totals[0].currency").value("KES"))
+                    .andExpect(jsonPath("$.payload.totals[0].totalAmount").value(1500.00))
+                    .andExpect(jsonPath("$.payload.totals[0].customerCharges").value(30.00))
+                    .andExpect(jsonPath("$.payload.totals[0].merchantCharges").value(12.50));
+        }
+
+        @Test
         void eachRowCarriesTheRecipientNameAndItsCreatedAndUpdatedTimes() throws Exception {
             UUID publicId = UUID.randomUUID();
-            when(reports.list(any())).thenReturn(PageResponse.of(
-                    new PageImpl<>(List.of(row(publicId)), PageRequest.of(0, 20), 1), r -> r));
+            when(reports.list(any())).thenReturn(new PayoutReportPageDto(PageResponse.of(
+                    new PageImpl<>(List.of(row(publicId)), PageRequest.of(0, 20), 1), r -> r), List.of()));
 
             mvc.perform(get("/ops/payouts"))
                     .andExpect(status().isOk())

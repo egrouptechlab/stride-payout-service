@@ -11,7 +11,9 @@ import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.platform.dto.PayoutReportFilterDto;
+import com.stride.platform.dto.PayoutReportPageDto;
 import com.stride.platform.dto.PayoutReportRowDto;
+import com.stride.platform.dto.PayoutTotalDto;
 import com.stride.platform.repository.PayoutReportRepository;
 import com.stride.shared.dto.PageResponse;
 import java.time.LocalDate;
@@ -45,14 +47,21 @@ public class PayoutReportService {
     /**
      * A date-only bound is converted to a start/end-of-day {@code LocalDateTime} before it can
      * compare against {@code submittedAt}/{@code completedAt}: a {@code *To} date includes the
-     * whole of that day, via an exclusive upper bound one day later.
+     * whole of that day, via an exclusive upper bound one day later. Days are EAT, the zone the
+     * timestamps are read in ({@code TimeConfig.ZONE}). The per-currency totals use the same
+     * bounds and filters as the page, over every matching row.
      */
-    public PageResponse<PayoutReportRowDto> list(PayoutReportFilterDto filters) {
+    public PayoutReportPageDto list(PayoutReportFilterDto filters) {
+        LocalDateTime submittedFrom = startOfDay(filters.getSubmittedFrom());
+        LocalDateTime submittedTo = endOfDayExclusive(filters.getSubmittedTo());
+        LocalDateTime completedFrom = startOfDay(filters.getCompletedFrom());
+        LocalDateTime completedTo = endOfDayExclusive(filters.getCompletedTo());
         Page<PayoutReportRowDto> page = payouts.findAllWithFilters(filters,
-                startOfDay(filters.getSubmittedFrom()), endOfDayExclusive(filters.getSubmittedTo()),
-                startOfDay(filters.getCompletedFrom()), endOfDayExclusive(filters.getCompletedTo()),
+                submittedFrom, submittedTo, completedFrom, completedTo,
                 PageRequest.of(filters.getPage(), filters.getSize()));
-        return PageResponse.of(page, Function.identity());
+        List<PayoutTotalDto> totals =
+                payouts.sumByCurrency(filters, submittedFrom, submittedTo, completedFrom, completedTo);
+        return new PayoutReportPageDto(PageResponse.of(page, Function.identity()), totals);
     }
 
     private LocalDateTime startOfDay(LocalDate date) {

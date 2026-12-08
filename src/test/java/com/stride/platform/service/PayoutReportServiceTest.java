@@ -20,9 +20,10 @@ import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.platform.dto.PayoutReportFilterDto;
+import com.stride.platform.dto.PayoutReportPageDto;
 import com.stride.platform.dto.PayoutReportRowDto;
+import com.stride.platform.dto.PayoutTotalDto;
 import com.stride.platform.repository.PayoutReportRepository;
-import com.stride.shared.dto.PageResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -67,11 +68,11 @@ class PayoutReportServiceTest {
             when(payouts.findAllWithFilters(any(), any(), any(), any(), any(), any()))
                     .thenReturn(new PageImpl<>(List.of(row()), PageRequest.of(0, 20), 1));
 
-            PageResponse<PayoutReportRowDto> result = service.list(new PayoutReportFilterDto());
+            PayoutReportPageDto result = service.list(new PayoutReportFilterDto());
 
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.getTotalElements()).isEqualTo(1);
-            assertThat(result.getContent().get(0).getMerchantTradingName()).isEqualTo("Acme Water");
+            assertThat(result.getPage().getContent()).hasSize(1);
+            assertThat(result.getPage().getTotalElements()).isEqualTo(1);
+            assertThat(result.getPage().getContent().get(0).getMerchantTradingName()).isEqualTo("Acme Water");
         }
 
         @Test
@@ -85,6 +86,42 @@ class PayoutReportServiceTest {
             ArgumentCaptor<PayoutReportFilterDto> captured = ArgumentCaptor.forClass(PayoutReportFilterDto.class);
             org.mockito.Mockito.verify(payouts).findAllWithFilters(captured.capture(), any(), any(), any(), any(), any());
             assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
+        }
+    }
+
+    @Nested
+    @DisplayName("Per-currency totals cover every matching row, with the same filters and day bounds as the page")
+    class Totals {
+        @Test
+        void returnsTheRepositorysPerCurrencyTotalsBesideThePage() {
+            when(payouts.findAllWithFilters(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
+            PayoutTotalDto kes = new PayoutTotalDto("KES", new BigDecimal("1500.00"), new BigDecimal("30.00"),
+                    new BigDecimal("12.50"));
+            when(payouts.sumByCurrency(any(), any(), any(), any(), any())).thenReturn(List.of(kes));
+
+            PayoutReportPageDto result = service.list(new PayoutReportFilterDto());
+
+            assertThat(result.getTotals()).containsExactly(kes);
+        }
+
+        @Test
+        void totalsGetTheSameFilterAndCompletedDayBoundsAsThePage() {
+            when(payouts.findAllWithFilters(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
+            PayoutReportFilterDto filters = new PayoutReportFilterDto();
+            filters.setStatus(PayoutStatus.SUCCESS);
+            filters.setCompletedFrom(LocalDate.of(2026, 12, 1));
+            filters.setCompletedTo(LocalDate.of(2026, 12, 7));
+
+            service.list(filters);
+
+            ArgumentCaptor<PayoutReportFilterDto> filter = ArgumentCaptor.forClass(PayoutReportFilterDto.class);
+            ArgumentCaptor<LocalDateTime> from = ArgumentCaptor.forClass(LocalDateTime.class);
+            ArgumentCaptor<LocalDateTime> to = ArgumentCaptor.forClass(LocalDateTime.class);
+            org.mockito.Mockito.verify(payouts)
+                    .sumByCurrency(filter.capture(), any(), any(), from.capture(), to.capture());
+            assertThat(filter.getValue().getStatus()).isEqualTo(PayoutStatus.SUCCESS);
+            assertThat(from.getValue()).isEqualTo(LocalDateTime.of(2026, 12, 1, 0, 0));
+            assertThat(to.getValue()).isEqualTo(LocalDateTime.of(2026, 12, 8, 0, 0));
         }
     }
 
