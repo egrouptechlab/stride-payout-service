@@ -3,7 +3,9 @@ package com.stride.platform.repository;
 import com.stride.payout.model.Payout;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
+import com.stride.platform.dto.PayoutTotalDto;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -70,6 +72,21 @@ public interface PayoutReportRepository extends Repository<Payout, Long> {
             @Param("completedFrom") LocalDateTime completedFrom,
             @Param("completedTo") LocalDateTime completedTo,
             Pageable pageable);
+
+    /**
+     * The amount and both charges summed per currency over every row {@link #findAllWithFilters}
+     * would match, across all its pages; same {@code WHERE} clause, so the totals always describe
+     * exactly the rows listed. A currency with no matching rows is absent rather than zero.
+     */
+    @Query("SELECT new com.stride.platform.dto.PayoutTotalDto("
+            + "p.currency, SUM(p.amount), SUM(p.customerCharges), SUM(p.merchantCharges)) "
+            + FROM_WHERE + "GROUP BY p.currency ORDER BY p.currency")
+    List<PayoutTotalDto> sumByCurrency(
+            @Param("filters") PayoutReportFilterDto filters,
+            @Param("submittedFrom") LocalDateTime submittedFrom,
+            @Param("submittedTo") LocalDateTime submittedTo,
+            @Param("completedFrom") LocalDateTime completedFrom,
+            @Param("completedTo") LocalDateTime completedTo);
 
     /** The single-payout read behind the ops detail route, with the same joined names as the list. */
     @Query(SELECT_ROW + JOINS + "WHERE p.publicId = :publicId")
