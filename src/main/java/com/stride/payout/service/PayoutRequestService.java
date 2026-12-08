@@ -184,7 +184,9 @@ public class PayoutRequestService {
     /**
      * A request carrying a merchant organisation belongs to that merchant and must name a service.
      * One without (Finance's token only) belongs to the system merchant, whose service is found by
-     * the request's type: REFUND uses the refund service, anything else the reversal service.
+     * the request's type: REFUND uses the refund service, REVERSAL the reversal service. Any other
+     * type, or none, is a 400 before anything is looked up or saved: the system merchant sends
+     * nothing else.
      */
     private Merchant resolveCaller(Long organisationId, CreatePayoutRequest request) {
         if (organisationId != null) {
@@ -192,6 +194,13 @@ public class PayoutRequestService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is required");
             }
             return resolveMerchant(organisationId, request);
+        }
+        if (request.getType() != PayoutType.REFUND && request.getType() != PayoutType.REVERSAL) {
+            log.warn("[Payout][SystemTypeRefused] System request refused before anything was saved; type must be "
+                    + "REFUND or REVERSAL. type={}, merchantTransactionId={}",
+                    request.getType(), request.getMerchantTransactionId());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "a request with no merchant headers must have type REFUND or REVERSAL");
         }
         Merchant systemMerchant = merchants.findBySystemTrue().orElseThrow(() -> {
             log.error("[Payout][NoSystemMerchant] System payout refused before anything was saved; no merchant "

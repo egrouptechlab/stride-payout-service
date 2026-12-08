@@ -363,9 +363,30 @@ class PayoutRequestServiceTest {
         }
 
         @Test
+        void aSystemRequestThatIsNeitherARefundNorAReversalIs400AndSavesNothing() {
+            CreatePayoutRequest payout = request();
+            payout.setType(PayoutType.PAYOUT);
+            CreatePayoutRequest untyped = request();
+            untyped.setType(null);
+
+            for (CreatePayoutRequest request : List.of(payout, untyped)) {
+                assertThatThrownBy(() -> service.create(null, request))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThatThrownBy(() -> service.quote(null, request))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .hasMessageContaining("must have type REFUND or REVERSAL")
+                        .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            }
+            verifyNoInteractions(dispatch, payouts);
+        }
+
+        @Test
         void noSystemMerchantIs409() {
             when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
             CreatePayoutRequest request = request();
+            request.setType(PayoutType.REVERSAL);
 
             assertThatThrownBy(() -> service.quote(null, request))
                     .isInstanceOf(ResponseStatusException.class)
