@@ -32,25 +32,45 @@ IF @existing IS NULL
 IF @existing IS NULL OR @definition NOT LIKE N'%PROVIDER%'
 BEGIN
     IF @existing IS NOT NULL
-        EXEC (N'ALTER TABLE dbo.charge_type DROP CONSTRAINT ' + QUOTENAME(@existing));
+    BEGIN
+        -- EXEC (...) accepts only literals and variables, so the statement is built first.
+        DECLARE @dropSql nvarchar(400) = N'ALTER TABLE dbo.charge_type DROP CONSTRAINT ' + QUOTENAME(@existing);
+        EXEC sp_executesql @dropSql;
+    END
     ALTER TABLE dbo.charge_type ADD CONSTRAINT ck_charge_type_category
         CHECK (category IN (N'REVENUE', N'PASS_THROUGH', N'PAYABLE', N'PROVIDER'));
 END
 GO
 
--- 2. provider_tariff. payment_provider_id, charge_type_id and fee_plan_id take the type of the id they reference, so the foreign key is valid
---    whether those columns are smallint or bigint.
+-- 2. provider_tariff. payment_provider_id, charge_type_id and fee_plan_id copy the full type of the id they
+--    reference, including precision/scale (numeric(19,0)) or length, so the foreign key is valid whatever
+--    those columns are: SQL Server refuses a key whose columns differ in length or scale.
 IF OBJECT_ID(N'dbo.provider_tariff', N'U') IS NULL
 BEGIN
-    DECLARE @chargeTypeIdType nvarchar(20) = (
-        SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
-        WHERE c.object_id = OBJECT_ID(N'dbo.charge_type') AND c.name = N'id');
-    DECLARE @providerIdType nvarchar(20) = (
-        SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
-        WHERE c.object_id = OBJECT_ID(N'dbo.payment_provider') AND c.name = N'id');
-    DECLARE @feePlanIdType nvarchar(20) = (
-        SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
-        WHERE c.object_id = OBJECT_ID(N'dbo.fee_plan') AND c.name = N'id');
+    DECLARE @chargeTypeIdType nvarchar(64), @providerIdType nvarchar(64), @feePlanIdType nvarchar(64);
+    WITH id_types AS (
+        SELECT c.object_id,
+               CASE
+                   WHEN t.name IN (N'decimal', N'numeric')
+                       THEN t.name + N'(' + CAST(c.precision AS nvarchar(3)) + N',' + CAST(c.scale AS nvarchar(3)) + N')'
+                   WHEN t.name IN (N'char', N'varchar', N'binary', N'varbinary')
+                       THEN t.name + N'(' + CASE WHEN c.max_length = -1 THEN N'max' ELSE CAST(c.max_length AS nvarchar(5)) END + N')'
+                   WHEN t.name IN (N'nchar', N'nvarchar')
+                       THEN t.name + N'(' + CASE WHEN c.max_length = -1 THEN N'max' ELSE CAST(c.max_length / 2 AS nvarchar(5)) END + N')'
+                   ELSE t.name
+               END AS type_definition
+        FROM sys.columns c
+        JOIN sys.types t ON t.user_type_id = c.system_type_id
+        WHERE c.name = N'id'
+          AND c.object_id IN (OBJECT_ID(N'dbo.charge_type'), OBJECT_ID(N'dbo.payment_provider'), OBJECT_ID(N'dbo.fee_plan'))
+    )
+    SELECT @chargeTypeIdType = MAX(CASE WHEN object_id = OBJECT_ID(N'dbo.charge_type') THEN type_definition END),
+           @providerIdType   = MAX(CASE WHEN object_id = OBJECT_ID(N'dbo.payment_provider') THEN type_definition END),
+           @feePlanIdType    = MAX(CASE WHEN object_id = OBJECT_ID(N'dbo.fee_plan') THEN type_definition END)
+    FROM id_types;
+    -- A missing id would make the statement below NULL, which EXEC runs as nothing, silently.
+    IF @chargeTypeIdType IS NULL OR @providerIdType IS NULL OR @feePlanIdType IS NULL
+        THROW 50001, N'dbo.charge_type, dbo.payment_provider and dbo.fee_plan must each have an id column.', 1;
     EXEC (N'CREATE TABLE dbo.provider_tariff (
         id                  bigint IDENTITY(1,1) NOT NULL CONSTRAINT pk_provider_tariff PRIMARY KEY,
         payment_provider_id ' + @providerIdType + N' NOT NULL CONSTRAINT fk_provider_tariff_provider
