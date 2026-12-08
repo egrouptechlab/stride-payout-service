@@ -13,9 +13,11 @@ import com.stride.platform.dto.ProviderTariffCreateRequest;
 import com.stride.platform.dto.ProviderTariffDto;
 import com.stride.platform.dto.ProviderTariffUpdateRequest;
 import com.stride.platform.mapper.ProviderTariffMapper;
+import com.stride.shared.exception.DuplicateRecordException;
 import com.stride.shared.exception.MissingRecordException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,7 @@ public class ProviderTariffConfigService {
         tariff.setStatus(ACTIVE_STATUS);
         apply(tariff, request.getChargeTypeId(), request.getFeePlanId(),
                 request.getEffectiveFrom(), request.getEffectiveTo());
+        requireNoOverlap(tariff);
         return mapper.toDto(tariffRepository.save(tariff));
     }
 
@@ -63,6 +66,7 @@ public class ProviderTariffConfigService {
         ProviderTariff tariff = findOrThrow(id);
         apply(tariff, request.getChargeTypeId(), request.getFeePlanId(),
                 request.getEffectiveFrom(), request.getEffectiveTo());
+        requireNoOverlap(tariff);
         return mapper.toDto(tariffRepository.save(tariff));
     }
 
@@ -89,6 +93,30 @@ public class ProviderTariffConfigService {
         tariff.setFeePlanId(feePlanId);
         tariff.setEffectiveFrom(effectiveFrom);
         tariff.setEffectiveTo(effectiveTo);
+    }
+
+    /**
+     * Two ACTIVE tariffs of one provider and send type may not share any instant, or every payout
+     * through that provider would fail to price. Periods are [from, to); touching ends are fine.
+     *
+     * @throws DuplicateRecordException if another ACTIVE tariff overlaps this one's period
+     */
+    private void requireNoOverlap(ProviderTariff tariff) {
+        if (!ACTIVE_STATUS.equals(tariff.getStatus())) return;
+        boolean overlaps = tariffRepository.findByPaymentProviderIdAndPayoutTypeAndStatus(
+                        tariff.getPaymentProviderId(), tariff.getPayoutType(), ACTIVE_STATUS).stream()
+                .filter(other -> !Objects.equals(other.getId(), tariff.getId()))
+                .anyMatch(other -> startsBeforeEnd(tariff.getEffectiveFrom(), other.getEffectiveTo())
+                        && startsBeforeEnd(other.getEffectiveFrom(), tariff.getEffectiveTo()));
+        if (overlaps) {
+            throw new DuplicateRecordException("An ACTIVE tariff for this provider and payout type already "
+                    + "covers part of that period");
+        }
+    }
+
+    /** True when {@code start} is before {@code end}; a null end is open-ended. */
+    private boolean startsBeforeEnd(LocalDateTime start, LocalDateTime end) {
+        return end == null || start.isBefore(end);
     }
 
     private ProviderTariff findOrThrow(Long id) {

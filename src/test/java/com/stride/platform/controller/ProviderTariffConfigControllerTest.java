@@ -56,6 +56,10 @@ class ProviderTariffConfigControllerTest {
             return tariff;
         });
         when(tariffs.findAll()).thenReturn(stored);
+        when(tariffs.findByPaymentProviderIdAndPayoutTypeAndStatus(any(), any(), any())).thenAnswer(call ->
+                stored.stream().filter(tariff -> tariff.getPaymentProviderId().equals(call.getArgument(0))
+                        && tariff.getPayoutType() == call.getArgument(1)
+                        && tariff.getStatus().equals(call.getArgument(2))).toList());
         when(tariffs.findById(any())).thenAnswer(call -> stored.stream()
                 .filter(tariff -> tariff.getId().equals(call.getArgument(0))).findFirst());
         PaymentProvider provider = new PaymentProvider();
@@ -133,6 +137,65 @@ class ProviderTariffConfigControllerTest {
         @Test
         void unknownTariffIsNotFound() throws Exception {
             mvc.perform(post("/config/provider-tariffs/9/deactivate")).andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    @DisplayName("Two ACTIVE tariffs of one provider and send type may not overlap; touching periods and INACTIVE rows are fine")
+    class Overlap {
+        private void create(String from, String to) throws Exception {
+            mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
+                    .content(body(30L, from, to))).andExpect(status().isOk());
+        }
+
+        @Test
+        void overlappingCreateIsConflict() throws Exception {
+            create("2026-12-01T00:00:00", "2027-01-01T00:00:00");
+
+            mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2026-12-15T00:00:00", null)))
+                    .andExpect(status().isConflict());
+        }
+
+        @Test
+        void anOpenEndedRowOverlapsEveryLaterPeriod() throws Exception {
+            create("2026-12-01T00:00:00", null);
+
+            mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2030-01-01T00:00:00", "2031-01-01T00:00:00")))
+                    .andExpect(status().isConflict());
+        }
+
+        @Test
+        void adjacentPeriodsAreAllowed() throws Exception {
+            create("2026-12-01T00:00:00", "2027-01-01T00:00:00");
+
+            mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2027-01-01T00:00:00", null)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        void anInactiveRowDoesNotCount() throws Exception {
+            create("2026-12-01T00:00:00", null);
+            mvc.perform(post("/config/provider-tariffs/1/deactivate")).andExpect(status().isOk());
+
+            mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2026-12-15T00:00:00", null)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        void updatingARowIntoAnotherRowsPeriodIsConflictButIgnoresItself() throws Exception {
+            create("2026-12-01T00:00:00", "2027-01-01T00:00:00");
+            create("2027-01-01T00:00:00", null);
+
+            mvc.perform(patch("/config/provider-tariffs/1").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2026-12-01T00:00:00", "2027-02-01T00:00:00")))
+                    .andExpect(status().isConflict());
+            mvc.perform(patch("/config/provider-tariffs/1").contentType(MediaType.APPLICATION_JSON)
+                            .content(body(30L, "2026-11-01T00:00:00", "2027-01-01T00:00:00")))
+                    .andExpect(status().isOk());
         }
     }
 }
