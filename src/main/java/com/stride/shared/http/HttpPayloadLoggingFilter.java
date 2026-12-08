@@ -116,27 +116,33 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
     }
 
     private void logExchange(RequestLogContext context, String failureType) {
-        HttpServletRequest request = context.request();
+        HttpServletRequest request = context.getRequest();
         Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         String operation = resolveOperation(request, route);
         log.info("[HTTP][Inbound][Request] {} received: exchangeId={}, payoutId={}, method={}, route={}, payload={}",
-                operation, context.exchangeId(), MDC.get(LogContext.PAYOUT_ID), request.getMethod(),
+                operation, context.getExchangeId(), MDC.get(LogContext.PAYOUT_ID), request.getMethod(),
                 route == null ? "[unmatched]" : route,
-                HttpPayloadSanitizer.summarize(context.cachedRequest().getContentAsByteArray(),
+                HttpPayloadSanitizer.summarize(context.getCachedRequest().getContentAsByteArray(),
                         request.getContentType()));
         if (failureType == null) {
-            logResponse(operation, context.exchangeId(), context.response(), context.capturedResponse(),
-                    elapsedMillisSince(context.started()));
+            logResponse(operation, context.getExchangeId(), context.getResponse(), context.getCapturedResponse(),
+                    elapsedMillisSince(context.getStarted()));
         } else {
             log.error("[HTTP][Inbound][Failure] {} failed: exchangeId={}, payoutId={}, durationMs={}, errorType={}",
-                    operation, context.exchangeId(), MDC.get(LogContext.PAYOUT_ID),
-                    elapsedMillisSince(context.started()), failureType);
+                    operation, context.getExchangeId(), MDC.get(LogContext.PAYOUT_ID),
+                    elapsedMillisSince(context.getStarted()), failureType);
         }
     }
 
-    private record RequestLogContext(HttpServletRequest request, HttpServletResponse response,
-            ContentCachingRequestWrapper cachedRequest, CapturingResponse capturedResponse,
-            String exchangeId, long started) {}
+    @lombok.Value
+    private static class RequestLogContext {
+        HttpServletRequest request;
+        HttpServletResponse response;
+        ContentCachingRequestWrapper cachedRequest;
+        CapturingResponse capturedResponse;
+        String exchangeId;
+        long started;
+    }
 
     private static void restoreMdc(String key, String previousValue) {
         if (previousValue == null) {

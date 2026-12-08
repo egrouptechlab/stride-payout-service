@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.stride.payout.enums.PaidBy;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.Value;
 
 /**
  * Terminal payout result for Finance to reconcile against the original funding decision. The
@@ -34,6 +35,12 @@ public class FinancePayoutResult {
     private String failureCode;
     private List<Charge> charges;
 
-    public record Charge(Long chargeTypeId, BigDecimal amount, PaidBy paidBy,
-                         String ledgerAccountCode, String payeeRef) {}
+    @Value
+    public static class Charge {
+        Long chargeTypeId;
+        BigDecimal amount;
+        PaidBy paidBy;
+        String ledgerAccountCode;
+        String payeeRef;
+    }
 }

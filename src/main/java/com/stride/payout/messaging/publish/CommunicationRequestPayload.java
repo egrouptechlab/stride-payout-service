@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.Value;
 
 /** Shared communication queue contract; the recipient is sent only to communication, never logged. */
 @Data
@@ -18,7 +19,14 @@ public class CommunicationRequestPayload {
     private List<NotificationEnvelope> envelope;
 
     /** A rendered notification; recipients and message content must not appear in logs. */
-    public record NotificationEnvelope(String mobileNumber, String email, String message, NotificationType notificationType) {
+    @Value
+    @AllArgsConstructor
+    public static class NotificationEnvelope {
+        String mobileNumber;
+        String email;
+        String message;
+        NotificationType notificationType;
+
         @Override
         public String toString() {
             return "NotificationEnvelope(notificationType=" + notificationType + ")";

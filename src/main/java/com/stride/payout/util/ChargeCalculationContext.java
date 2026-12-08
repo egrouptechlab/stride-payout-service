@@ -6,13 +6,18 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.Value;
+import lombok.AllArgsConstructor;
 
 /** Configuration and previously computed amounts for one charge calculation. */
-record ChargeCalculationContext(
-        BigDecimal amount,
-        Map<Long, MerchantServiceCharge> configuredByChargeTypeId,
-        Map<Long, List<FeePlanTier>> tiersByFeePlanId,
-        Map<Long, BigDecimal> computedByChargeTypeId) {
+@Value
+@AllArgsConstructor
+class ChargeCalculationContext {
+    BigDecimal amount;
+    Map<Long, MerchantServiceCharge> configuredByChargeTypeId;
+    Map<Long, List<FeePlanTier>> tiersByFeePlanId;
+    Map<Long, BigDecimal> computedByChargeTypeId;
+
     ChargeCalculationContext(BigDecimal amount,
             Map<Long, MerchantServiceCharge> configuredByChargeTypeId,
             Map<Long, List<FeePlanTier>> tiersByFeePlanId) {

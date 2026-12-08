@@ -442,6 +442,25 @@ class PayoutLookupServiceTest {
         }
 
         @Test
+        void readsTheSystemMerchantsAccounts() {
+            Merchant system = new Merchant();
+            system.setId(9L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(system));
+            when(assignmentRepository.findByMerchantId(9L)).thenReturn(List.of());
+
+            assertThat(service.listSystemAccounts()).isEmpty();
+            verify(assignmentRepository).findByMerchantId(9L);
+        }
+
+        @Test
+        void refusesTheSystemAccountsWhenNoSystemMerchantIsConfigured() {
+            when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listSystemAccounts())
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
         void rejectsAnUnknownMerchant() {
             when(merchants.findById(404L)).thenReturn(Optional.empty());
 

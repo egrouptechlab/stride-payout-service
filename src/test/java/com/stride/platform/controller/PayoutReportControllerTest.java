@@ -210,13 +210,25 @@ class PayoutReportControllerTest {
     class Accounts {
         @Test
         void accountsAreThePayload() throws Exception {
-            when(reports.listAccounts(5L)).thenReturn(List.of(new MerchantPayoutAccountResponse("MOBILE_WALLET",
+            when(reports.listAccounts(5L)).thenReturn(List.of(new MerchantPayoutAccountResponse(31L, "MOBILE_WALLET",
                     "600111", "Acme B2C float", "KES", "SAF_KE", "Safaricom", "ACTIVE", "ACTIVE")));
 
             mvc.perform(get("/ops/payouts/accounts").param("merchantId", "5"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.payload[0].identifier").value("600111"))
                     .andExpect(jsonPath("$.payload[0].providerCode").value("SAF_KE"));
+        }
+
+        @Test
+        void theSystemMerchantsAccountsNeedNoMerchantId() throws Exception {
+            when(reports.listSystemAccounts()).thenReturn(List.of(new MerchantPayoutAccountResponse(32L, "BANK_ACCOUNT",
+                    "0100200300", "I&M float", "KES", "IM_BANK", "I&M Bank", "ACTIVE", "ACTIVE")));
+
+            mvc.perform(get("/ops/payouts/accounts/system"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload[0].identifier").value("0100200300"))
+                    .andExpect(jsonPath("$.payload[0].payoutAccountId").value(32))
+                    .andExpect(jsonPath("$.payload[0].providerCode").value("IM_BANK"));
         }
 
         @Test

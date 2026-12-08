@@ -146,6 +146,15 @@ public class PayoutLookupService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "merchant not found")));
     }
 
+    /**
+     * The system merchant's payout sources, which Finance's platform payments are sent from. 404 when no
+     * merchant is flagged as the system merchant, as for an unknown merchant.
+     */
+    public List<MerchantPayoutAccountResponse> listSystemAccounts() {
+        return accountsOf(merchants.findBySystemTrue()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "system merchant not found")));
+    }
+
     private List<MerchantPayoutAccountResponse> accountsOf(Merchant merchant) {
         List<MerchantPayoutAccount> assignments = assignmentRepository.findByMerchantId(merchant.getId());
         List<Long> accountIds = assignments.stream().map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
@@ -168,7 +177,7 @@ public class PayoutLookupService {
         PayoutAccount account = accountsById.get(assignment.getPayoutAccountId());
         Currency currency = currenciesById.get(account.getCurrencyId());
         PaymentProvider provider = providersById.get(account.getPaymentProviderId());
-        return new MerchantPayoutAccountResponse(account.getAccountType(), account.getIdentifier(),
+        return new MerchantPayoutAccountResponse(account.getId(), account.getAccountType(), account.getIdentifier(),
                 account.getName(), currency.getCurrencyCode(), provider.getCode(), provider.getName(),
                 account.getStatus(), assignment.getStatus());
     }

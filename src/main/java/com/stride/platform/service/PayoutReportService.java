@@ -104,6 +104,10 @@ public class PayoutReportService {
         return lookups.listAccountsByMerchantId(merchantId);
     }
 
+    public List<MerchantPayoutAccountResponse> listSystemAccounts() {
+        return lookups.listSystemAccounts();
+    }
+
     /** No merchant-ownership check: this route is cross-merchant by design. */
     private Payout resolvePayout(UUID publicId) {
         return payouts.findByPublicId(publicId)

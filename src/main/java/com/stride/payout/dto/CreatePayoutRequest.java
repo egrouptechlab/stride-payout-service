@@ -29,7 +29,8 @@ public class CreatePayoutRequest {
     /**
      * The payout source by its own number (payout_account.identifier: the B2C/B2B shortcode or
      * bank account number), resolved against the merchant's own assignments. Required, except on a
-     * system {@code REFUND}, which leaves from the system merchant's single B2C account.
+     * system {@code REFUND}, which leaves from the system merchant's single B2C account. A system
+     * {@code PLATFORM_PAYMENT} must name it, among the system merchant's own assigned accounts.
      */
     @Size(max = 40) private String payoutAccountIdentifier;
     @NotBlank private String method = "mpesa";

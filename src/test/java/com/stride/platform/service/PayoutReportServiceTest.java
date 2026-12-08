@@ -304,11 +304,20 @@ class PayoutReportServiceTest {
     class Accounts {
         @Test
         void readsTheAccountsByMerchantId() {
-            MerchantPayoutAccountResponse account = new MerchantPayoutAccountResponse("MOBILE_WALLET", "600111",
+            MerchantPayoutAccountResponse account = new MerchantPayoutAccountResponse(31L, "MOBILE_WALLET", "600111",
                     "Acme B2C float", "KES", "SAF_KE", "Safaricom", "ACTIVE", "ACTIVE");
             when(lookups.listAccountsByMerchantId(5L)).thenReturn(List.of(account));
 
             assertThat(service.listAccounts(5L)).containsExactly(account);
+        }
+
+        @Test
+        void readsTheSystemMerchantsAccounts() {
+            MerchantPayoutAccountResponse account = new MerchantPayoutAccountResponse(32L, "BANK_ACCOUNT", "0100200300",
+                    "I&M float", "KES", "IM_BANK", "I&M Bank", "ACTIVE", "ACTIVE");
+            when(lookups.listSystemAccounts()).thenReturn(List.of(account));
+
+            assertThat(service.listSystemAccounts()).containsExactly(account);
         }
     }
 }

@@ -10,7 +10,7 @@ public class ManualIntervention {
     public void report(Long payoutId, String providerCode, String reference, String reason) {
         ManualInterventionGuidance guidance = resolveGuidance(reason);
         log.error("[Payout][ManualIntervention] {} Next step: {} payoutId={}, providerCode={}, reference={}, reason={}",
-                guidance.happened(), guidance.nextStep(), payoutId, providerCode, reference, reason);
+                guidance.getHappened(), guidance.getNextStep(), payoutId, providerCode, reference, reason);
     }
 
     /** A result event ran out of delivery attempts. The payout itself is not changed. */

@@ -20,6 +20,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import lombok.Value;
+import lombok.AllArgsConstructor;
 
 /**
  * Builds the security context from Nginx-injected {@code X-User-*} headers. The deployment must
@@ -69,7 +71,12 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
     private final HeaderAuthConfig config;
 
     /** Either the caller's claims or the reason they were refused, never both. */
-    private record ClaimsResolution(TokenClaims claims, String rejection) {
+    @Value
+    @AllArgsConstructor
+    private static class ClaimsResolution {
+        TokenClaims claims;
+        String rejection;
+
         static ClaimsResolution accepted(TokenClaims claims) {
             return new ClaimsResolution(claims, null);
         }
@@ -106,14 +113,14 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
 
         ClaimsResolution resolution = extractClaims(request);
 
-        if (resolution.rejection() != null) {
+        if (resolution.getRejection() != null) {
             log.warn("[AUTH][HeaderClaims] request rejected, 401: reason=\"{}\", method={}, uri={}",
-                    resolution.rejection(), request.getMethod(), request.getRequestURI());
-            AuthFailureResponses.write(response, resolution.rejection());
+                    resolution.getRejection(), request.getMethod(), request.getRequestURI());
+            AuthFailureResponses.write(response, resolution.getRejection());
             return;
         }
 
-        setSecurityContext(resolution.claims());
+        setSecurityContext(resolution.getClaims());
 
         filterChain.doFilter(request, response);
     }
@@ -145,18 +152,18 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
         }
 
         ClaimsResolution grants = resolveGrants(request.getHeader(GRANTS_HEADER), request.getHeader(SIGNED_GRANTS_HEADER));
-        if (grants.rejection() != null) {
+        if (grants.getRejection() != null) {
             return grants;
         }
 
         log.info("[AUTH][HeaderClaims] extracted claims: userId={}, organisationId={}, rolesCount={}, method={}, uri={}",
-                userId, grants.claims().getOrganisationId(), roles.size(), request.getMethod(), request.getRequestURI());
+                userId, grants.getClaims().getOrganisationId(), roles.size(), request.getMethod(), request.getRequestURI());
 
         return ClaimsResolution.accepted(TokenClaims.builder()
                 .userId(userId)
-                .organisationId(grants.claims().getOrganisationId())
+                .organisationId(grants.getClaims().getOrganisationId())
                 .roles(roles)
-                .roleGrants(grants.claims().getRoleGrants())
+                .roleGrants(grants.getClaims().getRoleGrants())
                 .build());
     }
 

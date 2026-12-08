@@ -1,4 +1,10 @@
 package com.stride.payout.service;
 
+import lombok.Value;
+
 /** Operator-facing explanation and next step for a payout requiring attention. */
-record ManualInterventionGuidance(String happened, String nextStep) {}
+@Value
+class ManualInterventionGuidance {
+    String happened;
+    String nextStep;
+}

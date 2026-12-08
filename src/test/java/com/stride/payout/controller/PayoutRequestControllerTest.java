@@ -23,6 +23,7 @@ import com.stride.payout.dto.PayoutRequestResponse;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
+import org.mockito.ArgumentCaptor;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.service.PayoutLookupService;
 import com.stride.payout.service.PayoutRequestService;
@@ -214,6 +215,32 @@ class PayoutRequestControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(request)))
                     .andExpect(status().isAccepted());
+            verify(service).create(eq(null), any());
+        }
+
+        @Test
+        void aPlatformPaymentWithNoMerchantHeadersIsQuotedAndCreatedAsTheSystemMerchant() throws Exception {
+            String body = """
+                    {"merchantTransactionId":"platform_payment:7","payoutAccountIdentifier":"700333",
+                     "method":"pesalink","recipientIdentifier":"0123456789","recipientName":"Acme Ltd",
+                     "bankCode":"68","amount":1000,"currency":"KES","reference":"INV-7",
+                     "type":"PLATFORM_PAYMENT","applySystemCharges":false,"applyProviderCharges":true,
+                     "payoutId":"%s","quotedCustomerCharges":0,"quotedMerchantCharges":15.00}
+                    """.formatted(UUID.randomUUID());
+            when(service.create(eq(null), any())).thenReturn(
+                    new PayoutRequestResponse(UUID.randomUUID(), "platform_payment:7", PayoutStatus.PENDING));
+
+            mvc().perform(post("/payout/quote").principal(finance)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk());
+            mvc().perform(post("/payout").principal(finance)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isAccepted());
+
+            ArgumentCaptor<CreatePayoutRequest> captured = ArgumentCaptor.forClass(CreatePayoutRequest.class);
+            verify(service).quote(eq(null), captured.capture());
+            assertThat(captured.getValue().getType()).isEqualTo(PayoutType.PLATFORM_PAYMENT);
+            assertThat(captured.getValue().getBankCode()).isEqualTo("68");
             verify(service).create(eq(null), any());
         }
 
