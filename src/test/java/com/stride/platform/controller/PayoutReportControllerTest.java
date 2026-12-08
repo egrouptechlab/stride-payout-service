@@ -8,8 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
+import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.PayoutAttemptState;
@@ -34,7 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The ops-only {@code /ops/payouts} routes: the filtered, paged, cross-merchant payout report,
- * and the single-payout detail, attempts and callbacks reads behind it.
+ * the single-payout detail, attempts, charges and callbacks reads behind it, and a merchant's
+ * payout accounts.
  */
 class PayoutReportControllerTest {
     private final PayoutReportService reports = mock(PayoutReportService.class);
@@ -125,7 +129,7 @@ class PayoutReportControllerTest {
     }
 
     @Nested
-    @DisplayName("A payout's attempts and callbacks are read cross-merchant by public ID, in the success envelope")
+    @DisplayName("A payout's attempts, charges and callbacks are read cross-merchant by public ID, in the success envelope")
     class Timeline {
         @Test
         void attemptsAreThePayload() throws Exception {
@@ -140,6 +144,18 @@ class PayoutReportControllerTest {
         }
 
         @Test
+        void chargesAreThePayload() throws Exception {
+            UUID publicId = UUID.randomUUID();
+            when(reports.listCharges(publicId)).thenReturn(List.of(new PayoutChargeResponse("TRANSFER_FEE",
+                    "Transfer fee", new BigDecimal("100.00"), new BigDecimal("5.00"), PaidBy.MERCHANT, "4010")));
+
+            mvc.perform(get("/ops/payouts/{publicId}/charges", publicId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload[0].chargeTypeCode").value("TRANSFER_FEE"))
+                    .andExpect(jsonPath("$.payload[0].paidBy").value("MERCHANT"));
+        }
+
+        @Test
         void callbacksAreThePayload() throws Exception {
             UUID publicId = UUID.randomUUID();
             when(reports.listCallbacks(publicId)).thenReturn(List.of(new PayoutCallbackResponse("B2C_RESULT",
@@ -149,6 +165,26 @@ class PayoutReportControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.payload[0].messageType").value("B2C_RESULT"))
                     .andExpect(jsonPath("$.payload[0].decision").value("MATCHED"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A merchant's payout accounts are read by merchant ID, which is required")
+    class Accounts {
+        @Test
+        void accountsAreThePayload() throws Exception {
+            when(reports.listAccounts(5L)).thenReturn(List.of(new MerchantPayoutAccountResponse("MOBILE_WALLET",
+                    "600111", "Acme B2C float", "KES", "SAF_KE", "Safaricom", "ACTIVE", "ACTIVE")));
+
+            mvc.perform(get("/ops/payouts/accounts").param("merchantId", "5"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload[0].identifier").value("600111"))
+                    .andExpect(jsonPath("$.payload[0].providerCode").value("SAF_KE"));
+        }
+
+        @Test
+        void refusesARequestWithoutMerchantId() throws Exception {
+            mvc.perform(get("/ops/payouts/accounts")).andExpect(status().isBadRequest());
         }
     }
 }

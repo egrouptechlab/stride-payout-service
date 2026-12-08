@@ -1,11 +1,15 @@
 package com.stride.platform.service;
 
 import com.stride.payout.dto.PayoutAttemptResponse;
+import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
+import com.stride.payout.service.PayoutLookupService;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.repository.PayoutReportRepository;
@@ -27,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  * already joined into each row. Not merchant-scoped: unlike the merchant self-service list, this
  * route takes {@code merchantId} as a real filter field, and a single payout, its attempts, and
  * its callbacks are each read by public ID alone - with no merchant-ownership check to apply.
+ * A merchant's payout accounts are read by the merchant's ID, for the same reason.
  */
 @Service
 @RequiredArgsConstructor
@@ -34,6 +39,8 @@ public class PayoutReportService {
     private final PayoutReportRepository payouts;
     private final PayoutAttemptRepository attemptRepository;
     private final ProviderPayoutCallbackRepository callbackRepository;
+    private final PayoutChargeRepository chargeRepository;
+    private final PayoutLookupService lookups;
 
     /**
      * A date-only bound is converted to a start/end-of-day {@code LocalDateTime} before it can
@@ -76,6 +83,16 @@ public class PayoutReportService {
         return callbackRepository.findByPayoutIdOrderByIdAsc(resolvePayout(publicId).getId()).stream()
                 .map(this::buildCallbackResponse)
                 .toList();
+    }
+
+    /** Lists a payout's applied charge lines, cross-merchant by public ID. */
+    public List<PayoutChargeResponse> listCharges(UUID publicId) {
+        return chargeRepository.findChargeResponsesByPayoutId(resolvePayout(publicId).getId());
+    }
+
+    /** Lists a merchant's assigned payout sources by merchant ID; 404 if no such merchant exists. */
+    public List<MerchantPayoutAccountResponse> listAccounts(Long merchantId) {
+        return lookups.listAccountsByMerchantId(merchantId);
     }
 
     /** No merchant-ownership check: this route is cross-merchant by design. */
