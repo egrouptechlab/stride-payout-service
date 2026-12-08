@@ -435,7 +435,7 @@ class PayoutDispatchServiceTest {
         void pricesANewRequestAtZeroChargesWithoutConsultingTheFeeResolverWhenChargesAreNotApplied() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setAccountReference("SKE52PAWR9");
 
             ChargeCalculationResult result = service().quote(event);
@@ -477,7 +477,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWithNoRecipientAgainstTheOriginalTransaction() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setRecipientIdentifier(null);
             event.setAccountReference("SKE52PAWR9");
 
@@ -493,7 +493,7 @@ class PayoutDispatchServiceTest {
         void createPersistsAReversalWhoseResolvedChargesMatchItsOwnZeroQuote() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
             event.setAccountReference("SKE52PAWR9");
             event.setQuotedCustomerCharges(BigDecimal.ZERO);
             event.setQuotedMerchantCharges(BigDecimal.ZERO);
@@ -504,14 +504,14 @@ class PayoutDispatchServiceTest {
     }
 
     @Nested
-    @DisplayName("A new request is priced only when applyCharges is true, whatever its type")
+    @DisplayName("A new request is priced only when applySystemCharges is true, whatever its type")
     class Pricing {
         @Test
-        void chargesNotAppliedPricesNothing() {
+        void systemChargesOffPricesNoChargeTypes() {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
             event.setAccountReference("SKE52PAWR9");
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
 
             ChargeCalculationResult result = service().quote(event);
 
@@ -525,7 +525,7 @@ class PayoutDispatchServiceTest {
             prepareNewRequest();
             event.setType(PayoutType.REVERSAL);
             event.setAccountReference("SKE52PAWR9");
-            event.setApplyCharges(true);
+            event.setApplySystemCharges(true);
 
             service().quote(event);
 
@@ -535,7 +535,7 @@ class PayoutDispatchServiceTest {
         @Test
         void chargesNotAppliedOnAPayoutTypeAlsoPricesNothing() {
             prepareNewRequest();
-            event.setApplyCharges(false);
+            event.setApplySystemCharges(false);
 
             service().quote(event);
 

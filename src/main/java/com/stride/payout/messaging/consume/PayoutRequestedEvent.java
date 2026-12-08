@@ -33,8 +33,10 @@ public class PayoutRequestedEvent {
     private BigDecimal quotedMerchantCharges;
     private String channel = "SYSTEM";
     private PayoutType type = PayoutType.PAYOUT;
-    /** Whether the payout is priced; {@code false} is Finance asking for no charges. */
-    private boolean applyCharges = true;
+    /** {@code false} is Finance asking for no system charges (every charge type except the provider category). */
+    private boolean applySystemCharges = true;
+    /** {@code false} is Finance asking for no provider tariff line. */
+    private boolean applyProviderCharges = true;
 
     @Override public String toString() {
         return "PayoutRequestedEvent[merchantId=" + merchantId + ", originReference=" + originReference

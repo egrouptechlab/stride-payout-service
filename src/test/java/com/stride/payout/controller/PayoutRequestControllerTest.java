@@ -33,6 +33,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
@@ -189,7 +190,7 @@ class PayoutRequestControllerTest {
         @Test
         void quoteIsCalledWithNoOrganisation() throws Exception {
             CreatePayoutRequest request = quotedRequest();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(false);
             request.setServiceCode(null);
 
             mvc().perform(post("/payout/quote").principal(finance)
@@ -202,7 +203,7 @@ class PayoutRequestControllerTest {
         @Test
         void createIsCalledWithNoOrganisation() throws Exception {
             CreatePayoutRequest request = quotedRequest();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(false);
             request.setServiceCode(null);
             when(service.create(eq(null), any())).thenReturn(
                     new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING));
@@ -223,18 +224,20 @@ class PayoutRequestControllerTest {
     }
 
     @Nested
-    @DisplayName("A merchant caller must name its service code while charges are applied; only a system payout may leave it out")
+    @DisplayName("A merchant caller's missing service code is refused by the service, which knows whether the caller is a merchant")
     class MerchantCaller {
         @Test
-        void aMissingServiceCodeIsABadRequestWhileChargesAreApplied() throws Exception {
+        void aMissingServiceCodeIsLeftToTheServiceToRefuse() throws Exception {
             CreatePayoutRequest request = quotedRequest();
             request.setServiceCode(null);
+            when(service.quote(eq(12L), any())).thenThrow(
+                    new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is required"));
 
             mvc().perform(post("/payout/quote").principal(authentication(12L))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
-            verifyNoInteractions(service);
+            verify(service).quote(eq(12L), any());
         }
     }
 }

@@ -194,14 +194,14 @@ public class PayoutDispatchService {
 
     /** Resolves and validates the charges for a request not yet saved. */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
-        ChargeCalculationResult chargeResult = event.isApplyCharges()
+        ChargeCalculationResult chargeResult = event.isApplySystemCharges()
                 ? resolveCharges(event, route)
                 : zeroCharges();
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
     }
 
-    /** applyCharges false: Finance asked for no charges, so the fee resolver is never consulted. */
+    /** applySystemCharges false: Finance asked for no system charges, so the fee resolver is never consulted. */
     private ChargeCalculationResult zeroCharges() {
         return ChargeCalculationResult.builder()
                 .customerCharges(BigDecimal.ZERO)

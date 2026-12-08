@@ -48,21 +48,21 @@ public class CreatePayoutRequest {
     private BigDecimal quotedMerchantCharges;
     private PayoutType type;
     /**
-     * Finance's instruction on pricing: {@code false} means no charges are applied to this payout.
-     * Absent means {@code true}, so a caller that never sends it is priced as before.
+     * Finance's instruction: {@code false} prices none of the {@code charge_type} charges except the
+     * provider category. Absent means {@code true}.
      */
-    private Boolean applyCharges;
+    private Boolean applySystemCharges;
+    /** Finance's instruction: {@code false} leaves out the provider tariff line. Absent means {@code true}. */
+    private Boolean applyProviderCharges;
 
     @JsonIgnore
-    public boolean isChargesApplied() {
-        return !Boolean.FALSE.equals(applyCharges);
+    public boolean isSystemChargesApplied() {
+        return !Boolean.FALSE.equals(applySystemCharges);
     }
 
-    /** A system payout (charges not applied) is resolved to the system service, so names none. */
     @JsonIgnore
-    @AssertTrue(message = "serviceCode is required")
-    public boolean isServiceCodeGivenUnlessSystem() {
-        return !isChargesApplied() || (serviceCode != null && !serviceCode.isBlank());
+    public boolean isProviderChargesApplied() {
+        return !Boolean.FALSE.equals(applyProviderCharges);
     }
 
     @JsonIgnore

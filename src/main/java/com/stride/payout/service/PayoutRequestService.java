@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.SYSTEM_SERVICE_CODE;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_REFUND_SERVICE_CODE;
+import static com.stride.payout.constants.PayoutConstants.SYSTEM_REVERSAL_SERVICE_CODE;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
@@ -171,29 +172,24 @@ public class PayoutRequestService {
     }
 
     /**
-     * A request with charges applied belongs to the merchant of the caller's organisation. One
-     * without ({@code applyCharges} false) is a system payout from Finance: it carries no
-     * organisation, is sent as the system merchant, and uses that merchant's reversal service.
+     * A request carrying a merchant organisation belongs to that merchant and must name a service.
+     * One without (Finance's token only) belongs to the system merchant, whose service is found by
+     * the request's type: REFUND uses the refund service, anything else the reversal service.
      */
     private Merchant resolveCaller(Long organisationId, CreatePayoutRequest request) {
-        if (request.isChargesApplied()) {
-            if (organisationId == null) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "merchant organisation claim required");
+        if (organisationId != null) {
+            if (request.getServiceCode() == null || request.getServiceCode().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is required");
             }
             return resolveMerchant(organisationId, request);
-        }
-        if (organisationId != null) {
-            log.warn("[Payout][ChargesNotApplied] Request refused before anything was saved; applyCharges false "
-                    + "is only for system payouts. organisationId={}, merchantTransactionId={}",
-                    organisationId, request.getMerchantTransactionId());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "applyCharges false is only for system payouts");
         }
         Merchant systemMerchant = merchants.findBySystemTrue().orElseThrow(() -> {
             log.error("[Payout][NoSystemMerchant] System payout refused before anything was saved; no merchant "
                     + "is flagged is_system. merchantTransactionId={}", request.getMerchantTransactionId());
             return new ResponseStatusException(HttpStatus.CONFLICT, "system merchant not configured");
         });
-        request.setServiceCode(SYSTEM_SERVICE_CODE);
+        request.setServiceCode(request.getType() == PayoutType.REFUND
+                ? SYSTEM_REFUND_SERVICE_CODE : SYSTEM_REVERSAL_SERVICE_CODE);
         return systemMerchant;
     }
 
@@ -263,7 +259,8 @@ public class PayoutRequestService {
         event.setQuotedMerchantCharges(request.getQuotedMerchantCharges());
         event.setChannel("API");
         event.setType(request.getType() == null ? PayoutType.PAYOUT : request.getType());
-        event.setApplyCharges(request.isChargesApplied());
+        event.setApplySystemCharges(request.isSystemChargesApplied());
+        event.setApplyProviderCharges(request.isProviderChargesApplied());
         return event;
     }
 

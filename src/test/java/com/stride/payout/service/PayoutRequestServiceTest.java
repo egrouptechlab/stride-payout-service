@@ -251,7 +251,7 @@ class PayoutRequestServiceTest {
     }
 
     @Nested
-    @DisplayName("A payout sent with applyCharges false resolves against the system merchant's REVERSAL service; one with charges applied needs a merchant organisation")
+    @DisplayName("A request with no merchant headers belongs to the system merchant, found by type; one with merchant headers needs a service code")
     class SystemPayouts {
         private final Merchant systemMerchant = new Merchant();
         private final MerchantService reversalService = new MerchantService();
@@ -271,10 +271,11 @@ class PayoutRequestServiceTest {
         }
 
         @Test
-        void chargesNotAppliedWithoutAnOrganisationUsesTheSystemMerchantsReversalService() {
+        void noMerchantHeadersResolvesTheSystemMerchantWhateverTheFlags() {
             systemMerchantReady();
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(true);
+            request.setType(PayoutType.REVERSAL);
             request.setServiceCode(null);
 
             var result = service.quote(null, request);
@@ -286,10 +287,26 @@ class PayoutRequestServiceTest {
         }
 
         @Test
+        void aSystemRefundUsesTheSystemRefundService() {
+            systemMerchantReady();
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            when(services.findByMerchantIdAndServiceCode(9L, "REFUND")).thenReturn(Optional.of(refundService));
+            CreatePayoutRequest request = request();
+            request.setType(PayoutType.REFUND);
+            request.setServiceCode(null);
+
+            var result = service.quote(null, request);
+
+            verify(services).findByMerchantIdAndServiceCode(9L, "REFUND");
+            assertThat(result.getMerchantServiceId()).isEqualTo(10L);
+        }
+
+        @Test
         void aSystemQuoteReportsTheSystemMerchantsOrganisation() {
             systemMerchantReady();
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setType(PayoutType.REVERSAL);
             request.setServiceCode(null);
 
             var result = service.quote(null, request);
@@ -298,37 +315,41 @@ class PayoutRequestServiceTest {
         }
 
         @Test
-        void chargesNotAppliedWithAMerchantOrganisationIsRefused() {
+        void merchantHeadersWithSystemChargesOffAreAllowed() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
+            request.setApplySystemCharges(false);
 
-            assertThatThrownBy(() -> service.create(42L, request))
+            service.quote(12L, request);
+
+            verify(merchants).findByOrganisationId(12L);
+            verify(merchants, org.mockito.Mockito.never()).findBySystemTrue();
+        }
+
+        @Test
+        void aMerchantRequestStillNeedsAServiceCode() {
+            CreatePayoutRequest request = request();
+            request.setServiceCode(null);
+
+            assertThatThrownBy(() -> service.create(12L, request))
                     .isInstanceOf(ResponseStatusException.class)
-                    .hasMessageContaining("applyCharges false is only for system payouts")
+                    .hasMessageContaining("serviceCode is required")
                     .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
             verifyNoInteractions(dispatch);
         }
 
         @Test
-        void chargesNotAppliedWithNoSystemMerchantIs409() {
+        void noSystemMerchantIs409() {
             when(merchants.findBySystemTrue()).thenReturn(Optional.empty());
             CreatePayoutRequest request = request();
-            request.setApplyCharges(false);
 
             assertThatThrownBy(() -> service.quote(null, request))
                     .isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("system merchant not configured")
                     .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
-        }
-
-        @Test
-        void chargesAppliedWithoutAnOrganisationIs403() {
-            CreatePayoutRequest request = request();
-            request.setApplyCharges(null);
-
-            assertThatThrownBy(() -> service.quote(null, request))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .extracting("statusCode").isEqualTo(HttpStatus.FORBIDDEN);
         }
 
         @Test
