@@ -11,10 +11,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Ops-only cross-merchant payout report and single-payout detail, authenticated the same way dashboard configuration is
+ * Ops-only cross-merchant payout report, single-payout detail and a merchant's payout accounts, authenticated the same way dashboard configuration is
  * (see {@code SecurityConfig.DASHBOARD_PATHS}) rather than through the merchant proxy claim.
  */
 @RestController
@@ -28,6 +29,12 @@ public class PayoutReportController {
         return ok(reports.list(filters));
     }
 
+    /** A literal path, so it is matched before {@code /{publicId}}. */
+    @GetMapping("/accounts")
+    public ResponseEntity<ResponseDto> listAccounts(@RequestParam Long merchantId) {
+        return ok(reports.listAccounts(merchantId));
+    }
+
     @GetMapping("/{publicId}")
     public ResponseEntity<ResponseDto> get(@PathVariable UUID publicId) {
         return ok(reports.get(publicId));
@@ -36,6 +43,11 @@ public class PayoutReportController {
     @GetMapping("/{publicId}/attempts")
     public ResponseEntity<ResponseDto> listAttempts(@PathVariable UUID publicId) {
         return ok(reports.listAttempts(publicId));
+    }
+
+    @GetMapping("/{publicId}/charges")
+    public ResponseEntity<ResponseDto> listCharges(@PathVariable UUID publicId) {
+        return ok(reports.listCharges(publicId));
     }
 
     @GetMapping("/{publicId}/callbacks")

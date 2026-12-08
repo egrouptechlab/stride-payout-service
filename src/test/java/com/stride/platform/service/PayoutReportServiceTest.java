@@ -6,18 +6,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.dto.MerchantPayoutAccountResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
+import com.stride.payout.dto.PayoutChargeResponse;
+import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.PayoutAttemptRepository;
+import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.ProviderPayoutCallbackRepository;
+import com.stride.payout.service.PayoutLookupService;
 import com.stride.platform.dto.PayoutReportFilterDto;
 import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.repository.PayoutReportRepository;
 import com.stride.shared.dto.PageResponse;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,8 +45,12 @@ class PayoutReportServiceTest {
 
     private final ProviderPayoutCallbackRepository callbackRepository = mock(ProviderPayoutCallbackRepository.class);
 
+    private final PayoutChargeRepository chargeRepository = mock(PayoutChargeRepository.class);
+
+    private final PayoutLookupService lookups = mock(PayoutLookupService.class);
+
     private final PayoutReportService service =
-            new PayoutReportService(payouts, attemptRepository, callbackRepository);
+            new PayoutReportService(payouts, attemptRepository, callbackRepository, chargeRepository, lookups);
 
     private static PayoutReportRowDto row() {
         return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",
@@ -222,6 +232,46 @@ class PayoutReportServiceTest {
                 assertThat(c.getReasonCode()).isEqualTo("OK");
                 assertThat(c.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 11, 20, 10, 0));
             });
+        }
+    }
+
+    @Nested
+    @DisplayName("A payout's charges are read cross-merchant by public ID, or 404 if no such payout exists")
+    class Charges {
+        @Test
+        void rejectsAnUnknownPublicId() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listCharges(publicId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
+        void returnsThePayoutsChargeLines() {
+            UUID publicId = UUID.randomUUID();
+            Payout payout = new Payout();
+            payout.setId(9L);
+            payout.setPublicId(publicId);
+            PayoutChargeResponse charge = new PayoutChargeResponse("TRANSFER_FEE", "Transfer fee",
+                    new BigDecimal("100.00"), new BigDecimal("5.00"), PaidBy.MERCHANT, "4010");
+            when(payouts.findByPublicId(publicId)).thenReturn(Optional.of(payout));
+            when(chargeRepository.findChargeResponsesByPayoutId(9L)).thenReturn(List.of(charge));
+
+            assertThat(service.listCharges(publicId)).containsExactly(charge);
+        }
+    }
+
+    @Nested
+    @DisplayName("A merchant's payout accounts are read by merchant ID, not an organisation claim")
+    class Accounts {
+        @Test
+        void readsTheAccountsByMerchantId() {
+            MerchantPayoutAccountResponse account = new MerchantPayoutAccountResponse("MOBILE_WALLET", "600111",
+                    "Acme B2C float", "KES", "SAF_KE", "Safaricom", "ACTIVE", "ACTIVE");
+            when(lookups.listAccountsByMerchantId(5L)).thenReturn(List.of(account));
+
+            assertThat(service.listAccounts(5L)).containsExactly(account);
         }
     }
 }

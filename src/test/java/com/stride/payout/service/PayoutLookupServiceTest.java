@@ -428,6 +428,29 @@ class PayoutLookupServiceTest {
     }
 
     @Nested
+    @DisplayName("Ops reads a merchant's payout accounts by merchant ID, or 404 for an unknown merchant")
+    class AccountsByMerchantId {
+        @Test
+        void readsTheMerchantById() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findById(5L)).thenReturn(Optional.of(merchant));
+            when(assignmentRepository.findByMerchantId(5L)).thenReturn(List.of());
+
+            assertThat(service.listAccountsByMerchantId(5L)).isEmpty();
+            verify(merchants, never()).findByOrganisationId(any());
+        }
+
+        @Test
+        void rejectsAnUnknownMerchant() {
+            when(merchants.findById(404L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listAccountsByMerchantId(404L))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+    }
+
+    @Nested
     @DisplayName("A payout's provider callbacks are listed only for its owner, empty before any arrive, with their fields mapped")
     class Callbacks {
         @Test

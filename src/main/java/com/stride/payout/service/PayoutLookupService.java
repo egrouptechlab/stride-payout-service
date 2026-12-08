@@ -134,7 +134,19 @@ public class PayoutLookupService {
      * on the merchant's assignments rather than queried per assignment.
      */
     public List<MerchantPayoutAccountResponse> listAccounts(Long organisationId) {
-        Merchant merchant = resolveMerchant(organisationId);
+        return accountsOf(resolveMerchant(organisationId));
+    }
+
+    /**
+     * The same accounts for ops, chosen by the merchant's own ID rather than the caller's
+     * organisation claim; 404 if no such merchant exists.
+     */
+    public List<MerchantPayoutAccountResponse> listAccountsByMerchantId(Long merchantId) {
+        return accountsOf(merchants.findById(merchantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "merchant not found")));
+    }
+
+    private List<MerchantPayoutAccountResponse> accountsOf(Merchant merchant) {
         List<MerchantPayoutAccount> assignments = assignmentRepository.findByMerchantId(merchant.getId());
         List<Long> accountIds = assignments.stream().map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
         Map<Long, PayoutAccount> accountsById = payoutAccountRepository.findAllById(accountIds).stream()
