@@ -71,9 +71,9 @@ public networks until a check is added.
 
 ## I&M Bank
 
-The I&M folder submits all five payout types and sends callbacks. Set `imPayoutAccountId` to the
-`IM_KE` payout account and `imCallbackSecret` to `IMBANK_CALLBACK_SECRET`; keep the secret out of
-Git. `PUT` or `POST /callbacks/imbank/{payoutAccountId}/{secret}` is authenticated by that secret.
+The I&M folder submits all five payout types and sends callbacks. Callbacks go to `PUT` or `POST
+/callbacks/imke/payment/confirmation` and are matched by `bankReferenceId`; a reference no payout
+carries gets `404`.
 
 The folder's pre-request script quotes each payout request before it is sent: it sets a fresh
 `imTransactionId` and `imRequestPayoutId`, calls `/payout/quote` with the same body and headers,

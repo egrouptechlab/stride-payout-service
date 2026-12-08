@@ -87,7 +87,6 @@ services:
       IMBANK_CONSUMER_KEY: ${IMBANK_CONSUMER_KEY:-}
       IMBANK_CONSUMER_SECRET: ${IMBANK_CONSUMER_SECRET:-}
       IMBANK_PUBLIC_KEY: ${IMBANK_PUBLIC_KEY:-}
-      IMBANK_CALLBACK_SECRET: ${IMBANK_CALLBACK_SECRET:-}
     # Lets the container reach other stride-* services by their own host-published ports, now that
     # each service has its own network instead of sharing nginx-proxy-manager's.
     extra_hosts:

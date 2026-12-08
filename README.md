@@ -91,8 +91,9 @@ separate path from the B2C callback above, reusing the same result envelope shap
 Payout accounts whose provider is `IM_KE` are paid through the I&M Payment Gateway. `method` selects
 the destination: `mpesa` (phone), `mpesa_till`, `mpesa_paybill` (with `accountReference`),
 `im_account` (with `recipientName`) or `pesalink` (with `recipientName` and `bankCode`, below
-1,000,000). Results arrive at `/callbacks/imbank/{payoutAccountId}/{secret}`; the secret is the only
-authentication, so keep it long, random and out of logs, including proxy access logs.
+1,000,000). Results arrive at `/callbacks/imke/payment/confirmation` and are matched to a payout by the
+`bankReferenceId` in the body. Like the Daraja callback, the application doesn't authenticate it,
+so restrict who can reach it at the network.
 
 Configure `app.providers.im-ke` through the `IMBANK_*` variables in the `.env.example` templates
 (local profile only — development and production hardcode `app.providers.im-ke.enabled` directly
@@ -146,8 +147,8 @@ Secrets per environment: `CONFIG_SERVER_USER`, `CONFIG_SERVER_PASSWORD`, `SPRING
 `SPRING_DATASOURCE_PASSWORD`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST`,
 `DASHBOARD_API_KEY` (required); `AUTH_SIGNED_CLAIMS_PUBLIC_KEY`,
 `DARAJA_B2C_CONSUMER_KEY`, `DARAJA_B2C_CONSUMER_SECRET`, `DARAJA_B2C_INITIATOR_NAME`,
-`DARAJA_B2C_SECURITY_CREDENTIAL`, `IMBANK_CONSUMER_KEY`, `IMBANK_CONSUMER_SECRET`, `IMBANK_PUBLIC_KEY`,
-`IMBANK_CALLBACK_SECRET` (optional while the provider is off). Deploy plumbing: `DOCKER_USERNAME`,
+`DARAJA_B2C_SECURITY_CREDENTIAL`, `IMBANK_CONSUMER_KEY`, `IMBANK_CONSUMER_SECRET`, `IMBANK_PUBLIC_KEY`
+(optional while the provider is off). Deploy plumbing: `DOCKER_USERNAME`,
 `DOCKER_TOKEN`, `PORTAINER_URL_<ENV>`, `PORTAINER_API_TOKEN_<ENV>`. The `PORTAINER_WEBHOOK_*` secrets
 are no longer used.
 

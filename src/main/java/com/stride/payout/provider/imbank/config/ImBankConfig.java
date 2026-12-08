@@ -13,8 +13,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * I&M gateway settings under app.providers.im-ke, with account entries resolved by source account
- * number. Disabling stops every send; configured accounts still accept callbacks and replays of
- * payouts already submitted.
+ * number. Disabling stops every send; callbacks and replays of payouts already submitted are still
+ * accepted.
  * An enabled configuration is validated at startup.
  */
 @Configuration
@@ -22,7 +22,6 @@ import org.springframework.context.annotation.Configuration;
 @Setter
 @ConfigurationProperties(prefix = "app.providers.im-ke")
 public class ImBankConfig {
-    public static final int MIN_SECRET_LENGTH = 32;
     private boolean enabled;
     private String baseUrl = "";
     private String tokenPath = "/KEOAuthTokenService/1.0/GetToken";
@@ -55,9 +54,7 @@ public class ImBankConfig {
     private boolean hasCompleteAccountSettings(ImBankAccountSettings account) {
         return !isBlank(account.getAccountNumber()) && !isBlank(account.getConsumerKey())
                 && !isBlank(account.getConsumerSecret()) && !isBlank(account.getChannelId())
-                && !isBlank(account.getPublicKey()) && !isBlank(account.getSenderName())
-                && !isBlank(account.getCallbackSecret())
-                && account.getCallbackSecret().length() >= MIN_SECRET_LENGTH;
+                && !isBlank(account.getPublicKey()) && !isBlank(account.getSenderName());
     }
 
     private boolean isBlank(String value) { return value == null || value.isBlank(); }

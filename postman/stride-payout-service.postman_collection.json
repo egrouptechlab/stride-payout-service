@@ -1897,15 +1897,15 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/{{imCallbackSecret}}",
+              "raw": "{{baseUrl}}/callbacks/imke/payment/confirmation",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "callbacks",
-                "imbank",
-                "{{imPayoutAccountId}}",
-                "{{imCallbackSecret}}"
+                "imke",
+                "payment",
+                "confirmation"
               ]
             },
             "body": {
@@ -1943,15 +1943,15 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/{{imCallbackSecret}}",
+              "raw": "{{baseUrl}}/callbacks/imke/payment/confirmation",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "callbacks",
-                "imbank",
-                "{{imPayoutAccountId}}",
-                "{{imCallbackSecret}}"
+                "imke",
+                "payment",
+                "confirmation"
               ]
             },
             "body": {
@@ -1966,7 +1966,7 @@
           }
         },
         {
-          "name": "Callback wrong secret",
+          "name": "Callback unknown reference",
           "event": [
             {
               "listen": "test",
@@ -1988,20 +1988,20 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/callbacks/imbank/{{imPayoutAccountId}}/wrong",
+              "raw": "{{baseUrl}}/callbacks/imke/payment/confirmation",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "callbacks",
-                "imbank",
-                "{{imPayoutAccountId}}",
-                "wrong"
+                "imke",
+                "payment",
+                "confirmation"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"bankReferenceId\": \"{{imReference}}\",\n  \"bankStatus\": \"PROCESSED\",\n  \"additions\": { \"transactionID\": \"FT{{imReference}}\", \"beneficiaryName\": \"JANE DOE\" }\n}",
+              "raw": "{\n  \"bankReferenceId\": \"000000000000\",\n  \"bankStatus\": \"PROCESSED\",\n  \"additions\": { \"transactionID\": \"FT000000000000\", \"beneficiaryName\": \"JANE DOE\" }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3775,10 +3775,6 @@
     },
     {
       "key": "imPayoutAccountIdentifier",
-      "value": ""
-    },
-    {
-      "key": "imCallbackSecret",
       "value": ""
     },
     {

@@ -27,7 +27,7 @@ public class SecurityConfig {
      */
     static final String[] UNAUTHENTICATED_PATHS = {
             "/actuator/health", "/actuator/info", "/actuator/metrics", "/actuator/prometheus",
-            "/callbacks/safke/b2c/**", "/callbacks/safke/reversal/**", "/callbacks/imbank/**"
+            "/callbacks/safke/b2c/**", "/callbacks/safke/reversal/**", "/callbacks/imke/payment/**"
     };
 
     /**

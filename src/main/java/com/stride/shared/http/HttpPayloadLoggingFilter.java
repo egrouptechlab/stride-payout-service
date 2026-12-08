@@ -33,9 +33,8 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
  * up to three lines, deferred until after the handler chain completes so a {@code payoutId}
  * resolved deep in the call (see {@link LogContext}) is already in MDC when they are written.
  * Each line names the operation from {@link #OPERATIONS} (keyed by the matched route
- * <strong>pattern</strong>, e.g. {@code /callbacks/imbank/{payoutAccountId}/{secret}} — never the
- * resolved path, which for that route contains the callback secret) or, for another route, the
- * handling controller method.
+ * <strong>pattern</strong>, e.g. {@code /callbacks/imke/payment/confirmation}, never the resolved
+ * path) or, for another route, the handling controller method.
  * <ul>
  *   <li>{@code [HTTP][Inbound][Request]}: method, matched route pattern and the request payload,
  *       logged before the response so a request that never gets a response is still visible;</li>
@@ -73,8 +72,8 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
     private static final Map<String, String> OPERATIONS = Map.of(
             "POST /payout", "payout request",
             "POST /payout/quote", "payout quote",
-            "PUT /callbacks/imbank/{payoutAccountId}/{secret}", "I&M callback",
-            "POST /callbacks/imbank/{payoutAccountId}/{secret}", "I&M callback",
+            "PUT /callbacks/imke/payment/confirmation", "I&M callback",
+            "POST /callbacks/imke/payment/confirmation", "I&M callback",
             "POST /callbacks/safke/b2c/confirmation", "Daraja B2C callback");
 
     @Value("${app.http-logging.success-response-bodies:false}")

@@ -62,7 +62,6 @@ app:
           channel-id: ${IMBANK_CHANNEL_ID:}
           public-key: ${IMBANK_PUBLIC_KEY:}
           sender-name: ${IMBANK_SOURCE_NAME:Stride}
-          callback-secret: ${IMBANK_CALLBACK_SECRET:}
           reference-offset: ${IMBANK_REFERENCE_OFFSET:0}
   # Merchant notification on a successful payout, sent to the shared communication queue below.
   payout-notification:
