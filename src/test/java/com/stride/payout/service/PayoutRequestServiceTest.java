@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class PayoutRequestServiceTest {
@@ -54,7 +56,7 @@ class PayoutRequestServiceTest {
 
     /** Merchant 5 is assigned account 1 (identifier 600111) and account 3 (identifier 700333). */
     private void enabledWithTwoAssignedAccounts(String firstIdentifier, String secondIdentifier) {
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+        ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
         Merchant merchant = new Merchant();
         merchant.setId(5L);
         MerchantService merchantService = new MerchantService();
@@ -111,7 +113,7 @@ class PayoutRequestServiceTest {
     class Create {
         @Test
         void createsApiRequestForClaimedMerchant() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -146,7 +148,7 @@ class PayoutRequestServiceTest {
 
         @Test
         void createsRequestWithExplicitRefundType() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -173,7 +175,7 @@ class PayoutRequestServiceTest {
 
         @Test
         void rejectsUnknownOrganisationBeforeDispatch() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             assertThatThrownBy(() -> service.create(12L, request())).isInstanceOf(ResponseStatusException.class);
             verifyNoInteractions(dispatch);
         }
@@ -198,7 +200,7 @@ class PayoutRequestServiceTest {
     class MerchantEntryPoints {
         @Test
         void quoteForMerchantPricesWithoutAnOrganisationId() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             MerchantService merchantService = new MerchantService();
@@ -223,7 +225,7 @@ class PayoutRequestServiceTest {
     class Quote {
         @Test
         void quoteReturnsTheIdsAndTotalsFinanceHolds() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             Merchant merchant = new Merchant();
             merchant.setId(5L);
             merchant.setOrganisationId(12L);
@@ -276,7 +278,7 @@ class PayoutRequestServiceTest {
         private final MerchantService reversalService = new MerchantService();
 
         private void systemMerchantReady() {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             systemMerchant.setId(9L);
             systemMerchant.setOrganisationId(77L);
             reversalService.setId(8L);
@@ -302,7 +304,7 @@ class PayoutRequestServiceTest {
             verify(services).findByMerchantIdAndServiceCode(9L, "REVERSAL");
             assertThat(result.getMerchantId()).isEqualTo(9L);
             assertThat(result.getMerchantServiceId()).isEqualTo(8L);
-            verify(merchants, org.mockito.Mockito.never()).findByOrganisationId(any());
+            verify(merchants, never()).findByOrganisationId(any());
         }
 
         @Test
@@ -345,7 +347,7 @@ class PayoutRequestServiceTest {
             service.quote(12L, request);
 
             verify(merchants).findByOrganisationId(12L);
-            verify(merchants, org.mockito.Mockito.never()).findBySystemTrue();
+            verify(merchants, never()).findBySystemTrue();
         }
 
         @Test
@@ -392,7 +394,7 @@ class PayoutRequestServiceTest {
         private final Merchant systemMerchant = new Merchant();
 
         private void systemMerchantWith(MerchantPayoutAccount... systemAssignments) {
-            org.springframework.test.util.ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
             systemMerchant.setId(9L);
             systemMerchant.setSystem(true);
             MerchantService refundService = new MerchantService();
@@ -457,7 +459,57 @@ class PayoutRequestServiceTest {
                     .hasMessageContaining("system refund account not configured")
                     .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
             verifyNoInteractions(dispatch);
-            verify(payouts, org.mockito.Mockito.never()).save(any());
+            verify(payouts, never()).save(any());
+        }
+
+        @Test
+        void aSystemMerchantWithNoAssignmentsIs409() {
+            systemMerchantWith();
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void anInactiveAssignmentToAnActiveB2cAccountIsNotPicked() {
+            MerchantPayoutAccount inactive = activeAssignment(1L);
+            inactive.setStatus("INACTIVE");
+            systemMerchantWith(inactive);
+            when(accounts.findAllById(List.of())).thenReturn(List.of());
+
+            assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("system refund account not configured")
+                    .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
+            verifyNoInteractions(dispatch);
+        }
+
+        @Test
+        void aReplayOfASavedSystemRefundKeepsTheStoredAccountEvenIfAssignmentsNowGive409() {
+            systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
+            when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+            Payout stored = new Payout();
+            stored.setPublicId(UUID.randomUUID());
+            stored.setStatus(PayoutStatus.SUBMITTED);
+            stored.setMerchantServiceId(10L);
+            stored.setPayoutAccountId(5L);
+            MerchantService refundService = new MerchantService();
+            refundService.setId(10L);
+            refundService.setServiceCode("REFUND");
+            when(services.findById(10L)).thenReturn(Optional.of(refundService));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(9L, "merchant-1"))
+                    .thenReturn(Optional.of(stored));
+
+            service.create(null, refundWithNoIdentifier());
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().getPayoutAccountId()).isEqualTo(5L);
+            assertThat(captured.getValue().getMerchantServiceId()).isEqualTo(10L);
         }
 
         @Test

@@ -88,14 +88,17 @@ public class PayoutRequestService {
      * rows are read by the IDs stored on the payout, never re-resolved from current assignments,
      * so the replay's fingerprint matches after configuration has changed. A request naming a
      * different service or account is not this payout's replay: it takes the new-request path,
-     * where the pre-checks or the fingerprint refuse it exactly as before.
+     * where the pre-checks or the fingerprint refuse it exactly as before. A system refund names
+     * no account, so its replay always keeps the stored one: re-resolving the system merchant's
+     * single B2C account could refuse a payout already in flight after the assignment changed.
      */
     private Optional<PayoutRequestedEvent> buildReplayEvent(Merchant merchant, Payout stored, CreatePayoutRequest request) {
         boolean sameService = services.findById(stored.getMerchantServiceId())
                 .map(MerchantService::getServiceCode)
                 .filter(code -> code.equals(request.getServiceCode()))
                 .isPresent();
-        boolean sameAccount = request.getPayoutAccountIdentifier() != null
+        boolean sameAccount = isSystemRefundWithoutAccount(merchant, request)
+                || request.getPayoutAccountIdentifier() != null
                 && accounts.findById(stored.getPayoutAccountId())
                         .map(PayoutAccount::getIdentifier)
                         .filter(identifier -> identifier.equals(request.getPayoutAccountIdentifier().strip()))
@@ -107,6 +110,11 @@ public class PayoutRequestService {
             return Optional.empty();
         }
         return Optional.of(toEvent(merchant, stored.getMerchantServiceId(), stored.getPayoutAccountId(), request));
+    }
+
+    private boolean isSystemRefundWithoutAccount(Merchant merchant, CreatePayoutRequest request) {
+        return merchant.isSystem() && request.getType() == PayoutType.REFUND
+                && (request.getPayoutAccountIdentifier() == null || request.getPayoutAccountIdentifier().isBlank());
     }
 
     /**
