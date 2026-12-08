@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.dto.ResolvedCharge;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.exception.PayoutRequestConflictException;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
@@ -19,6 +20,7 @@ import com.stride.payout.util.DigestUtils;
 import com.stride.payout.util.PayoutRequestFingerprint;
 import com.stride.shared.util.LogContext;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,6 +43,7 @@ public class PayoutDispatchService {
     private final PayoutRequestValidator validator;
     private final PayoutEligibilityResolver eligibility;
     private final PayoutChargeResolver charges;
+    private final ProviderTariffResolver tariffs;
     private final PayoutPersistenceService persistence;
     private final PayoutRepository payouts;
     private final PayoutAttemptRepository attempts;
@@ -192,13 +195,39 @@ public class PayoutDispatchService {
         }
     }
 
-    /** Resolves and validates the charges for a request not yet saved. */
+    /**
+     * Resolves and validates the charges for a request not yet saved: the system charges when
+     * {@code applySystemCharges} is on, plus the provider's tariff line when
+     * {@code applyProviderCharges} is on. The two flags are independent.
+     */
     private ChargeCalculationResult priceNewRequest(PayoutRequestedEvent event, PayoutRoute route) {
         ChargeCalculationResult chargeResult = event.isApplySystemCharges()
                 ? resolveCharges(event, route)
                 : zeroCharges();
+        if (event.isApplyProviderCharges()) {
+            chargeResult = addProviderCharge(chargeResult, event, route);
+        }
         requireRecipientAmount(event, chargeResult);
         return chargeResult;
+    }
+
+    private ChargeCalculationResult addProviderCharge(ChargeCalculationResult chargeResult,
+            PayoutRequestedEvent event, PayoutRoute route) {
+        PayoutType type = event.getType() == null ? PayoutType.PAYOUT : event.getType();
+        return tariffs.resolve(route.getProviderCode(), type, event.getAmount())
+                .map(line -> withLine(chargeResult, line))
+                .orElse(chargeResult);
+    }
+
+    /** The provider's fee is always the merchant's, so it only raises {@code merchantCharges}. */
+    private ChargeCalculationResult withLine(ChargeCalculationResult chargeResult, ResolvedCharge line) {
+        List<ResolvedCharge> lines = new ArrayList<>(chargeResult.getResolvedCharges());
+        lines.add(line);
+        return ChargeCalculationResult.builder()
+                .customerCharges(chargeResult.getCustomerCharges())
+                .merchantCharges(chargeResult.getMerchantCharges().add(line.getAmount()))
+                .resolvedCharges(List.copyOf(lines))
+                .build();
     }
 
     /** applySystemCharges false: Finance asked for no system charges, so the fee resolver is never consulted. */

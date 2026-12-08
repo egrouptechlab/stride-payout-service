@@ -251,6 +251,25 @@ class PayoutRequestServiceTest {
     }
 
     @Nested
+    @DisplayName("Both charge flags on the request reach the dispatched event")
+    class ChargeFlags {
+        @Test
+        void toEventCopiesBothFlagsIntoTheEventPassedToDispatch() {
+            enabledWithTwoAssignedAccounts("600111", "700333");
+            CreatePayoutRequest request = request();
+            request.setApplySystemCharges(false);
+            request.setApplyProviderCharges(false);
+
+            service.create(12L, request);
+
+            ArgumentCaptor<PayoutRequestedEvent> captured = ArgumentCaptor.forClass(PayoutRequestedEvent.class);
+            verify(dispatch).accept(captured.capture());
+            assertThat(captured.getValue().isApplySystemCharges()).isFalse();
+            assertThat(captured.getValue().isApplyProviderCharges()).isFalse();
+        }
+    }
+
+    @Nested
     @DisplayName("A request with no merchant headers belongs to the system merchant, found by type; one with merchant headers needs a service code")
     class SystemPayouts {
         private final Merchant systemMerchant = new Merchant();
