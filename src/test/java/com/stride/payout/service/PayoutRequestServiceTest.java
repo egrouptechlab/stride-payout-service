@@ -250,6 +250,33 @@ class PayoutRequestServiceTest {
             assertThat(result.getExistingPayoutId()).isNull();
         }
 
+        @Test
+        @DisplayName("names the merchant and the payout account for Finance's reports, the identifier when unnamed")
+        void quoteNamesTheMerchantAndAccount() {
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            merchant.setOrganisationId(12L);
+            merchant.setTradingName("Acme Stores");
+            MerchantService merchantService = new MerchantService();
+            merchantService.setId(7L);
+            PayoutAccount named = account(3L, "700333");
+            named.setName("Acme B2C");
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(services.findByMerchantIdAndServiceCode(5L, "payouts")).thenReturn(Optional.of(merchantService));
+            when(assignments.findByMerchantId(5L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(named));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO).resolvedCharges(List.of()).build());
+
+            when(accounts.findById(3L)).thenReturn(Optional.of(named));
+            var result = service.quote(12L, request());
+            assertThat(result.getMerchantName()).isEqualTo("Acme Stores");
+            assertThat(result.getPayoutAccountName()).isEqualTo("Acme B2C");
+
+            when(accounts.findById(3L)).thenReturn(Optional.of(account(3L, "700333")));
+            assertThat(service.quote(12L, request()).getPayoutAccountName()).isEqualTo("700333");
+        }
     }
 
     @Nested
