@@ -18,4 +18,5 @@ public final class MerchantSettingsDto {
     private Long organisationId;
     private String merchantCode;
     private String industryMcc;
+    private boolean system;
 }

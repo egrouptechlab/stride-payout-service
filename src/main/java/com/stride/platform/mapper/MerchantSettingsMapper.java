@@ -13,6 +13,7 @@ public class MerchantSettingsMapper {
                 .organisationId(merchant.getOrganisationId())
                 .merchantCode(merchant.getMerchantCode())
                 .industryMcc(merchant.getIndustryMcc())
+                .system(merchant.isSystem())
                 .build();
     }
 }
