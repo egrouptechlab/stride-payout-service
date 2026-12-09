@@ -25,6 +25,8 @@ public class DarajaB2cConfig {
     private String baseUrl = "";
     private String oauthPath = "/oauth/v1/generate?grant_type=client_credentials";
     private String b2cPaymentPath = "/mpesa/b2c/v1/paymentrequest";
+    /** Payments from the B2C shortcode to a till or paybill; sent while {@code b2cEnabled} is on. */
+    private String b2bPaymentPath = "/mpesa/b2b/v1/paymentrequest";
     private String reversalPath = "/mpesa/reversal/v1/request";
     private int timeoutMs = 10_000;
     /** Off unless switched on. While off nothing is sent; callbacks are still processed. */

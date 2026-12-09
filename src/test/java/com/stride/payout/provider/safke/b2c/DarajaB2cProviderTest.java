@@ -99,4 +99,25 @@ class DarajaB2cProviderTest {
                 .isInstanceOf(ProviderDisabledException.class);
         verify(reversalPayloads, never()).create(any(), any());
     }
+
+    @Test
+    void sendsATillOrPaybillPaymentThroughB2bNotB2c() {
+        var provider = new DarajaB2cProvider(accounts, payloads, b2cGateway, reversalPayloads,
+                reversalGateway, true, false);
+        PayoutProviderRequest command = reversalCommand();
+        command.setType(PayoutType.PLATFORM_PAYMENT);
+        command.setDestinationType("PAYBILL");
+        command.setRecipientIdentifier("888880");
+        DarajaB2bRequest b2bRequest = new DarajaB2bRequest();
+        when(accounts.resolve("600000")).thenReturn(account);
+        when(payloads.createB2b(command, account)).thenReturn(b2bRequest);
+        when(b2cGateway.submitB2b(b2bRequest, account))
+                .thenReturn(DarajaB2cAck.builder().responseCode("0").conversationId("AG_2").build());
+
+        ProviderDispatchResult outcome = provider.dispatch(command);
+
+        assertThat(outcome).isInstanceOf(AcceptedPayout.class);
+        verify(payloads, never()).create(any(), any());
+        verify(b2cGateway, never()).submit(any(), any());
+    }
 }

@@ -18,7 +18,7 @@ import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Translates a prepared payout into a Safaricom B2C request and classifies the immediate reply.
+ * Translates a prepared payout into a Safaricom B2C request (B2B for a till or paybill) and classifies the immediate reply.
  * ResponseCode 0 means Safaricom queued the request, not that money was delivered; a missing
  * acknowledgement or transport error leaves the outcome uncertain until provider evidence arrives.
  */
@@ -57,6 +57,10 @@ public class DarajaB2cProvider implements PayoutProvider {
     }
 
     private ProviderDispatchResult dispatchB2c(PayoutProviderRequest command) {
+        String destination = command.getDestinationType();
+        if ("TILL".equals(destination) || "PAYBILL".equals(destination)) {
+            return dispatch(command, payloads::createB2b, gateway::submitB2b);
+        }
         return dispatch(command, payloads::create, gateway::submit);
     }
 

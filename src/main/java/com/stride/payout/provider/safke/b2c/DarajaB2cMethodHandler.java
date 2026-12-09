@@ -9,7 +9,9 @@ import com.stride.payout.provider.spi.PayoutMethodHandler;
 import com.stride.payout.provider.spi.PayoutMethodRequest;
 import com.stride.payout.provider.spi.PayoutRoute;
 import com.stride.payout.util.MsisdnNormalizer;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,10 +22,18 @@ import org.springframework.stereotype.Component;
  * the destination's reference so the provider can be told which transaction to reverse. A reversal
  * with no recipient (a C2B payer is known only by a hash) is a {@code TRANSACTION} destination whose
  * recipient is that original transaction: Daraja reverses it from the shortcode and needs no number.
+ * <p>
+ * The same shortcode also pays a till ({@code mpesa_till}) or a paybill ({@code mpesa_paybill}) through
+ * Daraja B2B; a paybill needs the account it pays into, at most {@value #MAX_B2B_ACCOUNT_REFERENCE}
+ * characters as Daraja allows.
  */
 @Component
 public class DarajaB2cMethodHandler implements PayoutMethodHandler {
-    private static final Set<String> METHODS = Set.of("mobile_money", "mpesa");
+    static final String TILL_METHOD = "mpesa_till";
+    static final String PAYBILL_METHOD = "mpesa_paybill";
+    private static final Set<String> METHODS = Set.of("mobile_money", "mpesa", TILL_METHOD, PAYBILL_METHOD);
+    static final int MAX_B2B_ACCOUNT_REFERENCE = 13;
+    private static final Pattern SHORT_CODE = Pattern.compile("\\d{1,20}");
     /** A reversal sent to its original transaction rather than to a phone number. */
     static final String TRANSACTION_DESTINATION = "TRANSACTION";
 
@@ -53,6 +63,18 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
         if (request.getAmount().stripTrailingZeros().scale() > 0) {
             throw new IllegalArgumentException("Daraja B2C requires a whole-unit amount");
         }
+        String method = request.getMethod() == null ? "" : request.getMethod().toLowerCase(Locale.ROOT);
+        if (TILL_METHOD.equals(method)) {
+            return businessDestination(request, "TILL").build();
+        }
+        if (PAYBILL_METHOD.equals(method)) {
+            String account = request.getAccountReference();
+            if (isBlank(account) || account.strip().length() > MAX_B2B_ACCOUNT_REFERENCE) {
+                throw new IllegalArgumentException("an M-Pesa paybill payment requires an accountReference of at most "
+                        + MAX_B2B_ACCOUNT_REFERENCE + " characters");
+            }
+            return businessDestination(request, "PAYBILL").destinationReference(account.strip()).build();
+        }
         if (request.getType() == PayoutType.REVERSAL && isBlank(request.getRecipientIdentifier())) {
             String transactionId = requireAccountReference(request);
             return PayoutDestination.builder()
@@ -74,6 +96,18 @@ public class DarajaB2cMethodHandler implements PayoutMethodHandler {
             destination.destinationReference(requireAccountReference(request));
         }
         return destination.build();
+    }
+
+    private PayoutDestination.PayoutDestinationBuilder businessDestination(PayoutMethodRequest request, String type) {
+        String code = isBlank(request.getRecipientIdentifier()) ? "" : request.getRecipientIdentifier().strip();
+        if (!SHORT_CODE.matcher(code).matches()) {
+            throw new IllegalArgumentException("till and paybill numbers must be digits");
+        }
+        return PayoutDestination.builder()
+                .recipientIdentifier(code)
+                .destinationType(type)
+                .deliveryMethod("B2B")
+                .purpose("BUSINESS");
     }
 
     private static boolean isBlank(String value) {

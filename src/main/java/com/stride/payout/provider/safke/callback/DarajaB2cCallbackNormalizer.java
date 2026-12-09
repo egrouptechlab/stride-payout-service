@@ -4,14 +4,19 @@ import com.stride.payout.provider.safke.DarajaConstants;
 import com.stride.payout.provider.spi.ProviderCallbackOutcome;
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import java.math.BigDecimal;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
  * Converts Safaricom's result envelope into a provider-independent outcome. Success requires a
- * receipt and ConversationID. Conflicting receipt fields are rejected instead of choosing one.
+ * receipt and ConversationID. Conflicting receipt fields are rejected instead of choosing one. A B2B
+ * result (a till or paybill payment) comes to the same ResultURL and reports its amount as
+ * {@code Amount} rather than {@code TransactionAmount}.
  */
 @Component
 public class DarajaB2cCallbackNormalizer {
+    private static final Set<String> AMOUNT_KEYS = Set.of("TransactionAmount", "Amount");
+
     public ProviderCallbackResult normalizeResult(DarajaB2cCallback callback) {
         DarajaResult result = requireResult(callback);
         requireCorrelationId(result, "missing ConversationID");
@@ -40,7 +45,7 @@ public class DarajaB2cCallbackNormalizer {
         DarajaResultParameters parameters = result.getResultParameters();
         if (parameters != null && parameters.getParameters() != null) {
             for (DarajaResultParameter parameter : parameters.getParameters()) {
-                if (parameter != null && "TransactionAmount".equals(parameter.getKey())
+                if (parameter != null && AMOUNT_KEYS.contains(parameter.getKey())
                         && parameter.getValue() != null) {
                     try {
                         return new BigDecimal(parameter.getValue().toString());

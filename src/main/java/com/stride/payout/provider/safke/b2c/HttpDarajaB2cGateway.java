@@ -18,7 +18,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Calls Daraja OAuth and B2C using credentials configured for the source shortcode. OAuth failure
+ * Calls Daraja OAuth and B2C or B2B using credentials configured for the source shortcode. OAuth failure
  * happens before payout submission and can be retried; a B2C transport failure may have occurred
  * after Safaricom received the request and is reported as uncertain to the provider adapter.
  * Access tokens are cached until shortly before expiry and dropped when a submission returns 401.
@@ -31,7 +31,8 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock) {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
                 Duration.ofMillis(properties.getTimeoutMs()), "daraja-b2c", properties.getOauthPath(),
-                "Daraja B2C call", Map.of(properties.getB2cPaymentPath(), "Daraja B2C payment")));
+                "Daraja B2C call", Map.of(properties.getB2cPaymentPath(), "Daraja B2C payment",
+                        properties.getB2bPaymentPath(), "Daraja B2B payment")));
     }
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {
@@ -42,26 +43,36 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
 
     @Override
     public DarajaB2cAck submit(DarajaB2cRequest request, DarajaB2cAccount account) {
+        return submit(properties.getB2cPaymentPath(), request, account);
+    }
+
+    @Override
+    public DarajaB2cAck submitB2b(DarajaB2bRequest request, DarajaB2cAccount account) {
+        return submit(properties.getB2bPaymentPath(), request, account);
+    }
+
+    private DarajaB2cAck submit(String path, Object request, DarajaB2cAccount account) {
         var configured = properties.findByShortcode(account.getShortcode());
         if (configured == null) {
             throw new PreDispatchException(new IllegalStateException("no Daraja account configured for source"));
         }
         validateConnectionSettings(configured);
         String accessToken = tokens.getAccessToken(account.getShortcode(), () -> requestToken(configured));
-        return submitRequest(request, account.getShortcode(), accessToken);
+        return submitRequest(path, request, account.getShortcode(), accessToken);
     }
 
     private void validateConnectionSettings(DarajaB2cAccountSettings account) {
         if (isBlank(properties.getBaseUrl()) || isBlank(properties.getOauthPath())
-                || isBlank(properties.getB2cPaymentPath()) || isBlank(account.getConsumerKey())
+                || isBlank(properties.getB2cPaymentPath()) || isBlank(properties.getB2bPaymentPath())
+                || isBlank(account.getConsumerKey())
                 || isBlank(account.getConsumerSecret())) {
             throw new PreDispatchException(new IllegalStateException("Daraja configuration incomplete"));
         }
     }
 
-    private DarajaB2cAck submitRequest(DarajaB2cRequest request, String shortcode, String accessToken) {
+    private DarajaB2cAck submitRequest(String path, Object request, String shortcode, String accessToken) {
         try {
-            return http.post().uri(properties.getB2cPaymentPath())
+            return http.post().uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .headers(headers -> headers.setBearerAuth(accessToken))
                     .body(request)

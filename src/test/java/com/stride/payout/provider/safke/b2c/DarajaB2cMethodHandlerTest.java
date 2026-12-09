@@ -67,4 +67,56 @@ class DarajaB2cMethodHandlerTest {
 
         assertThat(destination.getDestinationReference()).isNull();
     }
+
+    @Test
+    void preparesATillPaymentAsABusinessDestination() {
+        PayoutMethodRequest request = requestBuilder().method("mpesa_till").recipientIdentifier(" 5123456 ")
+                .type(PayoutType.PLATFORM_PAYMENT).build();
+
+        PayoutDestination destination = handler.prepareReplayDestination(request);
+
+        assertThat(destination.getDestinationType()).isEqualTo("TILL");
+        assertThat(destination.getRecipientIdentifier()).isEqualTo("5123456");
+        assertThat(destination.getDeliveryMethod()).isEqualTo("B2B");
+        assertThat(destination.getDestinationReference()).isNull();
+    }
+
+    @Test
+    void preparesAPaybillPaymentWithTheAccountItPaysInto() {
+        PayoutMethodRequest request = requestBuilder().method("MPESA_PAYBILL").recipientIdentifier("888880")
+                .accountReference(" ACC-001 ").type(PayoutType.PLATFORM_PAYMENT).build();
+
+        PayoutDestination destination = handler.prepareReplayDestination(request);
+
+        assertThat(destination.getDestinationType()).isEqualTo("PAYBILL");
+        assertThat(destination.getRecipientIdentifier()).isEqualTo("888880");
+        assertThat(destination.getDestinationReference()).isEqualTo("ACC-001");
+    }
+
+    @Test
+    void refusesAPaybillPaymentWithNoAccountOrOneLongerThanDarajaAllows() {
+        PayoutMethodRequest missing = requestBuilder().method("mpesa_paybill").recipientIdentifier("888880")
+                .type(PayoutType.PLATFORM_PAYMENT).build();
+        PayoutMethodRequest tooLong = requestBuilder().method("mpesa_paybill").recipientIdentifier("888880")
+                .accountReference("12345678901234").type(PayoutType.PLATFORM_PAYMENT).build();
+
+        assertThatThrownBy(() -> handler.prepareReplayDestination(missing))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> handler.prepareReplayDestination(tooLong))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void refusesATillNumberThatIsNotDigits() {
+        PayoutMethodRequest request = requestBuilder().method("mpesa_till").recipientIdentifier("51-23456")
+                .type(PayoutType.PLATFORM_PAYMENT).build();
+
+        assertThatThrownBy(() -> handler.prepareReplayDestination(request))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void offersTillAndPaybillAlongsideMpesa() {
+        assertThat(handler.supportedMethods()).contains("mpesa", "mpesa_till", "mpesa_paybill");
+    }
 }
