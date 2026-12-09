@@ -162,6 +162,11 @@ public class PayoutRequestService {
                 .recipientAmount(request.getAmount().subtract(chargeResult.getCustomerCharges()))
                 .totalDebit(request.getAmount().add(chargeResult.getMerchantCharges()))
                 .existingPayoutId(existingPayoutId)
+                .merchantName(prepared.getMerchant().getTradingName())
+                .payoutAccountName(accounts.findById(prepared.getPayoutAccountId())
+                        .map(account -> account.getName() != null && !account.getName().isBlank()
+                                ? account.getName() : account.getIdentifier())
+                        .orElse(null))
                 .build();
     }
 

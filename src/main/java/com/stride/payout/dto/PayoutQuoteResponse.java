@@ -28,4 +28,7 @@ public class PayoutQuoteResponse {
     private final BigDecimal recipientAmount;
     private final BigDecimal totalDebit;
     private final UUID existingPayoutId;
+    /** For Finance's reports: the merchant's trading name, and the payout account's name (else its identifier). */
+    private final String merchantName;
+    private final String payoutAccountName;
 }
