@@ -40,8 +40,16 @@ class PayoutDashboardServiceTest {
 
     private final PayoutDashboardRepository repository = mock(PayoutDashboardRepository.class);
     /** Rows here are stored in EAT, so their hours are the buckets'; {@code StoredInUtc} covers the real shift. */
-    private final PayoutDashboardService service = new PayoutDashboardService(repository, CLOCK, "Africa/Nairobi");
-    private final PayoutDashboardService utcStored = new PayoutDashboardService(repository, CLOCK, "UTC");
+    private final PayoutDashboardService service = dashboardService(repository, CLOCK, "Africa/Nairobi");
+    private final PayoutDashboardService utcStored = dashboardService(repository, CLOCK, "UTC");
+
+    /** {@code storageZoneId} is normally bound by {@code @Value}; tests set it directly and run {@code init()} themselves. */
+    private static PayoutDashboardService dashboardService(PayoutDashboardRepository repository, Clock clock, String storageZoneId) {
+        PayoutDashboardService service = new PayoutDashboardService(repository, clock);
+        service.storageZoneId = storageZoneId;
+        service.init();
+        return service;
+    }
 
     private static PayoutDashboardFilterDto period(LocalDate from, LocalDate to) {
         PayoutDashboardFilterDto filters = new PayoutDashboardFilterDto();

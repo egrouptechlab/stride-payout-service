@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -31,6 +32,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
     static final String MISSING_KEY_MESSAGE = "Missing X-Dashboard-Api-Key header.";
@@ -39,11 +41,7 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
     private static final String API_KEY_HEADER = "X-Dashboard-Api-Key";
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    private final String expectedApiKey;
-
-    public DashboardApiKeyFilter(DashboardConfig properties) {
-        this.expectedApiKey = properties.getApiKey();
-    }
+    private final DashboardConfig properties;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -57,7 +55,7 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
         String providedKey = request.getHeader(API_KEY_HEADER);
 
         String rejection = providedKey == null ? MISSING_KEY_MESSAGE
-                : constantTimeEquals(providedKey, expectedApiKey) ? null : INVALID_KEY_MESSAGE;
+                : constantTimeEquals(providedKey, properties.getApiKey()) ? null : INVALID_KEY_MESSAGE;
         if (rejection != null) {
             log.warn("[AUTH][Dashboard] request rejected, 401: reason=\"{}\", method={}, uri={}",
                     rejection, request.getMethod(), request.getRequestURI());

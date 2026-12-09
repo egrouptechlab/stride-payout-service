@@ -24,6 +24,7 @@ import com.stride.platform.dto.PayoutProviderOutcomeRow;
 import com.stride.platform.dto.PayoutStatusCountRow;
 import com.stride.platform.repository.PayoutDashboardRepository;
 import com.stride.shared.config.TimeConfig;
+import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -60,6 +62,7 @@ import org.springframework.web.server.ResponseStatusException;
  * EAT has a whole-hour offset and no daylight saving, so every stored hour is exactly one EAT hour.
  */
 @Service
+@RequiredArgsConstructor
 public class PayoutDashboardService {
     /** Longest period one request may cover, so a dashboard read stays a bounded aggregate. */
     static final int MAX_DAYS = 366;
@@ -75,13 +78,15 @@ public class PayoutDashboardService {
 
     private final PayoutDashboardRepository repository;
     private final Clock clock;
-    private final ZoneId storageZone;
 
-    public PayoutDashboardService(PayoutDashboardRepository repository, Clock clock,
-            @Value("${spring.jpa.properties.hibernate.jdbc.time_zone:UTC}") String storageZone) {
-        this.repository = repository;
-        this.clock = clock;
-        this.storageZone = ZoneId.of(storageZone);
+    @Value("${spring.jpa.properties.hibernate.jdbc.time_zone:UTC}")
+    String storageZoneId;
+
+    ZoneId storageZone;
+
+    @PostConstruct
+    void init() {
+        storageZone = ZoneId.of(storageZoneId);
     }
 
     @Transactional(readOnly = true)

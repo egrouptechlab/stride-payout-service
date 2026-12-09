@@ -3,6 +3,7 @@ package com.stride.shared.config.security;
 import com.stride.shared.dto.TokenClaims;
 import com.stride.shared.util.JsonUtils;
 
+import jakarta.annotation.PostConstruct;
 import java.security.KeyFactory;
 import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPublicKey;
@@ -11,6 +12,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -30,6 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class SignedGrantsVerifier {
 
     /**
@@ -37,11 +40,14 @@ public class SignedGrantsVerifier {
      */
     static final String EXPECTED_AUDIENCE = "psp.collection";
 
-    private final JwtDecoder decoder;
+    private final SignedClaimsConfig properties;
 
-    public SignedGrantsVerifier(SignedClaimsConfig properties) {
+    private JwtDecoder decoder;
+
+    @PostConstruct
+    void init() {
         String publicKeyPem = properties.getPublicKey();
-        this.decoder = publicKeyPem == null || publicKeyPem.isBlank() ? null : buildDecoder(publicKeyPem);
+        decoder = publicKeyPem == null || publicKeyPem.isBlank() ? null : buildDecoder(publicKeyPem);
     }
 
     public boolean isConfigured() {
