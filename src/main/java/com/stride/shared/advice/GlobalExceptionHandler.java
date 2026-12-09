@@ -5,6 +5,7 @@ import com.stride.shared.dto.ErrorResponseDto;
 import com.stride.shared.exception.DuplicateRecordException;
 import com.stride.shared.exception.InactiveEntityException;
 import com.stride.shared.exception.MissingRecordException;
+import com.stride.shared.exception.PayoutRefusalException;
 import com.stride.shared.exception.UnauthorizedException;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceException;
@@ -109,6 +110,16 @@ public class GlobalExceptionHandler {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
         String message = exception.getReason() == null ? status.getReasonPhrase() : exception.getReason();
         return buildResponse(status, message, message);
+    }
+
+
+    /** More specific than {@link #handleResponseStatusException}: carries a stable {@code errorCode}. */
+    @ExceptionHandler(PayoutRefusalException.class)
+    public ResponseEntity<ErrorResponseDto> handlePayoutRefusalException(PayoutRefusalException exception) {
+        logException("handlePayoutRefusalException", exception);
+        HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        String message = exception.getReason() == null ? status.getReasonPhrase() : exception.getReason();
+        return buildResponse(status, message, message, exception.getErrorCode());
     }
 
 

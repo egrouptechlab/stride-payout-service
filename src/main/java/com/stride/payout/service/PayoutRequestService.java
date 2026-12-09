@@ -22,6 +22,8 @@ import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.shared.dto.ErrorCode;
+import com.stride.shared.exception.PayoutRefusalException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -238,11 +240,12 @@ public class PayoutRequestService {
         });
     }
 
-    private ResponseStatusException createUnknownServiceException(Merchant merchant, CreatePayoutRequest request) {
+    private PayoutRefusalException createUnknownServiceException(Merchant merchant, CreatePayoutRequest request) {
         log.warn("[Payout][UnknownService] Request refused before anything was saved; merchant has no such "
                 + "service. merchantId={}, serviceCode={}, merchantTransactionId={}",
                 merchant.getId(), request.getServiceCode(), request.getMerchantTransactionId());
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown payout service");
+        return new PayoutRefusalException(HttpStatus.BAD_REQUEST, "unknown payout service",
+                ErrorCode.UNKNOWN_PAYOUT_SERVICE);
     }
 
     /**
@@ -268,7 +271,7 @@ public class PayoutRequestService {
         List<PayoutAccount> matches = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
                 .filter(account -> identifier.equals(account.getIdentifier())).toList();
         if (matches.isEmpty()) {
-            throw createInvalidAccountException(PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT, merchant, request, identifier);
+            throw createUnknownAccountException(merchant, request, identifier);
         }
         if (matches.size() > 1) {
             throw createInvalidAccountException("payoutAccountIdentifier matches more than one payout account", merchant, request,
@@ -302,6 +305,21 @@ public class PayoutRequestService {
                 + "payoutAccountIdentifier={}, merchantTransactionId={}",
                 reason, merchant.getId(), payoutAccountIdentifier, request.getMerchantTransactionId());
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
+
+    /**
+     * Unlike an ambiguous match ({@link #createInvalidAccountException}), nothing is assigned at all: a
+     * single, mechanical fix (assign the account) resolves it, so this carries {@link
+     * ErrorCode#UNKNOWN_PAYOUT_ACCOUNT} for callers that treat it as retryable once fixed.
+     */
+    private PayoutRefusalException createUnknownAccountException(Merchant merchant, CreatePayoutRequest request,
+            String payoutAccountIdentifier) {
+        log.warn("[Payout][InvalidAccount] Request refused before anything was saved; reason={}. merchantId={}, "
+                + "payoutAccountIdentifier={}, merchantTransactionId={}",
+                PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT, merchant.getId(), payoutAccountIdentifier,
+                request.getMerchantTransactionId());
+        return new PayoutRefusalException(HttpStatus.BAD_REQUEST, PayoutEligibilityResolver.UNKNOWN_PAYOUT_ACCOUNT,
+                ErrorCode.UNKNOWN_PAYOUT_ACCOUNT);
     }
 
     private PayoutRequestedEvent toEvent(Merchant merchant, Long serviceId, Long payoutAccountId,

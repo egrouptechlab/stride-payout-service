@@ -24,6 +24,8 @@ import com.stride.payout.repository.MerchantRepository;
 import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutRepository;
+import com.stride.shared.dto.ErrorCode;
+import com.stride.shared.exception.PayoutRefusalException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -656,9 +658,11 @@ class PayoutRequestServiceTest {
             systemMerchantWithPlatformService(false);
 
             assertThatThrownBy(() -> service.quote(null, platformPayment("700333")))
-                    .isInstanceOf(ResponseStatusException.class)
+                    .isInstanceOf(PayoutRefusalException.class)
                     .hasMessageContaining("unknown payout service")
                     .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThatThrownBy(() -> service.quote(null, platformPayment("700333")))
+                    .extracting("errorCode").isEqualTo(ErrorCode.UNKNOWN_PAYOUT_SERVICE);
             verifyNoInteractions(dispatch);
         }
 
@@ -667,9 +671,11 @@ class PayoutRequestServiceTest {
             systemMerchantWithPlatformService(true);
 
             assertThatThrownBy(() -> service.quote(null, platformPayment("999999")))
-                    .isInstanceOf(ResponseStatusException.class)
+                    .isInstanceOf(PayoutRefusalException.class)
                     .hasMessageContaining("unknown payout account")
                     .extracting("statusCode").isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThatThrownBy(() -> service.quote(null, platformPayment("999999")))
+                    .extracting("errorCode").isEqualTo(ErrorCode.UNKNOWN_PAYOUT_ACCOUNT);
             verifyNoInteractions(dispatch);
         }
 
@@ -704,7 +710,9 @@ class PayoutRequestServiceTest {
             enabledWithTwoAssignedAccounts("600111", "700333");
 
             assertThatThrownBy(() -> service.create(12L, requestFor("999999")))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+                    .isInstanceOf(PayoutRefusalException.class).hasMessageContaining("400");
+            assertThatThrownBy(() -> service.create(12L, requestFor("999999")))
+                    .extracting("errorCode").isEqualTo(ErrorCode.UNKNOWN_PAYOUT_ACCOUNT);
             verifyNoInteractions(dispatch);
         }
 
