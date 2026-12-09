@@ -8,9 +8,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Only the two columns the dashboard/payout API own on {@code merchant}
- * ({@code merchant_code}/{@code industry_mcc}); all other fields remain identity-owned. Both fields are required
- * on every call: this is a full replace of the subset, not a partial patch of either alone.
+ * Only the columns the dashboard/payout API own on {@code merchant}
+ * ({@code merchant_code}/{@code industry_mcc}/{@code is_system}); all other fields remain identity-owned. Code and
+ * MCC are required on every call: a full replace of the subset. {@code system} is optional: null leaves it as is.
  */
 @Data
 @Builder
@@ -23,4 +23,6 @@ public final class MerchantSettingsUpdateRequest {
     @NotBlank
     @Pattern(regexp = "^[0-9]{4}$")
     private String industryMcc;
+    /** Whether Finance's system payouts (reversals, refunds, platform payments) are sent as this merchant. */
+    private Boolean system;
 }
