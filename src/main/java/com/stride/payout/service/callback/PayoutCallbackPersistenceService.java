@@ -193,6 +193,7 @@ public class PayoutCallbackPersistenceService {
         PayoutLifecycle.transition(payout, attempt, PayoutAttemptState.REJECTED);
         attempt.setResponseCode(callback.getResultCode());
         payout.setResultCode(callback.getResultCode());
+        payout.setResultDescription(extractDescription(callback));
         payout.setCompletedAt(LocalDateTime.now(clock));
         log.warn("[PayoutCallback][Failed] Callback says the payment did not happen; payout is FAILED. "
                 + "payoutId={}, code={}",
@@ -207,6 +208,7 @@ public class PayoutCallbackPersistenceService {
             summary.put("amount", result.getAmount());
             summary.put("amountReported", result.isAmountReported());
             summary.put("beneficiaryName", result.getBeneficiaryName());
+            summary.put("description", result.getDescription());
             return json.writeValueAsString(summary);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("callback summary could not be serialized", exception);
@@ -226,6 +228,11 @@ public class PayoutCallbackPersistenceService {
     private String extractBeneficiaryName(ProviderPayoutCallback callback) {
         JsonNode name = parseSummary(callback).get("beneficiaryName");
         return name == null || name.isNull() ? null : name.asText();
+    }
+
+    private String extractDescription(ProviderPayoutCallback callback) {
+        JsonNode description = parseSummary(callback).get("description");
+        return description == null || description.isNull() ? null : description.asText();
     }
 
     private JsonNode parseSummary(ProviderPayoutCallback callback) {

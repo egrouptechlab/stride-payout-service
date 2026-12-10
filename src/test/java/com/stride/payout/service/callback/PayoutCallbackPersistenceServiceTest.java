@@ -292,6 +292,20 @@ class PayoutCallbackPersistenceServiceTest {
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.UNKNOWN);
         }
 
+        @Test
+        void failureSetsResultDescriptionFromCallbackSummary() {
+            apply("{\"outcome\":\"FAILURE\",\"description\":\"Insufficient funds in the organisation account\"}");
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.FAILED);
+            assertThat(payout.getResultDescription()).isEqualTo("Insufficient funds in the organisation account");
+        }
+
+        @Test
+        void failureWithNoDescriptionInTheSummaryLeavesItNull() {
+            apply("{\"outcome\":\"FAILURE\"}");
+            assertThat(payout.getStatus()).isEqualTo(PayoutStatus.FAILED);
+            assertThat(payout.getResultDescription()).isNull();
+        }
+
         private ProviderPayoutCallback apply(String summary) {
             var callbacks = mock(ProviderPayoutCallbackRepository.class);
             var attempts = mock(PayoutAttemptRepository.class);
