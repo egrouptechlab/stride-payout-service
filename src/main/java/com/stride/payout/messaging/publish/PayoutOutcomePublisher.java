@@ -25,9 +25,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * Raises a Finance event for terminal success or failure, and a merchant Communication request
- * for success only. Callers invoke this while changing payout state, in the same transaction;
- * {@link PayoutMessagePublisher} sends the payloads to RabbitMQ after that transaction commits.
+ * Raises a Finance event for terminal success or failure, a merchant Communication request for
+ * success only, and a merchant {@code PAYOUTS} webhook (queued to {@code merchant_webhook}, not
+ * RabbitMQ) for both. Callers invoke this while changing payout state, in the same transaction;
+ * {@link PayoutMessagePublisher} sends the Finance/Communication payloads to RabbitMQ after that
+ * transaction commits, while the webhook row is delivered separately by the scheduled sender.
  * Unknown outcomes do not publish a final result.
  */
 @Component
@@ -50,9 +52,10 @@ public class PayoutOutcomePublisher {
     private final Clock clock;
 
     /**
-     * Raises the Finance result for SUCCESS or FAILED payouts, and a merchant notification for
-     * SUCCESS only. Payout reports to Finance only; it does not tell Collection, which learns a
-     * refund's outcome from Finance. Consumers deduplicate by public ID and status.
+     * Raises the Finance result for SUCCESS or FAILED payouts, a merchant webhook for both, and a
+     * merchant Communication notification for SUCCESS only. Payout reports to Finance only; it
+     * does not tell Collection, which learns a refund's outcome from Finance. Consumers
+     * deduplicate by public ID and status.
      */
     public void publishFinalResult(Payout payout) {
         if (payout.getStatus() != PayoutStatus.SUCCESS && payout.getStatus() != PayoutStatus.FAILED) {
@@ -110,9 +113,9 @@ public class PayoutOutcomePublisher {
         webhook.setStatusDescription(MerchantWebhookStatus.PENDING.getDescription());
         webhook.setNextAttemptAt(LocalDateTime.now(clock));
         webhook.setPayload(serializeEnvelope(key, eventType, PayoutEventPayloads.buildMerchantWebhookPayload(payout)));
-        webhooks.save(webhook);
-        log.info("[Payout][WebhookQueued] merchant webhook queued: payoutId={}, eventType={}",
-                payout.getId(), eventType);
+        MerchantWebhook saved = webhooks.save(webhook);
+        log.info("[Payout][WebhookQueued] merchant webhook queued: payoutId={}, webhookId={}, eventType={}",
+                payout.getId(), saved.getId(), eventType);
     }
 
     private String serializeEnvelope(String eventId, String eventType, Map<String, Object> data) {

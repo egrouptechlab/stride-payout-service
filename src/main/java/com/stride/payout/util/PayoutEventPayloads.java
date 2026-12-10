@@ -19,9 +19,9 @@ import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
- * Maps a terminal payout to Finance and Communication event contracts. Customer charges reduce
- * recipient amount, while merchant charges are added to total debit; neither consumer receives
- * the mutable JPA entity itself.
+ * Maps a terminal payout to Finance, Communication, and merchant webhook event contracts.
+ * Customer charges reduce recipient amount, while merchant charges are added to total debit;
+ * no consumer receives the mutable JPA entity itself.
  */
 @UtilityClass
 public class PayoutEventPayloads {
@@ -71,6 +71,13 @@ public class PayoutEventPayloads {
                 .build());
     }
 
+    /**
+     * Builds the merchant-facing {@code data} payload for a {@code PAYOUT_SUCCESS} /
+     * {@code PAYOUT_FAILED} webhook. Carries only what a merchant needs to reconcile the payout —
+     * no ledger codes, payee refs, organisation ID, payout account ID, destination account, or
+     * recipient name. {@code providerTransactionId} is present only on {@code SUCCESS};
+     * {@code failureCode}/{@code failureDescription} only on {@code FAILED}.
+     */
     public Map<String, Object> buildMerchantWebhookPayload(Payout payout) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("payoutId", payout.getPublicId());

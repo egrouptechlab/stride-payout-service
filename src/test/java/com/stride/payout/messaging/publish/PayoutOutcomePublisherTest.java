@@ -9,7 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.stride.payout.config.PayoutNotificationConfig;
 import com.stride.payout.enums.MerchantWebhookStatus;
 import com.stride.payout.enums.PayoutStatus;
@@ -29,16 +35,22 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 
 @ExtendWith(MockitoExtension.class)
 class PayoutOutcomePublisherTest {
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC);
+
+    private final Logger logger = (Logger) LoggerFactory.getLogger(PayoutOutcomePublisher.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
     @Mock PayoutOutboxWriter outbox;
     @Mock MerchantRepository merchants;
@@ -52,12 +64,30 @@ class PayoutOutcomePublisherTest {
 
     @BeforeEach
     void setUp() {
+        logger.setLevel(Level.DEBUG);
+        logs.start();
+        logger.addAppender(logs);
         notificationConfig = new PayoutNotificationConfig();
-        json = new ObjectMapper();
+        json = JsonMapper.builder().findAndAddModules().build();
         publisher = new PayoutOutcomePublisher(outbox, merchants, charges, notificationConfig,
                 endpoints, webhooks, json, CLOCK);
         lenient().when(merchants.findById(any())).thenReturn(Optional.of(new Merchant()));
         lenient().when(charges.findByPayoutIdOrderByIdAsc(any())).thenReturn(List.of());
+        lenient().when(webhooks.save(any(MerchantWebhook.class))).thenAnswer(invocation -> {
+            MerchantWebhook saved = invocation.getArgument(0);
+            saved.setId(42L);
+            return saved;
+        });
+    }
+
+    @AfterEach
+    void stopCapturingLogs() {
+        logger.detachAppender(logs);
+        logs.stop();
+    }
+
+    private String logMessages() {
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).collect(Collectors.joining("\n"));
     }
 
     private Payout payout(PayoutStatus status) {
@@ -71,6 +101,7 @@ class PayoutOutcomePublisherTest {
         payout.setMerchantCharges(BigDecimal.ZERO);
         payout.setCurrency("KES");
         payout.setStatus(status);
+        payout.setCompletedAt(LocalDateTime.of(2026, 12, 10, 9, 0));
         return payout;
     }
 
@@ -85,7 +116,7 @@ class PayoutOutcomePublisherTest {
     void nonTerminalStatusQueuesNoWebhookAndWritesNothing() {
         publisher.publishFinalResult(payout(PayoutStatus.SUBMITTED));
 
-        verifyNoInteractions(outbox, webhooks);
+        verifyNoInteractions(outbox, webhooks, endpoints, merchants);
     }
 
     @Test
@@ -119,13 +150,23 @@ class PayoutOutcomePublisherTest {
 
         verify(webhooks).save(captor.capture());
         MerchantWebhook saved = captor.getValue();
+        String key = payout.getPublicId() + ":SUCCESS";
         assertThat(saved.getEndpointId()).isEqualTo(9L);
         assertThat(saved.getEventType()).isEqualTo("PAYOUT_SUCCESS");
-        assertThat(saved.getIdempotencyKey()).isEqualTo(payout.getPublicId() + ":SUCCESS");
+        assertThat(saved.getIdempotencyKey()).isEqualTo(key);
         assertThat(saved.getPayoutId()).isEqualTo(1L);
         assertThat(saved.getStatus()).isEqualTo(MerchantWebhookStatus.PENDING);
         assertThat(saved.getNextAttemptAt()).isEqualTo(LocalDateTime.now(CLOCK));
-        assertThat(saved.getPayload()).contains("\"event\":\"PAYOUT_SUCCESS\"", "PTX-1");
+
+        JsonNode envelope = parse(saved.getPayload());
+        assertThat(envelope.get("eventId").asText()).isEqualTo(key);
+        assertThat(envelope.get("event").asText()).isEqualTo("PAYOUT_SUCCESS");
+        JsonNode data = envelope.get("payload").get("data");
+        assertThat(data.get("providerTransactionId").asText()).isEqualTo("PTX-1");
+        assertThat(data.has("failureCode")).isFalse();
+        assertThat(data.has("failureDescription")).isFalse();
+
+        assertThat(logMessages()).contains("[Payout][WebhookQueued]", "webhookId=42");
     }
 
     @Test
@@ -141,7 +182,10 @@ class PayoutOutcomePublisherTest {
         MerchantWebhook saved = captor.getValue();
         assertThat(saved.getEventType()).isEqualTo("PAYOUT_FAILED");
         assertThat(saved.getIdempotencyKey()).isEqualTo(payout.getPublicId() + ":FAILED");
-        assertThat(saved.getPayload()).contains("INSUFFICIENT_FUNDS");
+
+        JsonNode data = parse(saved.getPayload()).get("payload").get("data");
+        assertThat(data.get("failureCode").asText()).isEqualTo("INSUFFICIENT_FUNDS");
+        assertThat(data.has("providerTransactionId")).isFalse();
     }
 
     @Test
@@ -174,5 +218,13 @@ class PayoutOutcomePublisherTest {
 
         verify(outbox, times(1)).write(captor.capture());
         assertThat(captor.getValue().getEventType()).isEqualTo(PayoutOutcomePublisher.FINANCE_EVENT);
+    }
+
+    private JsonNode parse(String payload) {
+        try {
+            return json.readTree(payload);
+        } catch (Exception e) {
+            throw new AssertionError("saved webhook payload is not valid JSON: " + payload, e);
+        }
     }
 }
