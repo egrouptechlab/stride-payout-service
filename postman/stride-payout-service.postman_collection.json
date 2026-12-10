@@ -2058,6 +2058,262 @@
       ]
     },
     {
+      "name": "Identity merchant sync (X-Identity-Service-Token)",
+      "description": "Internal Identity-to-Payout API: Identity upserts a merchant snapshot by organisationId instead of publishing it over RabbitMQ. Set identityServiceToken before running this folder.",
+      "item": [
+        {
+          "name": "Sync merchant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.expect(pm.response.code).to.eql(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/merchants/{{organisationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "merchants",
+                "{{organisationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradingName\": \"Postman Test Merchant\",\n  \"email\": \"merchant@example.com\",\n  \"countryCode\": \"KE\",\n  \"currencyCode\": \"KES\",\n  \"identityStatus\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Upserts the merchant by organisationId. Repeating this call updates the same row; Payout-owned settings (fee plans, webhook endpoints) are left untouched."
+          }
+        },
+        {
+          "name": "Re-sync same merchant (idempotent update)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.expect(pm.response.code).to.eql(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/merchants/{{organisationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "merchants",
+                "{{organisationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradingName\": \"Postman Test Merchant (renamed)\",\n  \"email\": \"merchant@example.com\",\n  \"countryCode\": \"KE\",\n  \"currencyCode\": \"KES\",\n  \"identityStatus\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Run after \"Sync merchant\": same organisationId, changed tradingName. Updates the existing row instead of creating a second merchant."
+          }
+        },
+        {
+          "name": "Sync merchant - missing service token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.eql(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/merchants/{{organisationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "merchants",
+                "{{organisationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradingName\": \"Postman Test Merchant\",\n  \"email\": \"merchant@example.com\",\n  \"countryCode\": \"KE\",\n  \"currencyCode\": \"KES\",\n  \"identityStatus\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "This endpoint answers only to Identity. A call without X-Identity-Service-Token is refused before the body is read."
+          }
+        },
+        {
+          "name": "Sync merchant - unknown country (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', function () { pm.expect(pm.response.code).to.eql(422); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/merchants/{{organisationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "merchants",
+                "{{organisationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradingName\": \"Postman Test Merchant\",\n  \"email\": \"merchant@example.com\",\n  \"countryCode\": \"ZZ\",\n  \"currencyCode\": \"KES\",\n  \"identityStatus\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "countryCode ZZ is not an enabled country in /config. Nothing is saved."
+          }
+        },
+        {
+          "name": "Sync merchant - missing required fields (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.eql(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/merchants/{{organisationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "merchants",
+                "{{organisationId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"merchant@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "tradingName, countryCode, currencyCode and identityStatus are all @NotBlank."
+          }
+        }
+      ]
+    },
+    {
       "name": "Dashboard config (X-Dashboard-Api-Key)",
       "item": [
         {
@@ -3675,6 +3931,10 @@
     },
     {
       "key": "payoutServiceToken",
+      "value": ""
+    },
+    {
+      "key": "identityServiceToken",
       "value": ""
     },
     {
