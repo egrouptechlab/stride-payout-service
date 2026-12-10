@@ -10,8 +10,11 @@ import org.springframework.stereotype.Component;
 /**
  * Converts Safaricom's result envelope into a provider-independent outcome. Success requires a
  * receipt and ConversationID. Conflicting receipt fields are rejected instead of choosing one. A B2B
- * result (a till or paybill payment) comes to the same ResultURL and reports its amount as
- * {@code Amount} rather than {@code TransactionAmount}.
+ * result (a till or paybill payment) comes to the same ResultURL; it may report its amount as
+ * {@code Amount} rather than {@code TransactionAmount}, or, for a till payment, report no amount
+ * at all (only account balances) — {@link ProviderCallbackResult#isAmountReported()} is {@code false}
+ * then, so persistence settles the payout on the outcome alone instead of verifying an amount that
+ * was never sent.
  */
 @Component
 public class DarajaB2cCallbackNormalizer {
@@ -24,13 +27,15 @@ public class DarajaB2cCallbackNormalizer {
             throw new IllegalArgumentException("B2C result lacks ResultCode");
         }
         if (DarajaConstants.SUCCESS_RESULT_CODE.equals(result.getResultCode())) {
+            BigDecimal amount = extractAmount(result);
             return ProviderCallbackResult.builder()
                     .providerCorrelationId(result.getConversationId())
                     .outcome(ProviderCallbackOutcome.SUCCESS)
                     .providerTransactionId(resolveReceipt(result))
                     .resultCode(DarajaConstants.SUCCESS_RESULT_CODE)
                     .description(result.getResultDescription())
-                    .amount(extractAmount(result))
+                    .amount(amount)
+                    .amountReported(amount != null)
                     .build();
         }
         return ProviderCallbackResult.builder()
@@ -41,6 +46,10 @@ public class DarajaB2cCallbackNormalizer {
                 .build();
     }
 
+    /**
+     * {@code null} when the result carries neither key: a B2B till payment's success callback
+     * reports only account balances (no amount at all), not just under a different key name.
+     */
     private BigDecimal extractAmount(DarajaResult result) {
         DarajaResultParameters parameters = result.getResultParameters();
         if (parameters != null && parameters.getParameters() != null) {
@@ -55,7 +64,7 @@ public class DarajaB2cCallbackNormalizer {
                 }
             }
         }
-        throw new IllegalArgumentException("successful B2C result lacks TransactionAmount");
+        return null;
     }
 
     private DarajaResult requireResult(DarajaB2cCallback callback) {

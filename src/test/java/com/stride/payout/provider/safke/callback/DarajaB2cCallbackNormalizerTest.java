@@ -30,4 +30,25 @@ class DarajaB2cCallbackNormalizerTest {
         assertThat(result.getProviderTransactionId()).isEqualTo("QKA81LK5CY");
         assertThat(result.getAmount()).isEqualByComparingTo(new BigDecimal("1500"));
     }
+
+    @Test
+    void readsASuccessfulB2bTillResultThatReportsNoAmountAtAll() throws Exception {
+        String body = """
+                {"Result":{"ResultType":0,"ResultCode":0,"ResultDesc":"The service request is processed successfully.",
+                 "OriginatorConversationID":"o-1","ConversationID":"AG_3","TransactionID":"ULAUH9WB5G",
+                 "ResultParameters":{"ResultParameter":[
+                   {"Key":"Currency","Value":"KES"},
+                   {"Key":"DebitAccountCurrentBalance","Value":"{Amount={CurrencyCode=KES, MinimumAmount=373700, BasicAmount=3737.00}}"},
+                   {"Key":"InitiatorAccountCurrentBalance","Value":"{Amount={CurrencyCode=KES, MinimumAmount=373700, BasicAmount=3737.00}}"}]}}}
+                """;
+
+        ProviderCallbackResult result = normalizer.normalizeResult(
+                new ObjectMapper().readValue(body, DarajaB2cCallback.class));
+
+        assertThat(result.getOutcome()).isEqualTo(ProviderCallbackOutcome.SUCCESS);
+        assertThat(result.getProviderCorrelationId()).isEqualTo("AG_3");
+        assertThat(result.getProviderTransactionId()).isEqualTo("ULAUH9WB5G");
+        assertThat(result.getAmount()).isNull();
+        assertThat(result.isAmountReported()).isFalse();
+    }
 }
