@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -141,5 +142,37 @@ class PayoutOutcomePublisherTest {
         assertThat(saved.getEventType()).isEqualTo("PAYOUT_FAILED");
         assertThat(saved.getIdempotencyKey()).isEqualTo(payout.getPublicId() + ":FAILED");
         assertThat(saved.getPayload()).contains("INSUFFICIENT_FUNDS");
+    }
+
+    @Test
+    void successStillWritesFinanceAndCommunicationEventsAroundTheWebhookStep() {
+        when(endpoints.findByMerchantIdAndEventGroup(5L, "PAYOUTS")).thenReturn(Optional.of(activeEndpoint()));
+        notificationConfig.setEnabled(true);
+        Payout payout = payout(PayoutStatus.SUCCESS);
+        payout.setDestinationType("MOBILE_MONEY");
+        payout.setDestinationAccount("254712345678");
+        ArgumentCaptor<PayoutMessageEvent> captor = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+
+        publisher.publishFinalResult(payout);
+
+        verify(outbox, times(2)).write(captor.capture());
+        String key = payout.getPublicId() + ":SUCCESS";
+        assertThat(captor.getAllValues())
+                .extracting(PayoutMessageEvent::getEventType)
+                .containsExactlyInAnyOrder(PayoutOutcomePublisher.FINANCE_EVENT, PayoutOutcomePublisher.COMMUNICATION_REQUESTED_EVENT);
+        assertThat(captor.getAllValues()).allSatisfy(event -> assertThat(event.getBusinessKey()).isEqualTo(key));
+    }
+
+    @Test
+    void failedStillWritesOnlyFinanceEventNoCommunication() {
+        when(endpoints.findByMerchantIdAndEventGroup(5L, "PAYOUTS")).thenReturn(Optional.of(activeEndpoint()));
+        notificationConfig.setEnabled(true);
+        Payout payout = payout(PayoutStatus.FAILED);
+        ArgumentCaptor<PayoutMessageEvent> captor = ArgumentCaptor.forClass(PayoutMessageEvent.class);
+
+        publisher.publishFinalResult(payout);
+
+        verify(outbox, times(1)).write(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(PayoutOutcomePublisher.FINANCE_EVENT);
     }
 }
