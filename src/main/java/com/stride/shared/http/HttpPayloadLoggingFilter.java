@@ -59,9 +59,10 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
  * {@code unrouted <METHOD>}, with no path, since an unrouted request's resolved path cannot be
  * told apart from one carrying a path-embedded secret.</p>
  *
- * <p>Actuator endpoints ({@code /actuator/**}) are skipped entirely: health checks and Prometheus
- * scraping hit them every few seconds and would otherwise swamp the log with lines that never carry
- * a {@code payoutId}.</p>
+ * <p>Actuator, ops and config endpoints ({@code /actuator/**}, {@code /ops/**}, {@code /config/**})
+ * are skipped entirely: health checks, Prometheus scraping and ops/config dashboard polling hit
+ * them every few seconds and would otherwise swamp the log with lines that never carry a
+ * {@code payoutId}.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -84,7 +85,7 @@ public class HttpPayloadLoggingFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath().toLowerCase(java.util.Locale.ROOT);
         return !log.isInfoEnabled() || path.matches(".*(?:^|/)(?:oauth[^/]*|token|auth)(?:/.*)?")
-                || path.startsWith("/actuator/");
+                || path.startsWith("/actuator/") || path.startsWith("/ops/") || path.startsWith("/config/");
     }
 
     @Override

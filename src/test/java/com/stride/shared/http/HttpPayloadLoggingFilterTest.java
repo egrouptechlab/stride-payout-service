@@ -35,4 +35,14 @@ class HttpPayloadLoggingFilterTest {
     void anAuthPathIsStillSkipped() {
         assertThat(shouldNotFilter("/oauth/token")).isTrue();
     }
+
+    @Test
+    void anOpsPathIsSkipped() {
+        assertThat(shouldNotFilter("/ops/payouts")).isTrue();
+    }
+
+    @Test
+    void aConfigPathIsSkipped() {
+        assertThat(shouldNotFilter("/config/merchants")).isTrue();
+    }
 }
