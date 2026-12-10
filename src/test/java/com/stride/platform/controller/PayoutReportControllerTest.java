@@ -58,7 +58,7 @@ class PayoutReportControllerTest {
                 "Safaricom", new BigDecimal("100.00"), "KES", BigDecimal.ZERO, new BigDecimal("5.00"),
                 "req-1", "txn-1", LocalDateTime.of(2026, 11, 20, 9, 0), LocalDateTime.of(2026, 11, 20, 9, 1),
                 LocalDateTime.of(2026, 11, 20, 9, 2), LocalDateTime.of(2026, 11, 20, 9, 3),
-                PayoutStatus.SUCCESS, "Provider confirmed payout", PayoutType.PAYOUT);
+                PayoutStatus.SUCCESS, "Provider confirmed payout", null, null, PayoutType.PAYOUT);
     }
 
     @Nested

@@ -32,7 +32,7 @@ public interface PayoutReportRepository extends Repository<Payout, Long> {
                 pa.identifier, pa.name, pp.code, pp.name, p.amount, p.currency,
                 p.customerCharges, p.merchantCharges, p.providerRequestId, p.providerTransactionId,
                 p.createdAt, p.submittedAt, p.completedAt, p.updatedAt,
-                p.status, p.statusDescription, p.payoutType)
+                p.status, p.statusDescription, p.resultCode, p.resultDescription, p.payoutType)
             """;
 
     String JOINS = """

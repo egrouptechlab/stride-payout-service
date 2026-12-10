@@ -41,5 +41,9 @@ public class PayoutReportRowDto {
     private final LocalDateTime updatedAt;
     private final PayoutStatus status;
     private final String statusDescription;
+    /** The provider's own result code for a terminal payout (e.g. {@code SFC_IC0003}), null until one exists. */
+    private final String resultCode;
+    /** The provider's own reason for a terminal payout (e.g. "Receiver party is invalid"), null until one exists. */
+    private final String resultDescription;
     private final PayoutType payoutType;
 }

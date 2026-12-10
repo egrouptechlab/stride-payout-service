@@ -57,7 +57,14 @@ class PayoutReportServiceTest {
         return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",
                 "merchant-1", "MOBILE_WALLET", "0712345678", null, "600111", "Acme B2C float", "SAF_KE",
                 "Safaricom", null, "KES", null, null, null, null, null, null, null, null, PayoutStatus.PENDING,
-                null, null);
+                null, null, null, null);
+    }
+
+    private static PayoutReportRowDto failedRow() {
+        return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",
+                "merchant-1", "MOBILE_WALLET", "0712345678", null, "600111", "Acme B2C float", "SAF_KE",
+                "Safaricom", null, "KES", null, null, null, null, null, null, null, null, PayoutStatus.FAILED,
+                "Provider reported failure", "SFC_IC0003", "Receiver party is invalid", null);
     }
 
     @Nested
@@ -175,6 +182,17 @@ class PayoutReportServiceTest {
 
             assertThatThrownBy(() -> service.get(publicId))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
+        void exposesTheProvidersFailureReasonForAFailedPayout() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(failedRow()));
+
+            PayoutReportRowDto result = service.get(publicId);
+
+            assertThat(result.getResultCode()).isEqualTo("SFC_IC0003");
+            assertThat(result.getResultDescription()).isEqualTo("Receiver party is invalid");
         }
     }
 
