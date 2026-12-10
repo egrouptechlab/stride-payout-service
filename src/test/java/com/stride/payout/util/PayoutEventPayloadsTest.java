@@ -9,6 +9,8 @@ import com.stride.payout.messaging.publish.CommunicationRequestPayload.Notificat
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.Payout;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -98,5 +100,39 @@ class PayoutEventPayloadsTest {
                 PayoutEventPayloads.buildCommunicationRequest(payout, merchant("merchant@example.com"), SENDER_NAME);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void successPayoutPayloadCarriesProviderTransactionIdAndOmitsFailureFields() {
+        Payout payout = payout("MOBILE_MONEY", "254712345678");
+        payout.setStatus(PayoutStatus.SUCCESS);
+        payout.setProviderTransactionId("PTX-1");
+        payout.setCompletedAt(LocalDateTime.of(2026, 12, 10, 9, 0));
+
+        Map<String, Object> data = PayoutEventPayloads.buildMerchantWebhookPayload(payout);
+
+        assertThat(data).containsEntry("payoutId", payout.getPublicId());
+        assertThat(data).containsEntry("merchantTransactionId", "REF-1");
+        assertThat(data).containsEntry("status", PayoutStatus.SUCCESS);
+        assertThat(data).containsEntry("amount", new BigDecimal("1000.00"));
+        assertThat(data).containsEntry("currency", "KES");
+        assertThat(data).containsEntry("recipientAmount", new BigDecimal("1000.00"));
+        assertThat(data).containsEntry("completedAt", LocalDateTime.of(2026, 12, 10, 9, 0));
+        assertThat(data).containsEntry("providerTransactionId", "PTX-1");
+        assertThat(data).doesNotContainKeys("failureCode", "failureDescription");
+    }
+
+    @Test
+    void failedPayoutPayloadCarriesFailureFieldsAndOmitsProviderTransactionId() {
+        Payout payout = payout("MOBILE_MONEY", "254712345678");
+        payout.setStatus(PayoutStatus.FAILED);
+        payout.setResultCode("INSUFFICIENT_FUNDS");
+        payout.setResultDescription("Provider declined the request");
+
+        Map<String, Object> data = PayoutEventPayloads.buildMerchantWebhookPayload(payout);
+
+        assertThat(data).containsEntry("failureCode", "INSUFFICIENT_FUNDS");
+        assertThat(data).containsEntry("failureDescription", "Provider declined the request");
+        assertThat(data).doesNotContainKey("providerTransactionId");
     }
 }

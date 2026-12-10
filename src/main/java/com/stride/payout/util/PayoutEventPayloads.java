@@ -1,6 +1,7 @@
 package com.stride.payout.util;
 
 import com.stride.payout.enums.NotificationType;
+import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.messaging.publish.CommunicationRequestPayload;
 import com.stride.payout.messaging.publish.CommunicationRequestPayload.NotificationEnvelope;
 import com.stride.payout.messaging.publish.FinancePayoutResult;
@@ -10,8 +11,10 @@ import com.stride.payout.model.PayoutCharge;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
@@ -66,6 +69,24 @@ public class PayoutEventPayloads {
                 .referenceNumber("payout:" + payout.getPublicId())
                 .envelope(List.of(value))
                 .build());
+    }
+
+    public Map<String, Object> buildMerchantWebhookPayload(Payout payout) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("payoutId", payout.getPublicId());
+        data.put("merchantTransactionId", payout.getMerchantTransactionReference());
+        data.put("status", payout.getStatus());
+        data.put("amount", payout.getAmount());
+        data.put("currency", payout.getCurrency());
+        data.put("recipientAmount", calculateRecipientAmount(payout));
+        data.put("completedAt", payout.getCompletedAt());
+        if (payout.getStatus() == PayoutStatus.SUCCESS) {
+            data.put("providerTransactionId", payout.getProviderTransactionId());
+        } else if (payout.getStatus() == PayoutStatus.FAILED) {
+            data.put("failureCode", payout.getResultCode());
+            data.put("failureDescription", payout.getResultDescription());
+        }
+        return data;
     }
 
     private Optional<NotificationEnvelope> buildMobileMoneyEnvelope(Payout payout) {
