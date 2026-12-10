@@ -45,6 +45,7 @@ public class PayoutCallbackPersistenceService {
     private final ObjectMapper json;
     private final Clock clock;
     private final PayoutOutcomePublisher outcomes;
+    private final ProviderInboundMessageRecorder recorder;
 
     /**
      * Commits an inbox row before attempting to match its provider correlation to an attempt.
@@ -82,7 +83,7 @@ public class PayoutCallbackPersistenceService {
      * callback rows are ignored. Once terminal, later results do not raise another event.
      */
     @Transactional
-    public void applyUnmatched(Long accountId, String correlationId) {
+    public void applyUnmatched(Long inboundMessageId, Long accountId, String correlationId) {
         var candidate = attempts.findBySourceAccountIdAndProviderCorrelationId(accountId, correlationId);
         if (candidate.isEmpty()) {
             log.info("[PayoutCallback][Unmatched] No payout has this reference yet; callback kept and applied "
@@ -94,6 +95,7 @@ public class PayoutCallbackPersistenceService {
         PayoutAttempt attempt = attempts.findByIdForUpdate(candidate.get().getId()).orElseThrow();
         Payout payout = payouts.findByIdForUpdate(attempt.getPayoutId()).orElseThrow();
         LogContext.putPayoutId(payout.getId());
+        recorder.linkToPayout(inboundMessageId, payout.getId());
         // Logged explicitly (not relying on MDC alone): a Daraja callback is applied off the
         // request thread (see DarajaB2cCallbackProcessor), so this payoutId never reaches that
         // thread's own deferred HTTP log line. This line is the one place both values appear

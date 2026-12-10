@@ -32,15 +32,15 @@ class PayoutCallbackServiceTest {
             doThrow(new DataIntegrityViolationException("duplicate"))
                     .when(persistence).persist(1L, "RESULT", "body", result);
             when(persistence.isDuplicate(1L, "RESULT", "body")).thenReturn(true);
-            service.receive(1L, "body", result);
-            verify(persistence).applyUnmatched(1L, "C1");
+            service.receive(42L, 1L, "body", result);
+            verify(persistence).applyUnmatched(42L, 1L, "C1");
         }
 
         @Test
         void unrelatedDatabaseIntegrityFailureIsNotAcknowledged() {
             doThrow(new DataIntegrityViolationException("other"))
                     .when(persistence).persist(1L, "RESULT", "body", result);
-            assertThatThrownBy(() -> service.receive(1L, "body", result))
+            assertThatThrownBy(() -> service.receive(42L, 1L, "body", result))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
     }
@@ -51,15 +51,15 @@ class PayoutCallbackServiceTest {
         @Test
         void receiveByCorrelationResolvesAccountFromTheMatchingAttempt() {
             when(persistence.resolveSourceAccountId("C1")).thenReturn(Optional.of(1L));
-            service.receiveByCorrelation("body", result);
+            service.receiveByCorrelation(42L, "body", result);
             verify(persistence).persist(1L, "RESULT", "body", result);
-            verify(persistence).applyUnmatched(1L, "C1");
+            verify(persistence).applyUnmatched(42L, 1L, "C1");
         }
 
         @Test
         void receiveByCorrelationRejectsAnUnmatchedCorrelationIdForRetry() {
             when(persistence.resolveSourceAccountId("C1")).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> service.receiveByCorrelation("body", result))
+            assertThatThrownBy(() -> service.receiveByCorrelation(42L, "body", result))
                     .isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("404");
         }

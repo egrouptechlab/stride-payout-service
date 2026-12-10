@@ -26,18 +26,18 @@ public class PayoutCallbackService {
      * doesn't match any attempt yet is rejected with 404 so the provider retries delivery, rather
      * than guessing an account or silently dropping the result.
      */
-    public void receiveByCorrelation(String rawPayload, ProviderCallbackResult result) {
+    public void receiveByCorrelation(Long inboundMessageId, String rawPayload, ProviderCallbackResult result) {
         Long accountId = persistence.resolveSourceAccountId(result.getProviderCorrelationId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "no payout attempt found yet for this correlation id"));
-        receive(accountId, rawPayload, result);
+        receive(inboundMessageId, accountId, rawPayload, result);
     }
 
     /**
      * Stores the normalized result before acknowledging the provider. A duplicate payload is
      * safe to acknowledge only when the same account and message hash were committed earlier.
      */
-    public void receive(Long accountId, String rawPayload, ProviderCallbackResult result) {
+    public void receive(Long inboundMessageId, Long accountId, String rawPayload, ProviderCallbackResult result) {
         log.info("[PayoutCallback][Received] Provider result received. accountId={}, reference={}, "
                 + "outcome={}, code={}",
                 accountId, result.getProviderCorrelationId(), result.getOutcome(), result.getResultCode());
@@ -50,7 +50,7 @@ public class PayoutCallbackService {
                     accountId, result.getProviderCorrelationId());
         }
         if (result.getProviderCorrelationId() != null) {
-            persistence.applyUnmatched(accountId, result.getProviderCorrelationId());
+            persistence.applyUnmatched(inboundMessageId, accountId, result.getProviderCorrelationId());
         } else {
             log.warn("[PayoutCallback][NoReference] Callback stored but has no provider reference or status we "
                     + "can read, so no payout was updated. Check the provider message format. accountId={}, "

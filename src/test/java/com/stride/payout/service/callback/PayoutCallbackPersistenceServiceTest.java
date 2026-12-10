@@ -3,6 +3,7 @@ package com.stride.payout.service.callback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
@@ -81,8 +82,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             Payout payout = new Payout();
             payout.setId(5L);
             payout.setAmount(new BigDecimal("100.00"));
@@ -100,11 +102,11 @@ class PayoutCallbackPersistenceServiceTest {
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of(timeout)).thenReturn(List.of(result));
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.SUBMITTED);
             assertThat(timeout.getDecision()).isEqualTo("IGNORED");
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.SUCCESS);
             assertThat(payout.getProviderTransactionId()).isEqualTo("R1");
             assertThat(result.getDecision()).isEqualTo("APPLIED");
@@ -116,8 +118,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             Payout payout = new Payout();
             payout.setId(5L);
             payout.setAmount(new BigDecimal("100.00"));
@@ -134,7 +137,7 @@ class PayoutCallbackPersistenceServiceTest {
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of(result));
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
 
             assertThat(MDC.get(LogContext.PAYOUT_ID)).isEqualTo("5");
         }
@@ -145,8 +148,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             Payout payout = new Payout();
             payout.setId(5L);
             PayoutAttempt attempt = new PayoutAttempt();
@@ -159,9 +163,52 @@ class PayoutCallbackPersistenceServiceTest {
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of());
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
 
             assertThat(logMessages()).contains("[PayoutCallback][Matched]", "payoutId=5", "reference=C1");
+        }
+
+        @Test
+        void linksTheInboundRowToThePayoutOnceItMatches() {
+            var callbacks = mock(ProviderPayoutCallbackRepository.class);
+            var attempts = mock(PayoutAttemptRepository.class);
+            var payouts = mock(PayoutRepository.class);
+            var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
+            var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
+            Payout payout = new Payout();
+            payout.setId(5L);
+            PayoutAttempt attempt = new PayoutAttempt();
+            attempt.setId(7L);
+            attempt.setPayoutId(5L);
+            attempt.setState(PayoutAttemptState.ACCEPTED);
+            when(attempts.findBySourceAccountIdAndProviderCorrelationId(3L, "C1")).thenReturn(Optional.of(attempt));
+            when(attempts.findByIdForUpdate(7L)).thenReturn(Optional.of(attempt));
+            when(payouts.findByIdForUpdate(5L)).thenReturn(Optional.of(payout));
+            when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
+                    .thenReturn(List.of());
+
+            service.applyUnmatched(42L, 3L, "C1");
+
+            verify(recorder).linkToPayout(42L, payout.getId());
+        }
+
+        @Test
+        void leavesTheInboundRowUnlinkedWhenNothingMatchesYet() {
+            var callbacks = mock(ProviderPayoutCallbackRepository.class);
+            var attempts = mock(PayoutAttemptRepository.class);
+            var payouts = mock(PayoutRepository.class);
+            var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
+            var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
+            when(attempts.findBySourceAccountIdAndProviderCorrelationId(3L, "unknown-correlation"))
+                    .thenReturn(Optional.empty());
+
+            service.applyUnmatched(42L, 3L, "unknown-correlation");
+
+            verifyNoInteractions(recorder);
         }
 
         @Test
@@ -170,8 +217,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             Payout payout = new Payout();
             payout.setId(5L);
             payout.setAmount(new BigDecimal("100.00"));
@@ -188,7 +236,7 @@ class PayoutCallbackPersistenceServiceTest {
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of(mismatched));
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
 
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.UNKNOWN);
             assertThat(mismatched.getDecision()).isEqualTo("APPLIED");
@@ -203,8 +251,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             Payout payout = new Payout();
             payout.setId(5L);
             payout.setAmount(new BigDecimal("100.00"));
@@ -222,7 +271,7 @@ class PayoutCallbackPersistenceServiceTest {
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of(mismatch, failure, success));
 
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
 
             assertThat(payout.getStatus()).isEqualTo(PayoutStatus.UNKNOWN);
             assertThat(payout.getResultCode()).isEqualTo("AMOUNT_MISMATCH");
@@ -242,8 +291,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             PayoutAttempt attempt = new PayoutAttempt();
             attempt.setSourceAccountId(3L);
             when(attempts.findByProviderCorrelationId("C1")).thenReturn(Optional.of(attempt));
@@ -257,8 +307,9 @@ class PayoutCallbackPersistenceServiceTest {
             var attempts = mock(PayoutAttemptRepository.class);
             var payouts = mock(PayoutRepository.class);
             var outcomes = mock(PayoutOutcomePublisher.class);
+            var recorder = mock(ProviderInboundMessageRecorder.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
-                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes);
+                    Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC), outcomes, recorder);
             when(attempts.findByProviderCorrelationId("C9")).thenReturn(Optional.empty());
 
             assertThat(service.resolveSourceAccountId("C9")).isEmpty();
@@ -312,7 +363,7 @@ class PayoutCallbackPersistenceServiceTest {
             var payouts = mock(PayoutRepository.class);
             var service = new PayoutCallbackPersistenceService(callbacks, attempts, payouts, new ObjectMapper(),
                     Clock.fixed(Instant.parse("2026-11-25T12:00:00Z"), ZoneOffset.UTC),
-                    mock(PayoutOutcomePublisher.class));
+                    mock(PayoutOutcomePublisher.class), mock(ProviderInboundMessageRecorder.class));
             payout.setId(5L);
             payout.setAmount(new BigDecimal("100.00"));
             payout.setStatus(PayoutStatus.SUBMITTED);
@@ -330,7 +381,7 @@ class PayoutCallbackPersistenceServiceTest {
             when(payouts.findByIdForUpdate(5L)).thenReturn(Optional.of(payout));
             when(callbacks.findByPayoutAccountIdAndProviderRequestIdAndDecisionOrderByIdAsc(3L, "C1", "UNMATCHED"))
                     .thenReturn(List.of(callback));
-            service.applyUnmatched(3L, "C1");
+            service.applyUnmatched(42L, 3L, "C1");
             return callback;
         }
     }

@@ -2,6 +2,7 @@ package com.stride.payout.provider.safke.callback;
 
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import com.stride.payout.service.callback.PayoutCallbackService;
+import com.stride.payout.service.callback.ProviderInboundMessageRecorder;
 import com.stride.shared.util.FailureSummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,9 +21,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class DarajaB2cCallbackProcessor {
     private final DarajaB2cCallbackAdapter adapter;
     private final PayoutCallbackService callbacks;
+    private final ProviderInboundMessageRecorder recorder;
 
     @Async
     public void processCallback(String body) {
+        Long inboundMessageId = recorder.recordUnconditionally("SAF_KE", "Daraja B2C callback", body);
         ProviderCallbackResult result;
         try {
             result = adapter.normalizeResult(body);
@@ -34,7 +37,7 @@ public class DarajaB2cCallbackProcessor {
             return;
         }
         try {
-            callbacks.receiveByCorrelation(body, result);
+            callbacks.receiveByCorrelation(inboundMessageId, body, result);
         } catch (RuntimeException failure) {
             log.warn("[DarajaB2cCallback][NotAccepted] Daraja result was not processed. Safaricom was already "
                     + "acknowledged, so nothing will retry it from here; if the payout stays unresolved, confirm "

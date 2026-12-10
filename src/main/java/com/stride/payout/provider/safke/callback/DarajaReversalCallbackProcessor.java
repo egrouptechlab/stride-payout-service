@@ -2,6 +2,7 @@ package com.stride.payout.provider.safke.callback;
 
 import com.stride.payout.provider.spi.ProviderCallbackResult;
 import com.stride.payout.service.callback.PayoutCallbackService;
+import com.stride.payout.service.callback.ProviderInboundMessageRecorder;
 import com.stride.shared.util.FailureSummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,9 +21,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class DarajaReversalCallbackProcessor {
     private final DarajaReversalCallbackAdapter adapter;
     private final PayoutCallbackService callbacks;
+    private final ProviderInboundMessageRecorder recorder;
 
     @Async
     public void processCallback(String body) {
+        Long inboundMessageId = recorder.recordUnconditionally("SAF_KE", "Daraja Reversal callback", body);
         ProviderCallbackResult result;
         try {
             result = adapter.normalizeResult(body);
@@ -34,7 +37,7 @@ public class DarajaReversalCallbackProcessor {
             return;
         }
         try {
-            callbacks.receiveByCorrelation(body, result);
+            callbacks.receiveByCorrelation(inboundMessageId, body, result);
         } catch (RuntimeException failure) {
             log.warn("[DarajaReversalCallback][NotAccepted] Daraja result was not processed. Safaricom was "
                     + "already acknowledged, so nothing will retry it from here; if the payout stays unresolved, "

@@ -2,6 +2,7 @@ package com.stride.payout.controller.callback.imke;
 
 import com.stride.payout.provider.imbank.callback.ImBankCallbackAdapter;
 import com.stride.payout.service.callback.PayoutCallbackService;
+import com.stride.payout.service.callback.ProviderInboundMessageRecorder;
 import com.stride.shared.util.FailureSummary;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -28,10 +29,12 @@ public class ImBankCallbackController {
     private static final int MAX_BODY_LENGTH = 65_536;
     private final ImBankCallbackAdapter adapter;
     private final PayoutCallbackService callbacks;
+    private final ProviderInboundMessageRecorder recorder;
 
     @RequestMapping(value = "/confirmation", method = {RequestMethod.PUT, RequestMethod.POST})
     public ResponseEntity<Map<String, String>> receiveCallback(@RequestBody(required = false) String body) {
         String payload = body == null ? "" : body;
+        Long inboundMessageId = recorder.recordUnconditionally("IM_KE", "I&M payment callback", payload);
         var result = adapter.normalizeResult(payload.length() > MAX_BODY_LENGTH ? "" : payload);
         if (result.getProviderCorrelationId() == null) {
             log.warn("[ImBankCallback][Dropped] Callback has no bankReferenceId and status we can read, so it "
@@ -39,7 +42,7 @@ public class ImBankCallbackController {
             return ResponseEntity.ok(Map.of("status", "OK", "message", "Callback received"));
         }
         try {
-            callbacks.receiveByCorrelation(payload, result);
+            callbacks.receiveByCorrelation(inboundMessageId, payload, result);
         } catch (ResponseStatusException unmatched) {
             log.warn("[ImBankCallback][Unmatched] No payout attempt carries this reference yet; answered {} so "
                     + "I&M delivers it again. reference={}",
