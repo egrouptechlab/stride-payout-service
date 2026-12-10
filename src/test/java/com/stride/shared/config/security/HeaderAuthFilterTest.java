@@ -37,6 +37,11 @@ class HeaderAuthFilterTest {
         assertThat(shouldNotFilter("/payout", "7", "ROLE_X")).isFalse();
     }
 
+    @Test
+    void theIdentityMerchantSyncPathIsLeftToItsOwnServiceTokenFilter() {
+        assertThat(shouldNotFilter("/internal/identity/merchants/99")).isTrue();
+    }
+
     @Nested
     @DisplayName("A /payout call with no identity headers is Finance's system call and skips this filter; anything else still needs them")
     class FinanceSystemCalls {

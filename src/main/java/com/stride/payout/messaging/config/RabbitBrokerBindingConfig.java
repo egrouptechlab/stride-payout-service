@@ -1,9 +1,7 @@
 package com.stride.payout.messaging.config;
 
-import com.stride.payout.messaging.config.RabbitExchangeSettings;
-import com.stride.payout.messaging.config.RabbitQueueSettings;
-
 import jakarta.annotation.PostConstruct;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,8 +14,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Declares the exchanges and queue bindings configured under {@code app.rabbitmq}. Each queue
- * receives its own dead-letter destination, keeping failed payout, identity, and result messages
- * attributable to their source flow. The configured routing keys also drive outbound publishing.
+ * receives its own dead-letter destination, keeping failed payout and result messages attributable
+ * to their source flow. Identity merchant updates use REST and are not declared as a queue.
+ * The configured routing keys also drive outbound publishing.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,15 +31,26 @@ public class RabbitBrokerBindingConfig {
 
     @PostConstruct
     void createQueuesOnStartup() {
-        for (RabbitExchangeSettings exchangeConfig : queueConfig.getExchanges().values()) {
+        for (Map.Entry<String, RabbitExchangeSettings> exchangeEntry : queueConfig.getExchanges().entrySet()) {
+            String exchangeKey = exchangeEntry.getKey();
+            RabbitExchangeSettings exchangeConfig = exchangeEntry.getValue();
+            List<Map.Entry<String, RabbitQueueSettings>> queues = exchangeConfig.getQueues().entrySet().stream()
+                    .filter(queueEntry -> !isRetiredIdentityMerchantQueue(exchangeKey, queueEntry.getKey()))
+                    .toList();
+            if (queues.isEmpty()) continue;
+
             DirectExchange exchange = new DirectExchange(exchangeConfig.getName());
             rabbitAdmin.declareExchange(exchange);
 
-            for (RabbitQueueSettings queueConfig : exchangeConfig.getQueues().values()) {
-                createDeadLetterQueue(queueConfig);
-                createMainQueueBoundToExchange(exchange, queueConfig);
+            for (Map.Entry<String, RabbitQueueSettings> queueEntry : queues) {
+                createDeadLetterQueue(queueEntry.getValue());
+                createMainQueueBoundToExchange(exchange, queueEntry.getValue());
             }
         }
+    }
+
+    private boolean isRetiredIdentityMerchantQueue(String exchangeKey, String queueKey) {
+        return "identity".equals(exchangeKey) && "merchant-features".equals(queueKey);
     }
 
     /**

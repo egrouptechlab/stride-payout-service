@@ -18,7 +18,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import lombok.Value;
 import lombok.AllArgsConstructor;
@@ -61,7 +60,6 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
             "X-User-Grants-Signed is required; X-User-Grants is not accepted.";
     static final String UNVERIFIED_SIGNED_GRANTS_MESSAGE = "X-User-Grants-Signed could not be verified.";
 
-    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String ROLES_HEADER = "X-User-Roles";
     private static final String GRANTS_HEADER = "X-User-Grants";
@@ -86,14 +84,13 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
         }
     }
 
-    /**
-     * Leaves public routes unfiltered and dashboard authentication to {@link DashboardApiKeyFilter}.
-     */
+    /** Leaves public, dashboard, Finance-system and Identity service-token routes to their own auth. */
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         final String path = request.getServletPath();
-        return Arrays.stream(SecurityConfig.UNAUTHENTICATED_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
-                || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
+        return Arrays.stream(SecurityConfig.UNAUTHENTICATED_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
+                || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
+                || SecurityConfig.PATH_MATCHER.match(IdentityServiceTokenFilter.SYNC_PATH, path)
                 || isFinanceSystemCall(request, path);
     }
 
@@ -103,7 +100,7 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
      * with only one of the two headers is still filtered, and refused here as before.
      */
     private static boolean isFinanceSystemCall(HttpServletRequest request, String path) {
-        return Arrays.stream(FinanceTokenFilter.PROTECTED_PATHS).anyMatch(pattern -> PATH_MATCHER.match(pattern, path))
+        return Arrays.stream(FinanceTokenFilter.PROTECTED_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
                 && request.getHeader(USER_ID_HEADER) == null && request.getHeader(ROLES_HEADER) == null;
     }
 

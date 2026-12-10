@@ -5,7 +5,6 @@ import org.springframework.core.NestedExceptionUtils;
 import lombok.extern.slf4j.Slf4j;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
-import com.stride.payout.exception.UnknownReferenceDataException;
 import com.stride.shared.util.FailureSummary;
 
 import java.util.HashMap;
@@ -46,8 +45,7 @@ public class RabbitListenerConfig {
             MessageConversionException.class, false,
             InvalidFormatException.class, false,
             MismatchedInputException.class, false,
-            IllegalArgumentException.class, false,
-            UnknownReferenceDataException.class, false
+            IllegalArgumentException.class, false
     );
 
     @Bean

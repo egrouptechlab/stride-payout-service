@@ -77,6 +77,8 @@ services:
       DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?DASHBOARD_API_KEY must be set}
       # Shared secret Finance sends on /payout/** as X-Payout-Service-Token (same value as Finance's PAYOUT_SERVICE_TOKEN)
       PAYOUT_SERVICE_TOKEN: ${PAYOUT_SERVICE_TOKEN:?PAYOUT_SERVICE_TOKEN must be set}
+      # Shared secret Identity sends on /internal/identity/merchants/** as X-Identity-Service-Token
+      APP_AUTH_IDENTITY_SYNC_TOKEN: ${APP_AUTH_IDENTITY_SYNC_TOKEN:?APP_AUTH_IDENTITY_SYNC_TOKEN must be set}
       AUTH_SIGNED_CLAIMS_PUBLIC_KEY: ${AUTH_SIGNED_CLAIMS_PUBLIC_KEY:-}
       # M-Pesa Daraja B2C
       DARAJA_B2C_CONSUMER_KEY: ${DARAJA_B2C_CONSUMER_KEY:-}

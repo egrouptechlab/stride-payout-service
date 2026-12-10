@@ -1,13 +1,12 @@
 package com.stride.payout.service;
 
-import com.stride.payout.exception.UnknownReferenceDataException;
-import com.stride.payout.messaging.consume.MerchantFeatureChangedEvent;
-import com.stride.payout.messaging.consume.MerchantPayload;
+import com.stride.payout.dto.MerchantIdentitySyncRequest;
 import com.stride.payout.model.Country;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.repository.CountryRepository;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.shared.exception.UnknownReferenceDataException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,8 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Upserts identity-owned merchant fields without emitting an event. There is no event-version
- * guard: delivery order is last-write-wins, so an older redelivery can overwrite newer values.
+ * Upserts identity-owned merchant fields without emitting an event.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,50 +30,47 @@ public class MerchantSyncService {
 
     /**
      * Upserts a merchant by organisation ID after resolving its enabled country and known currency.
-     * Payout-owned settings are preserved and no downstream event is raised.
-     *
-     * <p>Repeated payloads are safe to apply, but there is no version check: the last message
-     * received wins, even when it represents older identity data.</p>
+     * Payout-owned settings are preserved and no downstream event is raised. Repeated requests
+     * update the same row.
      *
      * @throws UnknownReferenceDataException if the country is unavailable or currency is unknown
      */
     @Transactional
-    public void sync(MerchantFeatureChangedEvent event) {
-        MerchantPayload payload = event.getMerchant();
-        Country country = resolveCountry(payload);
-        requireKnownCurrency(payload);
-        saveMerchant(payload, country);
+    public void sync(Long organisationId, MerchantIdentitySyncRequest request) {
+        Country country = resolveCountry(organisationId, request);
+        requireKnownCurrency(organisationId, request);
+        saveMerchant(organisationId, request, country);
     }
 
-    private Country resolveCountry(MerchantPayload payload) {
+    private Country resolveCountry(Long organisationId, MerchantIdentitySyncRequest request) {
         return countryRepository
-                .findByCountryCodeAndEnabledTrueAndDeletedFalse(payload.getCountryCode())
-                .orElseThrow(() -> unknownReferenceData(COUNTRY_REFERENCE_KIND, payload.getCountryCode(), payload.getOrganisationId()));
+                .findByCountryCodeAndEnabledTrueAndDeletedFalse(request.getCountryCode())
+                .orElseThrow(() -> unknownReferenceData(COUNTRY_REFERENCE_KIND, request.getCountryCode(), organisationId));
     }
 
-    private void requireKnownCurrency(MerchantPayload payload) {
-        if (!currencyRepository.existsByCurrencyCodeAndDeletedFalse(payload.getCurrencyCode())) {
-            throw unknownReferenceData(CURRENCY_REFERENCE_KIND, payload.getCurrencyCode(), payload.getOrganisationId());
+    private void requireKnownCurrency(Long organisationId, MerchantIdentitySyncRequest request) {
+        if (!currencyRepository.existsByCurrencyCodeAndDeletedFalse(request.getCurrencyCode())) {
+            throw unknownReferenceData(CURRENCY_REFERENCE_KIND, request.getCurrencyCode(), organisationId);
         }
     }
 
-    private void saveMerchant(MerchantPayload payload, Country country) {
-        Merchant merchant = merchantRepository.findByOrganisationId(payload.getOrganisationId())
+    private void saveMerchant(Long organisationId, MerchantIdentitySyncRequest request, Country country) {
+        Merchant merchant = merchantRepository.findByOrganisationId(organisationId)
                 .orElseGet(Merchant::new);
-        merchant.setOrganisationId(payload.getOrganisationId());
-        merchant.setTradingName(payload.getTradingName());
-        merchant.setEmail(payload.getEmail());
+        merchant.setOrganisationId(organisationId);
+        merchant.setTradingName(request.getTradingName());
+        merchant.setEmail(request.getEmail());
         merchant.setCountryId(country.getId());
-        merchant.setIdentityStatus(payload.getIdentityStatus());
+        merchant.setIdentityStatus(request.getIdentityStatus());
         merchantRepository.save(merchant);
         log.info("[MerchantSync][Saved] Merchant details updated from Identity; only ACTIVE merchants can "
                 + "pay out. organisationId={}, identityStatus={}",
-                payload.getOrganisationId(), payload.getIdentityStatus());
+                organisationId, request.getIdentityStatus());
     }
 
     private UnknownReferenceDataException unknownReferenceData(String kind, String code, Long organisationId) {
-        log.error("[MerchantSync][Rejected] Merchant update not applied and will be dead-lettered: unknown or "
-                + "disabled reference data. Enable it in /config, then replay the message. "
+        log.error("[MerchantSync][Rejected] Merchant update not applied: unknown or disabled reference data. "
+                + "Enable it in /config, then retry the request. "
                 + "organisationId={}, kind={}, code={}",
                 organisationId, kind, code);
         return new UnknownReferenceDataException(

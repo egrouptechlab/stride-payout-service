@@ -5,15 +5,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -36,14 +33,12 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
     static final String REJECTED_HEADER = "X-Payout-Service-Auth";
     static final String[] PROTECTED_PATHS = {"/payout", "/payout/**"};
 
-    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
-
     private final FinanceTokenConfig config;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         String path = request.getServletPath();
-        return Arrays.stream(PROTECTED_PATHS).noneMatch(pattern -> PATH_MATCHER.match(pattern, path));
+        return Arrays.stream(PROTECTED_PATHS).noneMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path));
     }
 
     @Override
@@ -66,8 +61,6 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
     }
 
     private boolean isValid(String provided) {
-        return provided != null && !config.getToken().isBlank()
-                && MessageDigest.isEqual(provided.getBytes(StandardCharsets.UTF_8),
-                        config.getToken().getBytes(StandardCharsets.UTF_8));
+        return !config.getToken().isBlank() && ConstantTimeTokens.match(provided, config.getToken());
     }
 }

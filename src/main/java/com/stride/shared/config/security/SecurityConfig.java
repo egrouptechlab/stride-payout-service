@@ -10,10 +10,12 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.util.AntPathMatcher;
 
 /**
- * Configures stateless route authentication: proxy claims for user routes, a shared key for
- * dashboard routes, and explicit public paths for probes and provider callbacks.
+ * Configures stateless route authentication: proxy claims for user routes, service tokens for
+ * Finance and Identity routes, a shared key for dashboard routes, and explicit public paths for
+ * probes and provider callbacks.
  */
 @Configuration
 @EnableWebSecurity
@@ -40,7 +42,11 @@ public class SecurityConfig {
 
     static final String AUTHENTICATION_REQUIRED_MESSAGE = "Authentication required.";
 
+    /** Stateless and thread-safe: shared by every filter below instead of each holding its own. */
+    static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+
     private final FinanceTokenFilter financeTokenFilter;
+    private final IdentityServiceTokenFilter identityServiceTokenFilter;
     private final HeaderAuthFilter headerAuthFilter;
     private final DashboardApiKeyFilter dashboardApiKeyFilter;
 
@@ -66,6 +72,7 @@ public class SecurityConfig {
                 )
                 // Finance-only routes are closed to everyone else before merchant headers are even read.
                 .addFilterBefore(financeTokenFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(identityServiceTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(headerAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(dashboardApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

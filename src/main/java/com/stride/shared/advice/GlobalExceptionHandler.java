@@ -7,6 +7,7 @@ import com.stride.shared.exception.InactiveEntityException;
 import com.stride.shared.exception.MissingRecordException;
 import com.stride.shared.exception.PayoutRefusalException;
 import com.stride.shared.exception.UnauthorizedException;
+import com.stride.shared.exception.UnknownReferenceDataException;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceException;
 
@@ -152,6 +153,13 @@ public class GlobalExceptionHandler {
                 ? "We couldn't complete that request. Please check your input and try again."
                 : exception.getMessage();
         return buildResponse(HttpStatus.BAD_REQUEST, message, message);
+    }
+
+    @ExceptionHandler(UnknownReferenceDataException.class)
+    public ResponseEntity<ErrorResponseDto> handleUnknownReferenceDataException(
+            UnknownReferenceDataException exception) {
+        logException("handleUnknownReferenceDataException", exception);
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), exception.getMessage());
     }
 
 

@@ -7,18 +7,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.stride.payout.exception.UnknownReferenceDataException;
-import com.stride.payout.messaging.consume.MerchantFeatureChangedEvent;
-import com.stride.payout.messaging.consume.MerchantPayload;
+import com.stride.payout.dto.MerchantIdentitySyncRequest;
 import com.stride.payout.model.Country;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.repository.CountryRepository;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.shared.exception.UnknownReferenceDataException;
 
 import java.util.Optional;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -39,21 +38,14 @@ class MerchantSyncServiceTest {
 
     private MerchantSyncService service;
 
-    private MerchantFeatureChangedEvent eventFor(long organisationId) {
-        MerchantPayload payload = MerchantPayload.builder()
-                .organisationId(organisationId)
-                .legalName("Acme Ltd")
-                .tradingName("Acme")
-                .email("acme@example.com")
-                .phoneNumber("+254700000000")
-                .countryCode("KE")
-                .currencyCode("KES")
-                .identityStatus("ACTIVE")
-                .build();
-        return MerchantFeatureChangedEvent.builder()
-                .version(42L)
-                .merchant(payload)
-                .build();
+    private MerchantIdentitySyncRequest request() {
+        MerchantIdentitySyncRequest request = new MerchantIdentitySyncRequest();
+        request.setTradingName("Acme");
+        request.setEmail("acme@example.com");
+        request.setCountryCode("KE");
+        request.setCurrencyCode("KES");
+        request.setIdentityStatus("ACTIVE");
+        return request;
     }
 
     private Country kenya() {
@@ -81,7 +73,7 @@ class MerchantSyncServiceTest {
             when(currencyRepository.existsByCurrencyCodeAndDeletedFalse("KES")).thenReturn(true);
             when(merchantRepository.findByOrganisationId(99L)).thenReturn(Optional.empty());
 
-            service.sync(eventFor(99L));
+            service.sync(99L, request());
 
             ArgumentCaptor<Merchant> captor = ArgumentCaptor.forClass(Merchant.class);
             verify(merchantRepository).save(captor.capture());
@@ -106,7 +98,7 @@ class MerchantSyncServiceTest {
             existing.setTradingName("Old Name");
             when(merchantRepository.findByOrganisationId(99L)).thenReturn(Optional.of(existing));
 
-            service.sync(eventFor(99L));
+            service.sync(99L, request());
 
             ArgumentCaptor<Merchant> captor = ArgumentCaptor.forClass(Merchant.class);
             verify(merchantRepository).save(captor.capture());
@@ -125,7 +117,7 @@ class MerchantSyncServiceTest {
             when(countryRepository.findByCountryCodeAndEnabledTrueAndDeletedFalse("KE"))
                     .thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.sync(eventFor(99L)))
+            assertThatThrownBy(() -> service.sync(99L, request()))
                     .isInstanceOf(UnknownReferenceDataException.class);
 
             verify(merchantRepository, never()).findByOrganisationId(any());
@@ -140,7 +132,7 @@ class MerchantSyncServiceTest {
                     .thenReturn(Optional.of(kenya()));
             when(currencyRepository.existsByCurrencyCodeAndDeletedFalse("KES")).thenReturn(false);
 
-            assertThatThrownBy(() -> service.sync(eventFor(99L)))
+            assertThatThrownBy(() -> service.sync(99L, request()))
                     .isInstanceOf(UnknownReferenceDataException.class);
 
             verify(merchantRepository, never()).findByOrganisationId(any());

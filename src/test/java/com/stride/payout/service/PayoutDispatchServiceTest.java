@@ -73,9 +73,10 @@ class PayoutDispatchServiceTest {
 
     private PayoutDispatchService service() {
         when(provider.providerCode()).thenReturn("SAF_KE");
+        PayoutProviderRegistry providers = new PayoutProviderRegistry(List.of(provider));
         return new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
-                charges, tariffs, persistence, payouts, attempts, accounts,
-                new PayoutProviderRegistry(List.of(provider)),
+                new PayoutPricingResolver(charges, tariffs, providers),
+                persistence, payouts, attempts, accounts, providers,
                 new PayoutMethodRegistry(List.of(new DarajaB2cMethodHandler())), worker);
     }
 
@@ -320,8 +321,10 @@ class PayoutDispatchServiceTest {
             when(attempts.findByPayoutIdAndAttemptNumber(5L, 1)).thenReturn(Optional.of(attempt));
             when(accounts.findById(3L)).thenReturn(Optional.of(account));
             BankRepository banks = mock(BankRepository.class);
+            PayoutProviderRegistry providers = new PayoutProviderRegistry(List.of());
             PayoutDispatchService dispatch = new PayoutDispatchService(new PayoutRequestValidator(), eligibility,
-                    charges, tariffs, persistence, payouts, attempts, accounts, new PayoutProviderRegistry(List.of()),
+                    new PayoutPricingResolver(charges, tariffs, providers),
+                    persistence, payouts, attempts, accounts, providers,
                     new PayoutMethodRegistry(List.of(new ImBankMethodHandler(new ImBankConfig(), banks))), worker);
 
             dispatch.accept(event);
