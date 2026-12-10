@@ -37,4 +37,12 @@ class DarajaReversalCallbackProcessorTest {
         processor.processCallback("body");
         verify(callbacks).receiveByCorrelation(42L, "body", result);
     }
+
+    @Test
+    void stillProcessesTheCallbackWhenCaptureItselfFailsAndReturnsNoId() {
+        when(recorder.recordUnconditionally("SAF_KE", "Daraja Reversal callback", "body")).thenReturn(null);
+        when(adapter.normalizeResult("body")).thenReturn(result);
+        processor.processCallback("body");
+        verify(callbacks).receiveByCorrelation(null, "body", result);
+    }
 }

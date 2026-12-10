@@ -13,11 +13,15 @@ import com.stride.payout.repository.ProviderInboundMessageRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ProviderInboundMessageRecorderTest {
     private final ProviderInboundMessageRepository repository = mock(ProviderInboundMessageRepository.class);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
-    private final ProviderInboundMessageRecorder recorder = new ProviderInboundMessageRecorder(repository);
+    private final ProviderInboundMessageRecorder recorder =
+            new ProviderInboundMessageRecorder(repository, transactionManager);
 
     @Test
     void recordsTheRawBodyUnconditionallyAndReturnsTheNewRowId() {
@@ -44,6 +48,14 @@ class ProviderInboundMessageRecorderTest {
     }
 
     @Test
+    void aFailureToEvenBeginTheTransactionIsSwallowedAndReturnsNull() {
+        when(transactionManager.getTransaction(any())).thenThrow(new CannotCreateTransactionException("pool exhausted"));
+        Long id = recorder.recordUnconditionally("SAF_KE", "Daraja B2C callback", "body");
+        assertThat(id).isNull();
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void linksAnExistingRowToItsResolvedPayout() {
         recorder.linkToPayout(42L, 7L);
         verify(repository).updatePayoutId(42L, 7L);
@@ -59,5 +71,12 @@ class ProviderInboundMessageRecorderTest {
     void aLinkFailureIsSwallowed() {
         doThrow(new DataAccessResourceFailureException("down")).when(repository).updatePayoutId(42L, 7L);
         recorder.linkToPayout(42L, 7L); // must not throw
+    }
+
+    @Test
+    void aLinkFailureToBeginTheTransactionIsSwallowed() {
+        when(transactionManager.getTransaction(any())).thenThrow(new CannotCreateTransactionException("pool exhausted"));
+        recorder.linkToPayout(42L, 7L); // must not throw
+        verifyNoInteractions(repository);
     }
 }

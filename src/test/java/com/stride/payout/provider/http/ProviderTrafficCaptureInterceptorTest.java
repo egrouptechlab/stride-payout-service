@@ -2,6 +2,8 @@ package com.stride.payout.provider.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +71,19 @@ class ProviderTrafficCaptureInterceptorTest {
         assertThatThrownBy(() -> interceptor.intercept(request, "{\"req\":1}".getBytes(), execution))
                 .isInstanceOf(IOException.class);
         verify(recorder).record("daraja-b2c", "Daraja B2C call", 7L, "{\"req\":1}", null, null);
+    }
+
+    @Test
+    void returnsTheRealResponseEvenWhenRecorderRecordItselfThrows() throws IOException {
+        var interceptor = new ProviderTrafficCaptureInterceptor("daraja-b2c", null, "Daraja B2C call", Map.of(), recorder);
+        when(request.getURI()).thenReturn(URI.create("https://api.safaricom.co.ke/b2c/payment"));
+        when(request.getMethod()).thenReturn(HttpMethod.POST);
+        when(execution.execute(request, "{\"req\":1}".getBytes())).thenReturn(fakeResponse(200, "{\"ok\":true}"));
+        doThrow(new RuntimeException("recorder bug")).when(recorder).record(any(), any(), any(), any(), any(), any());
+
+        var result = interceptor.intercept(request, "{\"req\":1}".getBytes(), execution);
+
+        assertThat(result.getBody().readAllBytes()).isEqualTo("{\"ok\":true}".getBytes());
     }
 
     @Test

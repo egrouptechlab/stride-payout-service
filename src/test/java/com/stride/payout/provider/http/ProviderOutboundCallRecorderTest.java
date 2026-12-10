@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.model.ProviderOutboundCall;
@@ -11,11 +12,15 @@ import com.stride.payout.repository.ProviderOutboundCallRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ProviderOutboundCallRecorderTest {
     private final ProviderOutboundCallRepository repository = mock(ProviderOutboundCallRepository.class);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
-    private final ProviderOutboundCallRecorder recorder = new ProviderOutboundCallRecorder(repository);
+    private final ProviderOutboundCallRecorder recorder =
+            new ProviderOutboundCallRecorder(repository, transactionManager);
 
     @Test
     void recordsTheRequestAndResponse() {
@@ -52,5 +57,12 @@ class ProviderOutboundCallRecorderTest {
     void aSaveFailureIsSwallowed() {
         when(repository.saveAndFlush(any())).thenThrow(new DataAccessResourceFailureException("down"));
         recorder.record("daraja-b2c", "Daraja B2C payment", 7L, "{}", 200, "{}"); // must not throw
+    }
+
+    @Test
+    void aFailureToEvenBeginTheTransactionIsSwallowed() {
+        when(transactionManager.getTransaction(any())).thenThrow(new CannotCreateTransactionException("pool exhausted"));
+        recorder.record("daraja-b2c", "Daraja B2C payment", 7L, "{}", 200, "{}"); // must not throw
+        verifyNoInteractions(repository);
     }
 }

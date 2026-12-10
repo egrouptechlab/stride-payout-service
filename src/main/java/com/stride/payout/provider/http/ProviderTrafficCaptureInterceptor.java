@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
@@ -24,6 +25,7 @@ import org.springframework.http.client.ClientHttpResponse;
  * disables capture for every call this interceptor's client makes, for a client dedicated
  * entirely to token exchange (so there is no non-credential path to still capture).
  */
+@Slf4j
 public class ProviderTrafficCaptureInterceptor implements ClientHttpRequestInterceptor {
     private final String client;
     private final String oauthPath;
@@ -74,13 +76,28 @@ public class ProviderTrafficCaptureInterceptor implements ClientHttpRequestInter
             response = execution.execute(request, body);
             byte[] fullBody = response.getBody().readAllBytes();
             int status = response.getStatusCode().value();
-            recorder.record(client, operation, payoutId, requestBody, status,
-                    new String(fullBody, StandardCharsets.UTF_8));
+            recordSafely(operation, payoutId, requestBody, status, new String(fullBody, StandardCharsets.UTF_8));
             return new ReplayedResponse(response, fullBody);
         } catch (IOException | RuntimeException exception) {
             if (response != null) response.close();
-            recorder.record(client, operation, payoutId, requestBody, null, null);
+            recordSafely(operation, payoutId, requestBody, null, null);
             throw exception;
+        }
+    }
+
+    /**
+     * {@link ProviderOutboundCallRecorder#record} already swallows its own failures; this is
+     * defense-in-depth so a future regression there surfaces as a dropped capture, never as a
+     * transport-layer exception that replaces the real response or a real transport failure.
+     */
+    private void recordSafely(String operation, Long payoutId, String requestBody, Integer status,
+            String responseBody) {
+        try {
+            recorder.record(client, operation, payoutId, requestBody, status, responseBody);
+        } catch (RuntimeException recordingFailure) {
+            log.warn("[ProviderOutboundCall][NotCaptured] recorder.record itself threw, which it should "
+                    + "never do; the outbound call proceeds unaffected. client={}, operation={}",
+                    client, operation, recordingFailure);
         }
     }
 

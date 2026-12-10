@@ -37,4 +37,12 @@ class DarajaB2cCallbackProcessorTest {
         processor.processCallback("body");
         verify(callbacks).receiveByCorrelation(42L, "body", result);
     }
+
+    @Test
+    void stillProcessesTheCallbackWhenCaptureItselfFailsAndReturnsNoId() {
+        when(recorder.recordUnconditionally("SAF_KE", "Daraja B2C callback", "body")).thenReturn(null);
+        when(adapter.normalizeResult("body")).thenReturn(result);
+        processor.processCallback("body");
+        verify(callbacks).receiveByCorrelation(null, "body", result);
+    }
 }
