@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.provider.http.AccessToken;
 import com.stride.payout.provider.http.AccessTokenCache;
 import com.stride.payout.provider.http.ProviderHttpClients;
+import com.stride.payout.provider.http.ProviderOutboundCallRecorder;
 import com.stride.payout.provider.imbank.config.ImBankAccountSettings;
 import com.stride.payout.provider.imbank.config.ImBankConfig;
 import com.stride.payout.provider.spi.PreDispatchException;
@@ -30,12 +31,15 @@ class HttpImBankGateway implements ImBankGateway {
     private final RestClient paymentHttp;
     private final AccessTokenCache tokens;
 
-    HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock) {
+    HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock, ProviderOutboundCallRecorder recorder) {
         this(config, json, clock,
+                // The token client is dedicated entirely to credential exchange, with no other path to
+                // single out, so capture is disabled for it outright (null recorder) rather than raw
+                // credentials ending up in provider_outbound_call.
                 ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getTokenTimeoutMs()),
-                        "imbank", null, "I&M OAuth token", Map.of()),
+                        "imbank", null, "I&M OAuth token", Map.of(), null),
                 ProviderHttpClients.create(config.getBaseUrl(), Duration.ofMillis(config.getPaymentTimeoutMs()),
-                        "imbank", null, "I&M MakePayment", Map.of()));
+                        "imbank", null, "I&M MakePayment", Map.of(), recorder));
     }
 
     HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock, RestClient tokenHttp,

@@ -3,6 +3,7 @@ package com.stride.payout.provider.safke.reversal;
 import com.stride.payout.provider.http.AccessToken;
 import com.stride.payout.provider.http.AccessTokenCache;
 import com.stride.payout.provider.http.ProviderHttpClients;
+import com.stride.payout.provider.http.ProviderOutboundCallRecorder;
 import com.stride.payout.provider.safke.b2c.DarajaB2cAccount;
 import com.stride.payout.provider.safke.b2c.DarajaB2cAck;
 import com.stride.payout.provider.safke.b2c.DarajaOAuthResponse;
@@ -33,10 +34,10 @@ public final class HttpDarajaReversalGateway implements DarajaReversalGateway {
     private final RestClient http;
     private final AccessTokenCache tokens;
 
-    public HttpDarajaReversalGateway(DarajaB2cConfig properties, Clock clock) {
+    public HttpDarajaReversalGateway(DarajaB2cConfig properties, Clock clock, ProviderOutboundCallRecorder recorder) {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
                 Duration.ofMillis(properties.getTimeoutMs()), "daraja-reversal", properties.getOauthPath(),
-                "Daraja Reversal call", Map.of(properties.getReversalPath(), "Daraja Reversal")));
+                "Daraja Reversal call", Map.of(properties.getReversalPath(), "Daraja Reversal"), recorder));
     }
 
     HttpDarajaReversalGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {

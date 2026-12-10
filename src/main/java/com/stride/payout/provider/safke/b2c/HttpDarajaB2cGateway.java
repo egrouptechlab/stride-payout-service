@@ -3,6 +3,7 @@ package com.stride.payout.provider.safke.b2c;
 import com.stride.payout.provider.http.AccessToken;
 import com.stride.payout.provider.http.AccessTokenCache;
 import com.stride.payout.provider.http.ProviderHttpClients;
+import com.stride.payout.provider.http.ProviderOutboundCallRecorder;
 import com.stride.payout.provider.safke.config.DarajaB2cAccountSettings;
 import com.stride.payout.provider.safke.config.DarajaB2cConfig;
 import com.stride.payout.provider.spi.PreDispatchException;
@@ -28,11 +29,11 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
     private final RestClient http;
     private final AccessTokenCache tokens;
 
-    HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock) {
+    HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, ProviderOutboundCallRecorder recorder) {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
                 Duration.ofMillis(properties.getTimeoutMs()), "daraja-b2c", properties.getOauthPath(),
                 "Daraja B2C call", Map.of(properties.getB2cPaymentPath(), "Daraja B2C payment",
-                        properties.getB2bPaymentPath(), "Daraja B2B payment")));
+                        properties.getB2bPaymentPath(), "Daraja B2B payment"), recorder));
     }
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {

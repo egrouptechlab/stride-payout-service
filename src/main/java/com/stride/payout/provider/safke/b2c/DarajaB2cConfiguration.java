@@ -1,5 +1,6 @@
 package com.stride.payout.provider.safke.b2c;
 
+import com.stride.payout.provider.http.ProviderOutboundCallRecorder;
 import com.stride.payout.provider.safke.config.DarajaB2cConfig;
 import com.stride.payout.provider.safke.reversal.DarajaReversalGateway;
 import com.stride.payout.provider.safke.reversal.DarajaReversalPayloadFactory;
@@ -21,13 +22,14 @@ public class DarajaB2cConfiguration {
     }
 
     @Bean
-    DarajaB2cGateway darajaB2cGateway(DarajaB2cConfig properties, Clock clock) {
-        return new HttpDarajaB2cGateway(properties, clock);
+    DarajaB2cGateway darajaB2cGateway(DarajaB2cConfig properties, Clock clock, ProviderOutboundCallRecorder recorder) {
+        return new HttpDarajaB2cGateway(properties, clock, recorder);
     }
 
     @Bean
-    DarajaReversalGateway darajaReversalGateway(DarajaB2cConfig properties, Clock clock) {
-        return new HttpDarajaReversalGateway(properties, clock);
+    DarajaReversalGateway darajaReversalGateway(DarajaB2cConfig properties, Clock clock,
+            ProviderOutboundCallRecorder recorder) {
+        return new HttpDarajaReversalGateway(properties, clock, recorder);
     }
 
     @Bean
