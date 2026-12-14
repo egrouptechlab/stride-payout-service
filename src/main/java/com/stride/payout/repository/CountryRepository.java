@@ -13,5 +13,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface CountryRepository extends JpaRepository<Country, Short> {
 
+    Optional<Country> findByCountryCode(String countryCode);
+
     Optional<Country> findByCountryCodeAndEnabledTrueAndDeletedFalse(String countryCode);
 }

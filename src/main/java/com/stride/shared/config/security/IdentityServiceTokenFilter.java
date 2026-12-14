@@ -22,12 +22,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class IdentityServiceTokenFilter extends OncePerRequestFilter {
     static final String TOKEN_HEADER = "X-Identity-Service-Token";
     static final String SYNC_PATH = "/internal/identity/merchants/**";
+    static final String REFERENCE_PATH = "/internal/identity/reference/**";
 
     private final IdentityServiceTokenConfig config;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        return !SecurityConfig.PATH_MATCHER.match(SYNC_PATH, request.getServletPath());
+        return !SecurityConfig.PATH_MATCHER.match(SYNC_PATH, request.getServletPath())
+                && !SecurityConfig.PATH_MATCHER.match(REFERENCE_PATH, request.getServletPath());
     }
 
     @Override

@@ -31,6 +31,9 @@ public class Country {
     @Column(name = "alpha3_code", nullable = false, columnDefinition = "char(3)")
     private String alpha3Code;
 
+    @Column(name = "numeric_code", nullable = false, columnDefinition = "char(3)")
+    private String numericCode;
+
     @Column(nullable = false)
     private String name;
 

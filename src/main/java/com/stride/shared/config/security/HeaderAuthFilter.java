@@ -91,6 +91,7 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
         return Arrays.stream(SecurityConfig.UNAUTHENTICATED_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
                 || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
                 || SecurityConfig.PATH_MATCHER.match(IdentityServiceTokenFilter.SYNC_PATH, path)
+                || SecurityConfig.PATH_MATCHER.match(IdentityServiceTokenFilter.REFERENCE_PATH, path)
                 || isFinanceSystemCall(request, path);
     }
 

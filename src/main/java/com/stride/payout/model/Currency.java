@@ -28,6 +28,9 @@ public class Currency {
     @Column(name = "currency_code", nullable = false, columnDefinition = "char(3)")
     private String currencyCode;
 
+    @Column(name = "numeric_code", nullable = false, columnDefinition = "char(3)")
+    private String numericCode;
+
     @Column(nullable = false)
     private String name;
 
