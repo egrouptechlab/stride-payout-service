@@ -4,6 +4,10 @@ logging:
     # Prints the payoutId MDC key (see LogContext) on every log line so one payout's logs can be
     # grepped together, without needing %X{payoutId} added to every individual log statement.
     level: "%5p [payoutId=%X{payoutId:-}]"
+app:
+  auth:
+    signed-claims:
+      public-key: ${SIGNED_CLAIMS_PUBLIC_KEY:}
 spring:
   # Name used to select this service directory in Config Server.
   application:
