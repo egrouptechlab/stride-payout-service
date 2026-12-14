@@ -24,12 +24,14 @@ services:
     image: egrouptechlab/apps:stride-payout-service-${ENV:-development}
     container_name: stride-payout-service-${ENV:-development}
     ports:
-      - "${PORT}:8080"
+      - "${PORT}:${PORT}"  # the app (and its actuator, under /api/v1/actuator) listens on PORT
     labels:
       logging: "promtail"
       service: stride-payout-service-${ENV:-development}
     environment:
       # ── Non-secret: docker/stack.<env>.env ──────────────────────────────────────
+      # Port the app and actuator listen on (server.port in the config repo)
+      PORT: ${PORT:?PORT must be set}
       # JVM tuning
       JAVA_OPTS: ${JAVA_OPTS:?JAVA_OPTS must be set}
       # Container zone, for log timestamps; the service sets its own zone (TimeConfig) either way.
@@ -102,7 +104,7 @@ services:
       - stride-payout-service-network
       - observability   # lets the observability stack's Prometheus/Promtail reach this container
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/actuator/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:${PORT}/api/v1/actuator/health"]
       interval: 30s
       timeout: 10s
       retries: 3
