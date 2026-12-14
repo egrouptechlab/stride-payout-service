@@ -86,6 +86,7 @@ public class SignedGrantsVerifier {
             String base64 = pem
                     .replace("-----BEGIN PUBLIC KEY-----", "")
                     .replace("-----END PUBLIC KEY-----", "")
+                    .replace("\\n", "")
                     .replaceAll("\\s", "");
             byte[] decoded = Base64.getDecoder().decode(base64);
             return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(decoded));

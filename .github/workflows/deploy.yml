@@ -188,8 +188,14 @@ jobs:
               ($v | nonempty) + $f + ($s | nonempty) + {ENV: $env}
               | to_entries
               | map(select((.key | test($ex)) | not))
-              | map({name: .key, value: (.value | tostring)})')
+              # Portainer writes these to stack.env one NAME=value per line, so a value with real
+              # line breaks (a PEM key pasted as a secret) would spill onto lines Compose rejects.
+              # They become literal \n, which the key readers (SignedGrantsVerifier) strip.
+              | map({name: .key, value: (.value | tostring | gsub("\r"; "") | gsub("\n"; "\\n"))})')
           echo "Stack variables: $(echo "$STACK_ENV" | jq -r '[.[].name] | sort | join(", ")')"
+          FLATTENED=$(jq -rn --argjson s "$ALL_SECRETS" --argjson v "$ALL_VARS" --argjson f "$FILE_VARS" \
+            '[($v + $f + $s) | to_entries[] | select((.value | tostring) | test("\n")) | .key] | join(", ")')
+          [ -z "$FLATTENED" ] || echo "Line breaks in $FLATTENED were written as literal \\n."
 
           STACKS=$(curl --fail --silent --show-error \
             -H "X-API-Key: $PORTAINER_API_TOKEN" "$PORTAINER_URL/api/stacks")
