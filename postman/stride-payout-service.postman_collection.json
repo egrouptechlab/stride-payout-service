@@ -2058,6 +2058,319 @@
       ]
     },
     {
+      "name": "Identity reference sync (X-Identity-Service-Token)",
+      "description": "Internal Identity-to-Payout API: Identity upserts currencies and countries by Identity's own id. Availability (currency soft-delete, country enabled) stays Payout's and is never changed here. Sync currencies before countries, and both before merchants. Set identityServiceToken before running this folder.",
+      "item": [
+        {
+          "name": "Sync currency",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.expect(pm.response.code).to.eql(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/currencies/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "currencies",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"currencyCode\": \"KES\",\n  \"numericCode\": \"404\",\n  \"name\": \"Kenyan Shilling\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Upserts currency id 1 (KES) with Identity's facts. Defaults match the local seed, so this only rewrites the same values. A currency created by sync starts soft-deleted; an update never changes that flag."
+          }
+        },
+        {
+          "name": "Sync country",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.expect(pm.response.code).to.eql(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/countries/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "countries",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"countryCode\": \"KE\",\n  \"alpha3Code\": \"KEN\",\n  \"numericCode\": \"404\",\n  \"name\": \"Kenya\",\n  \"currencyCode\": \"KES\",\n  \"dialCode\": \"254\",\n  \"nationalNumberLength\": 9\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Upserts country id 1 (KE). Its currency must already be synced. A country created by sync starts disabled; an update never changes that flag."
+          }
+        },
+        {
+          "name": "Sync currency - path and body id differ (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.expect(pm.response.code).to.eql(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/currencies/2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "currencies",
+                "2"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"currencyCode\": \"KES\",\n  \"numericCode\": \"404\",\n  \"name\": \"Kenyan Shilling\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The body's id must equal the path's."
+          }
+        },
+        {
+          "name": "Sync currency - code held by another id (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.expect(pm.response.code).to.eql(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/currencies/999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "currencies",
+                "999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999,\n  \"currencyCode\": \"KES\",\n  \"numericCode\": \"404\",\n  \"name\": \"Kenyan Shilling\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "KES already belongs to id 1, so id 999 is refused and nothing is saved."
+          }
+        },
+        {
+          "name": "Sync country - currency not synced yet (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', function () { pm.expect(pm.response.code).to.eql(422); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Identity-Service-Token",
+                "value": "{{identityServiceToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/countries/999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "countries",
+                "999"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 999,\n  \"countryCode\": \"ZZ\",\n  \"alpha3Code\": \"ZZZ\",\n  \"numericCode\": \"999\",\n  \"name\": \"Postman Nowhere\",\n  \"currencyCode\": \"ZZZ\",\n  \"dialCode\": \"254\",\n  \"nationalNumberLength\": 9\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "ZZZ is not a known currency, so the country is refused before anything is saved."
+          }
+        },
+        {
+          "name": "Sync currency - missing service token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.expect(pm.response.code).to.eql(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/identity/reference/currencies/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "identity",
+                "reference",
+                "currencies",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 1,\n  \"currencyCode\": \"KES\",\n  \"numericCode\": \"404\",\n  \"name\": \"Kenyan Shilling\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "No X-Identity-Service-Token: refused before the controller runs."
+          }
+        }
+      ]
+    },
+    {
       "name": "Identity merchant sync (X-Identity-Service-Token)",
       "description": "Internal Identity-to-Payout API: Identity upserts a merchant snapshot by organisationId instead of publishing it over RabbitMQ. Set identityServiceToken before running this folder.",
       "item": [

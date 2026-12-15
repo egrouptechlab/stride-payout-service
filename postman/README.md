@@ -8,13 +8,16 @@
 | Payouts (merchant, proxy claims) | `X-Payout-Service-Token`, then `X-User-Id`, `X-User-Roles`, `X-User-Grants` | quote, create, idempotent retry, re-quote of an existing transaction, conflicting reuse of a transaction ID or payoutId, read, cross-organisation read, validation, missing quoted fields, missing claims, missing service token |
 | Daraja B2C callbacks | none on the route | success result, replayed result, failure result, success without `TransactionAmount`, malformed body |
 | Dashboard config | `X-Dashboard-Api-Key` | currencies, countries, fee plans, fee plan tiers, charge types, merchant service charges, merchant webhook endpoints, merchant settings |
+| Identity reference sync | `X-Identity-Service-Token` | currency and country upserts by Identity's id, path/body id mismatch, a code already held by another id, a country whose currency isn't synced, missing token |
+| Identity merchant sync | `X-Identity-Service-Token` | merchant upsert by organisation ID, idempotent re-sync, missing token, unknown country, missing fields |
 
 Import the collection into Postman, or run it from the CLI:
 
 ```sh
 newman run postman/stride-payout-service.postman_collection.json \
   --env-var dashboardApiKey=<local dashboard key> \
-  --env-var payoutServiceToken=<PAYOUT_SERVICE_TOKEN the service was started with>
+  --env-var payoutServiceToken=<PAYOUT_SERVICE_TOKEN the service was started with> \
+  --env-var identityServiceToken=<APP_AUTH_IDENTITY_SYNC_TOKEN the service was started with>
 ```
 
 ## Variables
@@ -24,7 +27,9 @@ port is this service before running the dashboard folder, because its requests c
 and change data. Payout answers `/payout/**` only to Finance, so every merchant request sends `X-Payout-Service-Token`:
 set `payoutServiceToken` to the `PAYOUT_SERVICE_TOKEN` the service was started with (a blank token refuses every call)
 and keep it out of Git. Set `dashboardApiKey` to the local profile's dashboard key and keep it
-out of Git. Other variables default to the local seed data (organisation `1001`, merchant
+out of Git. Set `identityServiceToken` to the `APP_AUTH_IDENTITY_SYNC_TOKEN` the service was started with
+before running either Identity folder, and keep it out of Git. Run the reference-sync folder
+before the merchant-sync folder: a merchant's country and currency must already exist. Other variables default to the local seed data (organisation `1001`, merchant
 `1`, merchant service `1`, payout account `1`). Requests store the IDs they create
 (`payoutId`, `feePlanId`, `tierId`, `createdChargeTypeId`, `webhookEndpointId`) so later
 requests chain without editing.
