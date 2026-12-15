@@ -8,6 +8,10 @@ app:
   auth:
     signed-claims:
       public-key: ${SIGNED_CLAIMS_PUBLIC_KEY:}
+    # X-Identity-Service-Token for Identity's /internal/identity/** routes, the same variable Identity
+    # sends it from; blank closes them.
+    identity:
+      sync-token: ${PAYOUT_IDENTITY_SYNC_TOKEN:}
 spring:
   # Name used to select this service directory in Config Server.
   application:

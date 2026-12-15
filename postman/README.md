@@ -17,7 +17,7 @@ Import the collection into Postman, or run it from the CLI:
 newman run postman/stride-payout-service.postman_collection.json \
   --env-var dashboardApiKey=<local dashboard key> \
   --env-var payoutServiceToken=<PAYOUT_SERVICE_TOKEN the service was started with> \
-  --env-var identityServiceToken=<APP_AUTH_IDENTITY_SYNC_TOKEN the service was started with>
+  --env-var identityServiceToken=<PAYOUT_IDENTITY_SYNC_TOKEN the service was started with>
 ```
 
 ## Variables
@@ -27,7 +27,7 @@ port is this service before running the dashboard folder, because its requests c
 and change data. Payout answers `/payout/**` only to Finance, so every merchant request sends `X-Payout-Service-Token`:
 set `payoutServiceToken` to the `PAYOUT_SERVICE_TOKEN` the service was started with (a blank token refuses every call)
 and keep it out of Git. Set `dashboardApiKey` to the local profile's dashboard key and keep it
-out of Git. Set `identityServiceToken` to the `APP_AUTH_IDENTITY_SYNC_TOKEN` the service was started with
+out of Git. Set `identityServiceToken` to the `PAYOUT_IDENTITY_SYNC_TOKEN` the service was started with
 before running either Identity folder, and keep it out of Git. Run the reference-sync folder
 before the merchant-sync folder: a merchant's country and currency must already exist. Other variables default to the local seed data (organisation `1001`, merchant
 `1`, merchant service `1`, payout account `1`). Requests store the IDs they create
