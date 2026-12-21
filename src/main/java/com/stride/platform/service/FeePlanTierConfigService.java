@@ -101,7 +101,7 @@ public class FeePlanTierConfigService {
     }
 
     private void requireNoOverlappingTier(Long feePlanId, Predicate<FeePlanTier> comparable,
-                                          FeePlanTierRequest request) {
+            FeePlanTierRequest request) {
         boolean overlaps = feePlanTierRepository.findByFeePlanId(feePlanId).stream()
                 .filter(comparable)
                 .anyMatch(existing -> overlaps(existing, request));

@@ -43,8 +43,7 @@ class PayoutChargeReportControllerTest {
             mvc.perform(get("/ops/payouts/charges").param("merchantId", "5"))
                     .andExpect(status().isOk());
 
-            ArgumentCaptor<PayoutChargeReportFilterDto> captured =
-                    ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
+            ArgumentCaptor<PayoutChargeReportFilterDto> captured = ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
             verify(reports).list(captured.capture());
             org.assertj.core.api.Assertions.assertThat(captured.getValue().getMerchantId()).isEqualTo(5L);
         }

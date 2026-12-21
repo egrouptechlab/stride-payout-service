@@ -67,7 +67,8 @@ public class HttpPayloadSanitizer {
         }
         java.nio.charset.Charset charset;
         try {
-            charset = characterEncoding == null ? java.nio.charset.StandardCharsets.UTF_8
+            charset = characterEncoding == null
+                    ? java.nio.charset.StandardCharsets.UTF_8
                     : java.nio.charset.Charset.forName(characterEncoding);
         } catch (IllegalArgumentException exception) {
             charset = java.nio.charset.StandardCharsets.UTF_8;

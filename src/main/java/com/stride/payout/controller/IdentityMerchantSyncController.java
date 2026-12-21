@@ -23,7 +23,7 @@ public class IdentityMerchantSyncController {
 
     @PutMapping("/{organisationId}")
     public ResponseEntity<Void> sync(@PathVariable @Positive Long organisationId,
-                                     @Valid @RequestBody MerchantIdentitySyncRequest request) {
+            @Valid @RequestBody MerchantIdentitySyncRequest request) {
         merchantSyncService.sync(organisationId, request);
         return ResponseEntity.noContent().build();
     }

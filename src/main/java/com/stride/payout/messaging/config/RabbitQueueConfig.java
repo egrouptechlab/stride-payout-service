@@ -14,7 +14,10 @@ import org.springframework.validation.annotation.Validated;
  * Validated RabbitMQ destination tree under app.rabbitmq. Logical exchange and queue keys keep
  * transport configuration outside payout services and event payloads.
  */
-@Configuration @Getter @Setter @Validated
+@Configuration
+@Getter
+@Setter
+@Validated
 @ConfigurationProperties(prefix = "app.rabbitmq")
 public class RabbitQueueConfig {
     @NestedConfigurationProperty

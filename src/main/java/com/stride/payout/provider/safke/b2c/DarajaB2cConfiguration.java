@@ -34,9 +34,9 @@ public class DarajaB2cConfiguration {
 
     @Bean
     DarajaB2cProvider darajaB2cProvider(DarajaB2cConfig properties, DarajaB2cAccountResolver accounts,
-                                        DarajaB2cPayloadFactory payloads, DarajaB2cGateway gateway,
-                                        DarajaReversalPayloadFactory reversalPayloads,
-                                        DarajaReversalGateway reversalGateway) {
+            DarajaB2cPayloadFactory payloads, DarajaB2cGateway gateway,
+            DarajaReversalPayloadFactory reversalPayloads,
+            DarajaReversalGateway reversalGateway) {
         return new DarajaB2cProvider(accounts, payloads, gateway, reversalPayloads, reversalGateway,
                 properties.isB2cEnabled(), properties.isReversalEnabled());
     }

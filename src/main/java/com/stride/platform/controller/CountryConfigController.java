@@ -40,7 +40,7 @@ public class CountryConfigController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<ResponseDto> updateStatus(@PathVariable Short id,
-                                                      @Valid @RequestBody CountryStatusUpdateRequest request) {
+            @Valid @RequestBody CountryStatusUpdateRequest request) {
         ResponseDto response = ResponseUtils.ok(countryConfigService.setEnabled(id, request.getEnabled()));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

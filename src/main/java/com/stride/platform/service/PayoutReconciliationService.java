@@ -40,7 +40,8 @@ public class PayoutReconciliationService {
     /** One joined read for the whole page's names, never a query per row. */
     private Map<Long, PayoutLookupNames> lookupNamesById(List<Payout> rows) {
         List<Long> ids = rows.stream().map(Payout::getId).filter(Objects::nonNull).toList();
-        return ids.isEmpty() ? Map.of()
+        return ids.isEmpty()
+                ? Map.of()
                 : payouts.findLookupNamesByIds(ids).stream()
                         .collect(Collectors.toMap(PayoutLookupNames::getPayoutId, Function.identity()));
     }

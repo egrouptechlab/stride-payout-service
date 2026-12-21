@@ -15,8 +15,10 @@ import lombok.Getter;
 public class PayoutMethodRequest {
     /** Absent only on a {@code REVERSAL}, which is sent to its original transaction instead. */
     private final String recipientIdentifier;
-    @NonNull private final BigDecimal amount;
-    @NonNull private final String currency;
+    @NonNull
+    private final BigDecimal amount;
+    @NonNull
+    private final String currency;
     private final String method;
     private final String recipientName;
     private final String bankCode;

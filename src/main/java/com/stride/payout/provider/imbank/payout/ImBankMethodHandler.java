@@ -26,8 +26,7 @@ import org.springframework.stereotype.Component;
 public class ImBankMethodHandler implements PayoutMethodHandler {
     static final String OWN_BANK_CODE = "57";
     private static final BigDecimal PESALINK_LIMIT = new BigDecimal("1000000");
-    private static final Set<String> METHODS =
-            Set.of("mpesa", "mobile_money", "mpesa_till", "mpesa_paybill", "im_account", "pesalink");
+    private static final Set<String> METHODS = Set.of("mpesa", "mobile_money", "mpesa_till", "mpesa_paybill", "im_account", "pesalink");
     private static final Pattern SHORT_CODE = Pattern.compile("\\d{1,20}");
     private static final Pattern ACCOUNT_NUMBER = Pattern.compile("\\S{1,20}");
     private static final Pattern BANK_CODE = Pattern.compile("\\d{1,4}");

@@ -28,8 +28,7 @@ import org.mockito.ArgumentCaptor;
  */
 class MerchantWebhookEndpointConfigServiceTest {
     private final MerchantWebhookEndpointRepository repository = mock(MerchantWebhookEndpointRepository.class);
-    private final MerchantWebhookEndpointConfigService service =
-            new MerchantWebhookEndpointConfigService(repository, new MerchantWebhookEndpointMapper());
+    private final MerchantWebhookEndpointConfigService service = new MerchantWebhookEndpointConfigService(repository, new MerchantWebhookEndpointMapper());
 
     @BeforeEach
     void saveReturnsWhatItWasGiven() {

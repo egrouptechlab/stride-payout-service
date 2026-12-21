@@ -67,7 +67,8 @@ public class PayoutChargeResolver {
                 .collect(Collectors.toMap(MerchantServiceCharge::getChargeTypeId, charge -> charge,
                         (first, second) -> Comparator.comparing(MerchantServiceCharge::getEffectiveFrom)
                                 .thenComparing(MerchantServiceCharge::getId).compare(first, second) >= 0
-                                ? first : second))
+                                        ? first
+                                        : second))
                 .values().stream().toList();
     }
 

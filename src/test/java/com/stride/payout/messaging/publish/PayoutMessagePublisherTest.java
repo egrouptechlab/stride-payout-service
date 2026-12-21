@@ -39,10 +39,14 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 class PayoutMessagePublisherTest {
     private static final long ROW_ID = 7L;
 
-    @Mock RabbitTemplate rabbitTemplate;
-    @Mock EventQueueFinder eventQueueFinder;
-    @Mock PayoutOutboxRepository outbox;
-    @Mock PayoutOutboxState state;
+    @Mock
+    RabbitTemplate rabbitTemplate;
+    @Mock
+    EventQueueFinder eventQueueFinder;
+    @Mock
+    PayoutOutboxRepository outbox;
+    @Mock
+    PayoutOutboxState state;
 
     PayoutMessagePublisher publisher;
     PayoutOutboxEvent row;

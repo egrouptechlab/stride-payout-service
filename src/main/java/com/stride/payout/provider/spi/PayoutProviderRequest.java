@@ -48,7 +48,8 @@ public class PayoutProviderRequest {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required");
     }
 
-    @Override public String toString() {
+    @Override
+    public String toString() {
         return "PayoutProviderRequest[payoutId=" + payoutId + ", recipient=redacted]";
     }
 }

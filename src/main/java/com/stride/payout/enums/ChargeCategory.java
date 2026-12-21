@@ -7,5 +7,8 @@ package com.stride.payout.enums;
  * charge resolver.
  */
 public enum ChargeCategory {
-    REVENUE, PASS_THROUGH, PAYABLE, PROVIDER
+    REVENUE,
+    PASS_THROUGH,
+    PAYABLE,
+    PROVIDER
 }

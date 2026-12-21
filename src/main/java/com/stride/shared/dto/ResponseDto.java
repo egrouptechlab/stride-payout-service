@@ -10,7 +10,6 @@ import lombok.Builder;
 import lombok.Data;
 import org.springframework.http.HttpStatus;
 
-
 /**
  * Shared API response envelope for results and business-rule responses.
  * The HTTP status is internal metadata; resultCode carries its numeric value in JSON.
@@ -47,7 +46,6 @@ public class ResponseDto {
      * Payout does not use this value as a message broker destination.
      */
     private String replyTopic;
-
 
     @JsonIgnore
     private UUID reference;

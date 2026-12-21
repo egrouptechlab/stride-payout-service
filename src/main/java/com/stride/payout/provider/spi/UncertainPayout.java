@@ -13,5 +13,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class UncertainPayout implements ProviderDispatchResult {
     private final String reason;
-    @Override public String toString() { return "UncertainPayout[redacted]"; }
+    @Override
+    public String toString() { return "UncertainPayout[redacted]"; }
 }

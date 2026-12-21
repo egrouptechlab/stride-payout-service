@@ -39,5 +39,6 @@ public class DarajaB2cAccount {
         return value;
     }
 
-    @Override public String toString() { return "DarajaB2cAccount[shortcode=" + shortcode + ", credentials=redacted]"; }
+    @Override
+    public String toString() { return "DarajaB2cAccount[shortcode=" + shortcode + ", credentials=redacted]"; }
 }

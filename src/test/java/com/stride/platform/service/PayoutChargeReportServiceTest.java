@@ -67,13 +67,11 @@ class PayoutChargeReportServiceTest {
 
             service.list(filters);
 
-            ArgumentCaptor<PayoutChargeReportFilterDto> listFilter =
-                    ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
+            ArgumentCaptor<PayoutChargeReportFilterDto> listFilter = ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
             ArgumentCaptor<LocalDateTime> listCreatedTo = ArgumentCaptor.forClass(LocalDateTime.class);
             org.mockito.Mockito.verify(charges).findAllWithFilters(listFilter.capture(), any(), listCreatedTo.capture(), any());
 
-            ArgumentCaptor<PayoutChargeReportFilterDto> totalsFilter =
-                    ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
+            ArgumentCaptor<PayoutChargeReportFilterDto> totalsFilter = ArgumentCaptor.forClass(PayoutChargeReportFilterDto.class);
             ArgumentCaptor<LocalDateTime> totalsCreatedTo = ArgumentCaptor.forClass(LocalDateTime.class);
             org.mockito.Mockito.verify(charges).sumAmountByCurrency(totalsFilter.capture(), any(), totalsCreatedTo.capture());
 

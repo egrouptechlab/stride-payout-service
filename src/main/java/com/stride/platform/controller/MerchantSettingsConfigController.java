@@ -45,7 +45,7 @@ public class MerchantSettingsConfigController {
 
     @PatchMapping("/{merchantId}")
     public ResponseEntity<ResponseDto> updateSettings(@PathVariable Long merchantId,
-                                                        @Valid @RequestBody MerchantSettingsUpdateRequest request) {
+            @Valid @RequestBody MerchantSettingsUpdateRequest request) {
         ResponseDto response = ResponseUtils.ok(merchantSettingsConfigService.updateSettings(merchantId, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

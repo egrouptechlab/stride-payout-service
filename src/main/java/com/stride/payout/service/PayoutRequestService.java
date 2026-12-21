@@ -70,7 +70,7 @@ public class PayoutRequestService {
     public PayoutRequestResponse create(@Nullable Long organisationId, CreatePayoutRequest request) {
         Merchant merchant = resolveCaller(organisationId, request);
         PayoutRequestedEvent event = payouts.findByMerchantIdAndMerchantTransactionReference(
-                        merchant.getId(), request.getMerchantTransactionId())
+                merchant.getId(), request.getMerchantTransactionId())
                 .flatMap(stored -> buildReplayEvent(merchant, stored, request))
                 .orElseGet(() -> buildNewRequestEvent(merchant, request));
         dispatch.accept(event);
@@ -102,10 +102,10 @@ public class PayoutRequestService {
                 .isPresent();
         boolean sameAccount = isSystemRefundWithoutAccount(merchant, request)
                 || request.getPayoutAccountIdentifier() != null
-                && accounts.findById(stored.getPayoutAccountId())
-                        .map(PayoutAccount::getIdentifier)
-                        .filter(identifier -> identifier.equals(request.getPayoutAccountIdentifier().strip()))
-                        .isPresent();
+                        && accounts.findById(stored.getPayoutAccountId())
+                                .map(PayoutAccount::getIdentifier)
+                                .filter(identifier -> identifier.equals(request.getPayoutAccountIdentifier().strip()))
+                                .isPresent();
         if (!sameService || !sameAccount) {
             log.info("[Payout][ReplayDetailsDiffer] Saved payout found but the request names another service "
                     + "or payout account; checking it as a new request. merchantId={}, merchantTransactionId={}",
@@ -167,7 +167,8 @@ public class PayoutRequestService {
                 .merchantName(prepared.getMerchant().getTradingName())
                 .payoutAccountName(accounts.findById(prepared.getPayoutAccountId())
                         .map(account -> account.getName() != null && !account.getName().isBlank()
-                                ? account.getName() : account.getIdentifier())
+                                ? account.getName()
+                                : account.getIdentifier())
                         .orElse(null))
                 .build();
     }
@@ -256,7 +257,8 @@ public class PayoutRequestService {
      */
     private Long resolvePayoutAccountId(Merchant merchant, CreatePayoutRequest request) {
         String identifier = request.getPayoutAccountIdentifier() == null
-                ? "" : request.getPayoutAccountIdentifier().strip();
+                ? ""
+                : request.getPayoutAccountIdentifier().strip();
         if (identifier.isEmpty()) {
             if (merchant.isSystem() && request.getType() == PayoutType.REFUND) {
                 return resolveSystemRefundAccountId(merchant, request);
@@ -268,8 +270,10 @@ public class PayoutRequestService {
         }
         List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
                 .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
-        List<PayoutAccount> matches = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
-                .filter(account -> identifier.equals(account.getIdentifier())).toList();
+        List<PayoutAccount> matches = assigned.isEmpty()
+                ? List.of()
+                : accounts.findAllById(assigned).stream()
+                        .filter(account -> identifier.equals(account.getIdentifier())).toList();
         if (matches.isEmpty()) {
             throw createUnknownAccountException(merchant, request, identifier);
         }
@@ -285,10 +289,12 @@ public class PayoutRequestService {
         List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
                 .filter(assignment -> ACTIVE_STATUS.equals(assignment.getStatus()))
                 .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
-        List<PayoutAccount> b2cAccounts = assigned.isEmpty() ? List.of() : accounts.findAllById(assigned).stream()
-                .filter(account -> ACTIVE_STATUS.equals(account.getStatus())
-                        && B2C_SHORTCODE_ACCOUNT_TYPE.equals(account.getAccountType()))
-                .toList();
+        List<PayoutAccount> b2cAccounts = assigned.isEmpty()
+                ? List.of()
+                : accounts.findAllById(assigned).stream()
+                        .filter(account -> ACTIVE_STATUS.equals(account.getStatus())
+                                && B2C_SHORTCODE_ACCOUNT_TYPE.equals(account.getAccountType()))
+                        .toList();
         if (b2cAccounts.size() != 1) {
             log.error("[Payout][NoSystemRefundAccount] System refund refused before anything was saved; the "
                     + "system merchant needs exactly one active B2C_SHORTCODE account but has {}. "

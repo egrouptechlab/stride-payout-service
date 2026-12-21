@@ -29,7 +29,7 @@ public class PayoutSender {
     private final PayoutCallbackPersistenceService callbacks;
 
     public void send(PayoutProvider provider, PreparedPayout prepared, PayoutProviderRequest command,
-                     Long accountId) {
+            Long accountId) {
         Optional<String> reference = prepareProviderSubmission(provider, prepared, command);
         log.info("[Payout][Dispatch] Sending to provider. payoutId={}, providerCode={}, "
                 + "destinationType={}, reference={}",
@@ -43,7 +43,7 @@ public class PayoutSender {
 
     /** Everything before provider contact: any failure here leaves the payout unsent. */
     private Optional<String> prepareProviderSubmission(PayoutProvider provider, PreparedPayout prepared,
-                                     PayoutProviderRequest command) {
+            PayoutProviderRequest command) {
         try {
             if (provider.sendingDisabled(command.getType())) {
                 log.warn("[Payout][ProviderDisabled] Not sent because the provider is switched off; the payout stays "
@@ -51,10 +51,8 @@ public class PayoutSender {
                         prepared.getPayoutId(), provider.providerCode());
                 throw new ProviderDisabledException(provider.providerCode());
             }
-            Optional<String> reference =
-                    provider.generateReference(prepared.getPayoutId(), prepared.getSourceIdentifier());
-            reference.ifPresent(value ->
-                    persistence.assignReference(prepared.getPayoutId(), prepared.getAttemptId(), value));
+            Optional<String> reference = provider.generateReference(prepared.getPayoutId(), prepared.getSourceIdentifier());
+            reference.ifPresent(value -> persistence.assignReference(prepared.getPayoutId(), prepared.getAttemptId(), value));
             return reference;
         } catch (RuntimeException unsent) {
             log.warn("[Payout][Held] Not sent: preparing the payment failed before the provider was contacted. "

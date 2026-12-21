@@ -5,5 +5,6 @@ package com.stride.payout.enums;
  * fees remain separate and are included in the total debit reported to Finance.
  */
 public enum PaidBy {
-    CUSTOMER, MERCHANT
+    CUSTOMER,
+    MERCHANT
 }

@@ -47,10 +47,11 @@ public class DashboardApiKeyFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
-                                     @NonNull FilterChain filterChain) throws IOException, ServletException {
+            @NonNull FilterChain filterChain) throws IOException, ServletException {
         String providedKey = request.getHeader(API_KEY_HEADER);
 
-        String rejection = providedKey == null ? MISSING_KEY_MESSAGE
+        String rejection = providedKey == null
+                ? MISSING_KEY_MESSAGE
                 : ConstantTimeTokens.match(providedKey, properties.getApiKey()) ? null : INVALID_KEY_MESSAGE;
         if (rejection != null) {
             log.warn("[AUTH][Dashboard] request rejected, 401: reason=\"{}\", method={}, uri={}",

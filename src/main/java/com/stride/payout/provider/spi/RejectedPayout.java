@@ -14,5 +14,6 @@ import lombok.RequiredArgsConstructor;
 public final class RejectedPayout implements ProviderDispatchResult {
     private final String code;
     private final String description;
-    @Override public String toString() { return "RejectedPayout[code=" + code + "]"; }
+    @Override
+    public String toString() { return "RejectedPayout[code=" + code + "]"; }
 }

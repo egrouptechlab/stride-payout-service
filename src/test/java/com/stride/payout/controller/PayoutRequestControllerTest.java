@@ -108,8 +108,8 @@ class PayoutRequestControllerTest {
             var mvc = mvc();
 
             mvc.perform(post("/payout").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(quotedRequest())))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(quotedRequest())))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("CHARGES_CHANGED"));
         }
@@ -121,8 +121,8 @@ class PayoutRequestControllerTest {
             var mvc = mvc();
 
             mvc.perform(post("/payout").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detail").value("payoutId and quoted charges are required"));
         }
@@ -137,8 +137,8 @@ class PayoutRequestControllerTest {
                     new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING));
 
             mvc().perform(post("/payout").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().is2xxSuccessful());
         }
 
@@ -148,8 +148,8 @@ class PayoutRequestControllerTest {
             request.setRecipientIdentifier(null);
 
             mvc().perform(post("/payout").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
             verifyNoInteractions(service);
         }
@@ -166,8 +166,8 @@ class PayoutRequestControllerTest {
                     """.formatted(UUID.randomUUID());
 
             mvc.perform(post("/payout").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(body))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body))
                     .andExpect(status().isBadRequest());
         }
 
@@ -197,8 +197,8 @@ class PayoutRequestControllerTest {
             request.setServiceCode(null);
 
             mvc().perform(post("/payout/quote").principal(finance)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().isOk());
             verify(service).quote(eq(null), any());
         }
@@ -212,8 +212,8 @@ class PayoutRequestControllerTest {
                     new PayoutRequestResponse(UUID.randomUUID(), "merchant-1", PayoutStatus.PENDING));
 
             mvc().perform(post("/payout").principal(finance)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().isAccepted());
             verify(service).create(eq(null), any());
         }
@@ -231,10 +231,10 @@ class PayoutRequestControllerTest {
                     new PayoutRequestResponse(UUID.randomUUID(), "platform_payment:7", PayoutStatus.PENDING));
 
             mvc().perform(post("/payout/quote").principal(finance)
-                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isOk());
             mvc().perform(post("/payout").principal(finance)
-                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isAccepted());
 
             ArgumentCaptor<CreatePayoutRequest> captured = ArgumentCaptor.forClass(CreatePayoutRequest.class);
@@ -290,8 +290,8 @@ class PayoutRequestControllerTest {
                     new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is required"));
 
             mvc().perform(post("/payout/quote").principal(authentication(12L))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(json.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
             verify(service).quote(eq(12L), any());
         }

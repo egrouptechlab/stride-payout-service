@@ -15,5 +15,6 @@ public class ImBankAccountSettings {
     private String senderName;
     private long referenceOffset;
 
-    @Override public String toString() { return "ImBankAccountSettings[redacted]"; }
+    @Override
+    public String toString() { return "ImBankAccountSettings[redacted]"; }
 }

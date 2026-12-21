@@ -11,5 +11,6 @@ public class AccessToken {
     private final String value;
     private final Duration lifetime;
 
-    @Override public String toString() { return "AccessToken[redacted]"; }
+    @Override
+    public String toString() { return "AccessToken[redacted]"; }
 }

@@ -29,7 +29,6 @@ import com.stride.payout.model.PayoutCharge;
 import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.provider.spi.PayoutDestination;
 import com.stride.payout.provider.spi.PayoutRoute;
-import com.stride.payout.provider.spi.ProviderDispatchResult;
 import com.stride.payout.repository.PayoutAttemptRepository;
 import com.stride.payout.repository.PayoutChargeRepository;
 import com.stride.payout.repository.PayoutRepository;

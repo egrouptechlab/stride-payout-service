@@ -5,5 +5,6 @@ package com.stride.payout.enums;
  * fee from the selected calculation base and then applies the tier's configured bounds.
  */
 public enum FeeType {
-    FLAT_BANDS, PERCENT
+    FLAT_BANDS,
+    PERCENT
 }

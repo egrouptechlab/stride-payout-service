@@ -11,13 +11,23 @@ import lombok.Setter;
  * distinguishes success from failure. Success also needs a receipt and TransactionAmount from
  * ResultParameters before the payout can be settled.
  */
-@Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown = true)
+@Getter
+@Setter
+@NoArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class DarajaResult {
-    @JsonProperty("ResultCode") private String resultCode;
-    @JsonProperty("ResultDesc") private String resultDescription;
-    @JsonProperty("ConversationID") private String conversationId;
-    @JsonProperty("OriginatorConversationID") private String originatorConversationId;
-    @JsonProperty("TransactionID") private String transactionId;
-    @JsonProperty("ResultParameters") private DarajaResultParameters resultParameters;
-    @Override public String toString() { return "DarajaResult[redacted]"; }
+    @JsonProperty("ResultCode")
+    private String resultCode;
+    @JsonProperty("ResultDesc")
+    private String resultDescription;
+    @JsonProperty("ConversationID")
+    private String conversationId;
+    @JsonProperty("OriginatorConversationID")
+    private String originatorConversationId;
+    @JsonProperty("TransactionID")
+    private String transactionId;
+    @JsonProperty("ResultParameters")
+    private DarajaResultParameters resultParameters;
+    @Override
+    public String toString() { return "DarajaResult[redacted]"; }
 }

@@ -97,7 +97,8 @@ public class DarajaB2cCallbackNormalizer {
 
     private String mergeReceipt(String current, DarajaResultParameter parameter) {
         if (parameter == null || !"TransactionReceipt".equals(parameter.getKey())
-                || parameter.getValue() == null) return current;
+                || parameter.getValue() == null)
+            return current;
         String candidate = parameter.getValue().toString();
         if (current != null && !current.equals(candidate)) {
             throw new IllegalArgumentException("conflicting B2C receipts");

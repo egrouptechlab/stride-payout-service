@@ -20,10 +20,15 @@ import lombok.Setter;
 @Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DarajaB2cAck {
-    @JsonProperty("ResponseCode") private String responseCode;
-    @JsonProperty("ResponseDescription") private String responseDescription;
-    @JsonProperty("ConversationID") private String conversationId;
-    @JsonProperty("OriginatorConversationID") private String originatorConversationId;
+    @JsonProperty("ResponseCode")
+    private String responseCode;
+    @JsonProperty("ResponseDescription")
+    private String responseDescription;
+    @JsonProperty("ConversationID")
+    private String conversationId;
+    @JsonProperty("OriginatorConversationID")
+    private String originatorConversationId;
 
-    @Override public String toString() { return "DarajaB2cAck[redacted]"; }
+    @Override
+    public String toString() { return "DarajaB2cAck[redacted]"; }
 }

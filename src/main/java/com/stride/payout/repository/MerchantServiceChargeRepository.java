@@ -23,5 +23,5 @@ public interface MerchantServiceChargeRepository extends JpaRepository<MerchantS
     @Query("SELECT m FROM MerchantServiceCharge m WHERE m.merchantServiceId = :merchantServiceId "
             + "AND m.effectiveFrom <= :now AND (m.effectiveTo IS NULL OR m.effectiveTo > :now)")
     List<MerchantServiceCharge> findCurrentlyEffective(@Param("merchantServiceId") Long merchantServiceId,
-                                                         @Param("now") LocalDateTime now);
+            @Param("now") LocalDateTime now);
 }

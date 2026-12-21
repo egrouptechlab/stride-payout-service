@@ -13,5 +13,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class AcceptedPayout implements ProviderDispatchResult {
     private final String providerCorrelationId;
-    @Override public String toString() { return "AcceptedPayout[redacted]"; }
+    @Override
+    public String toString() { return "AcceptedPayout[redacted]"; }
 }

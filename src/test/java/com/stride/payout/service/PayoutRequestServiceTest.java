@@ -53,8 +53,7 @@ class PayoutRequestServiceTest {
 
     private final PayoutAccountRepository accounts = mock(PayoutAccountRepository.class);
 
-    private final PayoutRequestService service =
-            new PayoutRequestService(merchants, services, payouts, dispatch, assignments, accounts);
+    private final PayoutRequestService service = new PayoutRequestService(merchants, services, payouts, dispatch, assignments, accounts);
 
     /** Merchant 5 is assigned account 1 (identifier 600111) and account 3 (identifier 700333). */
     private void enabledWithTwoAssignedAccounts(String firstIdentifier, String secondIdentifier) {

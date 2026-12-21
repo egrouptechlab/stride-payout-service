@@ -34,7 +34,7 @@ public class MerchantServiceChargeConfigController {
 
     @PostMapping
     public ResponseEntity<ResponseDto> create(@PathVariable Long merchantServiceId,
-                                               @Valid @RequestBody MerchantServiceChargeCreateRequest request) {
+            @Valid @RequestBody MerchantServiceChargeCreateRequest request) {
         ResponseDto response = ResponseUtils.ok(merchantServiceChargeConfigService.create(merchantServiceId, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

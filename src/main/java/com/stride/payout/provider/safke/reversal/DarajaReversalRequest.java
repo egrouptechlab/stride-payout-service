@@ -12,15 +12,26 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DarajaReversalRequest {
-    @JsonProperty("Initiator") private String initiator;
-    @JsonProperty("SecurityCredential") private String securityCredential;
-    @JsonProperty("CommandID") private String commandId;
-    @JsonProperty("TransactionID") private String transactionId;
-    @JsonProperty("Amount") private long amount;
-    @JsonProperty("ReceiverParty") private String receiverParty;
-    @JsonProperty("RecieverIdentifierType") private String receiverIdentifierType;
-    @JsonProperty("ResultURL") private String resultUrl;
-    @JsonProperty("QueueTimeOutURL") private String queueTimeOutUrl;
-    @JsonProperty("Remarks") private String remarks;
-    @Override public String toString() { return "DarajaReversalRequest[redacted]"; }
+    @JsonProperty("Initiator")
+    private String initiator;
+    @JsonProperty("SecurityCredential")
+    private String securityCredential;
+    @JsonProperty("CommandID")
+    private String commandId;
+    @JsonProperty("TransactionID")
+    private String transactionId;
+    @JsonProperty("Amount")
+    private long amount;
+    @JsonProperty("ReceiverParty")
+    private String receiverParty;
+    @JsonProperty("RecieverIdentifierType")
+    private String receiverIdentifierType;
+    @JsonProperty("ResultURL")
+    private String resultUrl;
+    @JsonProperty("QueueTimeOutURL")
+    private String queueTimeOutUrl;
+    @JsonProperty("Remarks")
+    private String remarks;
+    @Override
+    public String toString() { return "DarajaReversalRequest[redacted]"; }
 }

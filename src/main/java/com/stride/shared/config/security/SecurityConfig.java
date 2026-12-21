@@ -59,17 +59,13 @@ public class SecurityConfig {
                         // turned every exception escaping a filter into an empty 403.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(UNAUTHENTICATED_PATHS).permitAll()
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated())
                 // Fallback for a request no auth filter authenticated: the 401 envelope, not
                 // Spring Security's default empty 403. The filters answer their own rejections.
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, authException) ->
-                                AuthFailureResponses.write(response, AUTHENTICATION_REQUIRED_MESSAGE))
-                )
+                        .authenticationEntryPoint((request, response, authException) -> AuthFailureResponses.write(response, AUTHENTICATION_REQUIRED_MESSAGE)))
                 .sessionManagement(session -> session
-                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Finance-only routes are closed to everyone else before merchant headers are even read.
                 .addFilterBefore(financeTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(identityServiceTokenFilter, UsernamePasswordAuthenticationFilter.class)

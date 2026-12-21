@@ -26,10 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ChargeTypeConfigService {
     private static final String DUPLICATE_CODE_MESSAGE_TEMPLATE = "A charge type with code %s already exists";
-    private static final String DEFAULT_FEE_PLAN_REQUIRED_MESSAGE =
-            "default_fee_plan_id is required when mandatory is true";
-    private static final String INVALID_BASE_CHARGE_MESSAGE =
-            "base_charge_type_id is required when calculation_base is CHARGE, and forbidden otherwise";
+    private static final String DEFAULT_FEE_PLAN_REQUIRED_MESSAGE = "default_fee_plan_id is required when mandatory is true";
+    private static final String INVALID_BASE_CHARGE_MESSAGE = "base_charge_type_id is required when calculation_base is CHARGE, and forbidden otherwise";
     private static final String NOT_FOUND_MESSAGE_PREFIX = "No charge type with id ";
 
     private final ChargeTypeRepository chargeTypeRepository;

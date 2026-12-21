@@ -104,7 +104,7 @@ public class ProviderTariffConfigService {
     private void requireNoOverlap(ProviderTariff tariff) {
         if (!ACTIVE_STATUS.equals(tariff.getStatus())) return;
         boolean overlaps = tariffRepository.findByPaymentProviderIdAndPayoutTypeAndStatus(
-                        tariff.getPaymentProviderId(), tariff.getPayoutType(), ACTIVE_STATUS).stream()
+                tariff.getPaymentProviderId(), tariff.getPayoutType(), ACTIVE_STATUS).stream()
                 .filter(other -> !Objects.equals(other.getId(), tariff.getId()))
                 .anyMatch(other -> startsBeforeEnd(tariff.getEffectiveFrom(), other.getEffectiveTo())
                         && startsBeforeEnd(other.getEffectiveFrom(), tariff.getEffectiveTo()));

@@ -20,8 +20,7 @@ class ProviderInboundMessageRecorderTest {
     private final ProviderInboundMessageRepository repository = mock(ProviderInboundMessageRepository.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
-    private final ProviderInboundMessageRecorder recorder =
-            new ProviderInboundMessageRecorder(repository, transactionManager);
+    private final ProviderInboundMessageRecorder recorder = new ProviderInboundMessageRecorder(repository, transactionManager);
 
     @Test
     void recordsTheRawBodyUnconditionallyAndReturnsTheNewRowId() {

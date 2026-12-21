@@ -21,8 +21,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class IdentityReferenceSyncServiceTest {
-    @Mock CurrencyRepository currencies;
-    @Mock CountryRepository countries;
+    @Mock
+    CurrencyRepository currencies;
+    @Mock
+    CountryRepository countries;
 
     @Test
     void newCurrencyIsUnavailableAndExistingCountryRemainsEnabled() {

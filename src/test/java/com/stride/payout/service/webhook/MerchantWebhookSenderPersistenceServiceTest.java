@@ -37,11 +37,14 @@ class MerchantWebhookSenderPersistenceServiceTest {
 
     static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
 
-    @Mock MerchantWebhookRepository webhooks;
+    @Mock
+    MerchantWebhookRepository webhooks;
 
-    @Mock MerchantWebhookEndpointRepository endpoints;
+    @Mock
+    MerchantWebhookEndpointRepository endpoints;
 
-    @Mock MerchantWebhookAttemptRepository attempts;
+    @Mock
+    MerchantWebhookAttemptRepository attempts;
 
     WebhookSenderConfig config;
 

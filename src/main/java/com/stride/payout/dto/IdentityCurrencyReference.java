@@ -11,8 +11,15 @@ import lombok.Setter;
 @Getter
 @Setter
 public class IdentityCurrencyReference {
-    @NotNull @Positive private Short id;
-    @NotBlank @Pattern(regexp = "[A-Z]{3}") private String currencyCode;
-    @NotBlank @Pattern(regexp = "[0-9]{3}") private String numericCode;
-    @NotBlank private String name;
+    @NotNull
+    @Positive
+    private Short id;
+    @NotBlank
+    @Pattern(regexp = "[A-Z]{3}")
+    private String currencyCode;
+    @NotBlank
+    @Pattern(regexp = "[0-9]{3}")
+    private String numericCode;
+    @NotBlank
+    private String name;
 }

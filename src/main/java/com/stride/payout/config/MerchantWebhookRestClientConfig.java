@@ -20,8 +20,8 @@ public class MerchantWebhookRestClientConfig {
     public MerchantWebhookDeliveryAdapter merchantWebhookDeliveryAdapter(WebhookSenderConfig config,
             Clock clock, RestClient.Builder builder) {
         RestClient client = builder.requestFactory(ClientHttpRequestFactoryBuilder.detect().build(
-                        ClientHttpRequestFactorySettings.defaults()
-                                .withConnectTimeout(config.getTimeout()).withReadTimeout(config.getTimeout())))
+                ClientHttpRequestFactorySettings.defaults()
+                        .withConnectTimeout(config.getTimeout()).withReadTimeout(config.getTimeout())))
                 .requestInterceptor(new HttpPayloadLoggingInterceptor("merchant-webhook", null,
                         "merchant webhook delivery", Map.of()))
                 .build();

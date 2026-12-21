@@ -45,7 +45,7 @@ class PayoutDashboardControllerTest {
         when(dashboard.load(any())).thenReturn(sample());
 
         mvc.perform(get("/ops/payouts/dashboard").param("fromDay", "2026-12-08").param("toDay", "2026-12-08")
-                        .param("merchantId", "7").param("destinationType", "MOBILE_MONEY").param("payoutType", "PAYOUT"))
+                .param("merchantId", "7").param("destinationType", "MOBILE_MONEY").param("payoutType", "PAYOUT"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<PayoutDashboardFilterDto> captured = ArgumentCaptor.forClass(PayoutDashboardFilterDto.class);

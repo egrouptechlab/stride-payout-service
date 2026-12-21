@@ -38,7 +38,7 @@ class DarajaReversalCallbackControllerTest {
     void confirmAcknowledgesAReversalCallbackBody() throws Exception {
         String body = sampleReversalCallbackJson();
         mvc.perform(post("/callbacks/safke/reversal/confirmation").contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ResultCode").value(0));
         verify(processor).processCallback(body);

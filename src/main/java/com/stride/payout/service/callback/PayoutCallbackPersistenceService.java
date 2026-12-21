@@ -148,7 +148,8 @@ public class PayoutCallbackPersistenceService {
         JsonNode outcome = parseSummary(callback).get("outcome");
         if (outcome != null) return ProviderCallbackOutcome.valueOf(outcome.asText());
         return "0".equals(callback.getResultCode())
-                ? ProviderCallbackOutcome.SUCCESS : ProviderCallbackOutcome.FAILURE;
+                ? ProviderCallbackOutcome.SUCCESS
+                : ProviderCallbackOutcome.FAILURE;
     }
 
     private void applySuccess(Payout payout, PayoutAttempt attempt, ProviderPayoutCallback callback) {
@@ -173,7 +174,8 @@ public class PayoutCallbackPersistenceService {
 
     private BigDecimal calculateRecipientAmount(Payout payout) {
         BigDecimal customerCharges = payout.getCustomerCharges() == null
-                ? BigDecimal.ZERO : payout.getCustomerCharges();
+                ? BigDecimal.ZERO
+                : payout.getCustomerCharges();
         return payout.getAmount().subtract(customerCharges);
     }
 

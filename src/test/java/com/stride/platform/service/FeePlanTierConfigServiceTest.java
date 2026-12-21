@@ -39,13 +39,13 @@ class FeePlanTierConfigServiceTest {
     private FeePlanTierConfigService service;
 
     private FeePlanTierRequest requestWith(BigDecimal minAmount, BigDecimal maxAmount, BigDecimal fixedFee,
-                                            BigDecimal feePercent, BigDecimal minFee, BigDecimal maxFee) {
+            BigDecimal feePercent, BigDecimal minFee, BigDecimal maxFee) {
         return requestWith(FeeType.FLAT_BANDS, minAmount, maxAmount, fixedFee, feePercent, minFee, maxFee);
     }
 
     private FeePlanTierRequest requestWith(FeeType feeType, BigDecimal minAmount, BigDecimal maxAmount,
-                                            BigDecimal fixedFee, BigDecimal feePercent, BigDecimal minFee,
-                                            BigDecimal maxFee) {
+            BigDecimal fixedFee, BigDecimal feePercent, BigDecimal minFee,
+            BigDecimal maxFee) {
         return FeePlanTierRequest.builder()
                 .feeType(feeType)
                 .minAmount(minAmount)

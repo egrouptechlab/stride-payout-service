@@ -82,7 +82,7 @@ class PayoutReportControllerTest {
             when(reports.list(any())).thenReturn(emptyPage());
 
             mvc.perform(get("/ops/payouts").param("status", "SUCCESS")
-                            .param("completedFrom", "2026-12-01").param("completedTo", "2026-12-07"))
+                    .param("completedFrom", "2026-12-01").param("completedTo", "2026-12-07"))
                     .andExpect(status().isOk());
 
             ArgumentCaptor<PayoutReportFilterDto> captured = ArgumentCaptor.forClass(PayoutReportFilterDto.class);

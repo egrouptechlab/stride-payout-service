@@ -43,8 +43,7 @@ class PayoutEventPayloadsTest {
     void mobileMoneyDestinationSendsSmsToDestinationAccount() {
         Payout payout = payout("MOBILE_MONEY", "254712345678");
 
-        Optional<CommunicationRequestPayload> result =
-                PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
+        Optional<CommunicationRequestPayload> result = PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
 
         assertThat(result).isPresent();
         CommunicationRequestPayload payload = result.get();
@@ -62,8 +61,7 @@ class PayoutEventPayloadsTest {
     void bankAccountDestinationSendsEmailToMerchant() {
         Payout payout = payout("BANK_ACCOUNT", "0123456789");
 
-        Optional<CommunicationRequestPayload> result =
-                PayoutEventPayloads.buildCommunicationRequest(payout, merchant("merchant@example.com"), SENDER_NAME);
+        Optional<CommunicationRequestPayload> result = PayoutEventPayloads.buildCommunicationRequest(payout, merchant("merchant@example.com"), SENDER_NAME);
 
         assertThat(result).isPresent();
         NotificationEnvelope envelope = result.get().getEnvelope().get(0);
@@ -76,8 +74,7 @@ class PayoutEventPayloadsTest {
     void bankAccountDestinationSkipsWhenMerchantHasNoEmail() {
         Payout payout = payout("BANK_ACCOUNT", "0123456789");
 
-        Optional<CommunicationRequestPayload> result =
-                PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
+        Optional<CommunicationRequestPayload> result = PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
 
         assertThat(result).isEmpty();
     }
@@ -86,8 +83,7 @@ class PayoutEventPayloadsTest {
     void mobileMoneyDestinationSkipsWhenDestinationAccountIsBlank() {
         Payout payout = payout("MOBILE_MONEY", " ");
 
-        Optional<CommunicationRequestPayload> result =
-                PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
+        Optional<CommunicationRequestPayload> result = PayoutEventPayloads.buildCommunicationRequest(payout, merchant(null), SENDER_NAME);
 
         assertThat(result).isEmpty();
     }
@@ -96,8 +92,7 @@ class PayoutEventPayloadsTest {
     void unknownDestinationTypeSkips() {
         Payout payout = payout("CASH_PICKUP", "0123456789");
 
-        Optional<CommunicationRequestPayload> result =
-                PayoutEventPayloads.buildCommunicationRequest(payout, merchant("merchant@example.com"), SENDER_NAME);
+        Optional<CommunicationRequestPayload> result = PayoutEventPayloads.buildCommunicationRequest(payout, merchant("merchant@example.com"), SENDER_NAME);
 
         assertThat(result).isEmpty();
     }

@@ -71,8 +71,7 @@ public class PayoutDashboardService {
     static final int TOP = 10;
 
     private static final Set<PayoutStatus> ENDED = EnumSet.of(PayoutStatus.SUCCESS, PayoutStatus.FAILED);
-    private static final Set<PayoutAttemptState> ENDING_ATTEMPT =
-            EnumSet.of(PayoutAttemptState.SETTLED, PayoutAttemptState.REJECTED);
+    private static final Set<PayoutAttemptState> ENDING_ATTEMPT = EnumSet.of(PayoutAttemptState.SETTLED, PayoutAttemptState.REJECTED);
     private static final String NO_CODE = "UNSPECIFIED";
     private static final DateTimeFormatter INSTANT = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
@@ -185,7 +184,8 @@ public class PayoutDashboardService {
         for (PayoutProviderOutcomeRow row : scope.endedByProvider(start, end)) {
             ProviderCounts counts = byProvider.computeIfAbsent(row.getProviderId(), id -> new ProviderCounts(row));
             if (row.getStatus() == PayoutStatus.SUCCESS) counts.success += row.getCount();
-            else counts.failed += row.getCount();
+            else
+                counts.failed += row.getCount();
         }
         for (PayoutProviderOutcomeRow row : scope.unknownByProvider(start, end)) {
             byProvider.computeIfAbsent(row.getProviderId(), id -> new ProviderCounts(row)).unknown += row.getCount();
@@ -262,7 +262,9 @@ public class PayoutDashboardService {
     }
 
     enum Unit {
-        HOUR("hour"), DAY("day"), WEEK("week");
+        HOUR("hour"),
+        DAY("day"),
+        WEEK("week");
 
         final String label;
 

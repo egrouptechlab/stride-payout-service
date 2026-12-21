@@ -50,8 +50,7 @@ class PayoutReportServiceTest {
 
     private final PayoutLookupService lookups = mock(PayoutLookupService.class);
 
-    private final PayoutReportService service =
-            new PayoutReportService(payouts, attemptRepository, callbackRepository, chargeRepository, lookups);
+    private final PayoutReportService service = new PayoutReportService(payouts, attemptRepository, callbackRepository, chargeRepository, lookups);
 
     private static PayoutReportRowDto row() {
         return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",

@@ -33,14 +33,13 @@ public interface MerchantConfigRepository extends Repository<Merchant, Long> {
             """;
 
     /** Non-deleted merchants matching every supplied filter, by trading name. */
-    @Query(value = VIEW + FILTERS + "ORDER BY m.tradingName ASC, m.id ASC",
-            countQuery = "SELECT COUNT(m) FROM Merchant m " + FILTERS)
+    @Query(value = VIEW + FILTERS + "ORDER BY m.tradingName ASC, m.id ASC", countQuery = "SELECT COUNT(m) FROM Merchant m " + FILTERS)
     Page<MerchantConfigDto> findViews(@Param("search") String search,
-                                      @Param("merchantCode") String merchantCode,
-                                      @Param("organisationId") Long organisationId,
-                                      @Param("identityStatus") String identityStatus,
-                                      @Param("countryId") Short countryId,
-                                      Pageable pageable);
+            @Param("merchantCode") String merchantCode,
+            @Param("organisationId") Long organisationId,
+            @Param("identityStatus") String identityStatus,
+            @Param("countryId") Short countryId,
+            Pageable pageable);
 
     /** One merchant, soft-deleted or not, so an admin can still see a removed merchant by id. */
     @Query(VIEW + "WHERE m.id = :id")

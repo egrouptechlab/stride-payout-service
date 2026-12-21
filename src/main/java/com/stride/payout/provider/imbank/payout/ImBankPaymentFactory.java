@@ -38,8 +38,8 @@ class ImBankPaymentFactory {
     }
 
     private ImBankPayment buildMobilePayment(PayoutProviderRequest request, String amount, Map<String, Object> body,
-                                             String eventId, String commandId, String identifierType,
-                                             String identifier) {
+            String eventId, String commandId, String identifierType,
+            String identifier) {
         Map<String, Object> payment = new LinkedHashMap<>();
         payment.put("commandID", commandId);
         payment.put("receiverPartyIdentifierType", identifierType);

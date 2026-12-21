@@ -16,9 +16,9 @@ public class ManualIntervention {
     /** A result event ran out of delivery attempts. The payout itself is not changed. */
     public void reportUndelivered(String eventType, String eventId, String businessKey) {
         log.error("[Payout][ManualIntervention] A result event could not be delivered and will not be retried; "
-                        + "consumers have not been told. The payout status is unaffected. Next step: fix the broker "
-                        + "or destination, then reset the outbox row to resend. eventType={}, eventId={}, "
-                        + "businessKey={}, reason=EVENT_UNDELIVERED",
+                + "consumers have not been told. The payout status is unaffected. Next step: fix the broker "
+                + "or destination, then reset the outbox row to resend. eventType={}, eventId={}, "
+                + "businessKey={}, reason=EVENT_UNDELIVERED",
                 eventType, eventId, businessKey);
     }
 

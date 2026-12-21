@@ -1,6 +1,5 @@
 package com.stride.payout.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -21,8 +20,7 @@ class PayoutSenderTest {
     private final PayoutCallbackPersistenceService callbacks = mock(PayoutCallbackPersistenceService.class);
     private final PayoutSender sender = new PayoutSender(persistence, callbacks);
     private final PayoutProvider provider = mock(PayoutProvider.class);
-    private final PreparedPayout prepared =
-            new PreparedPayout(5L, 7L, "SAF_KE", "600000", new BigDecimal("100.00"));
+    private final PreparedPayout prepared = new PreparedPayout(5L, 7L, "SAF_KE", "600000", new BigDecimal("100.00"));
     private final Long accountId = 3L;
 
     @Test

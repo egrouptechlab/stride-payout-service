@@ -11,8 +11,7 @@ import org.springframework.http.HttpStatus;
 
 class IdentityMerchantSyncControllerTest {
     private final MerchantSyncService merchantSyncService = mock(MerchantSyncService.class);
-    private final IdentityMerchantSyncController controller =
-            new IdentityMerchantSyncController(merchantSyncService);
+    private final IdentityMerchantSyncController controller = new IdentityMerchantSyncController(merchantSyncService);
 
     @Test
     void syncUpsertsSnapshotAndReturnsNoContent() {

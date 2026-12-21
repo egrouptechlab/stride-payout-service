@@ -59,8 +59,7 @@ public class PayoutReportService {
         Page<PayoutReportRowDto> page = payouts.findAllWithFilters(filters,
                 submittedFrom, submittedTo, completedFrom, completedTo,
                 PageRequest.of(filters.getPage(), filters.getSize()));
-        List<PayoutTotalDto> totals =
-                payouts.sumByCurrency(filters, submittedFrom, submittedTo, completedFrom, completedTo);
+        List<PayoutTotalDto> totals = payouts.sumByCurrency(filters, submittedFrom, submittedTo, completedFrom, completedTo);
         return new PayoutReportPageDto(PageResponse.of(page, Function.identity()), totals);
     }
 

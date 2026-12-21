@@ -12,5 +12,6 @@ class ImBankPayment {
     private final String amount;
     private final Map<String, Object> body;
 
-    @Override public String toString() { return "ImBankPayment[serviceName=" + serviceName + ", redacted]"; }
+    @Override
+    public String toString() { return "ImBankPayment[serviceName=" + serviceName + ", redacted]"; }
 }

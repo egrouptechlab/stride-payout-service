@@ -23,8 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MerchantWebhookEndpointConfigService {
-    private static final String DUPLICATE_ENDPOINT_MESSAGE_TEMPLATE =
-            "Merchant %s already has a webhook endpoint for event group %s";
+    private static final String DUPLICATE_ENDPOINT_MESSAGE_TEMPLATE = "Merchant %s already has a webhook endpoint for event group %s";
     private static final String NOT_FOUND_MESSAGE_PREFIX = "No webhook endpoint with id ";
 
     private final MerchantWebhookEndpointRepository merchantWebhookEndpointRepository;

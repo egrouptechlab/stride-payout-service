@@ -13,5 +13,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class SettledPayout implements ProviderDispatchResult {
     private final String providerTransactionId;
-    @Override public String toString() { return "SettledPayout[redacted]"; }
+    @Override
+    public String toString() { return "SettledPayout[redacted]"; }
 }

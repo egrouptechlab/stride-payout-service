@@ -8,7 +8,8 @@ import lombok.RequiredArgsConstructor;
  * Persisted payout and first attempt ready for a guarded provider call. The recipient amount is
  * requested amount less customer-paid charges, fixed before the attempt is claimed.
  */
-@Getter @RequiredArgsConstructor
+@Getter
+@RequiredArgsConstructor
 public class PreparedPayout {
     private final Long payoutId;
     private final Long attemptId;

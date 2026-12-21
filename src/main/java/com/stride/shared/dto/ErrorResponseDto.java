@@ -8,7 +8,6 @@ import lombok.Builder;
 import lombok.Data;
 import org.springframework.http.HttpStatus;
 
-
 /**
  * API failure envelope carrying error details and an optional stable integration code.
  * The HTTP status is internal metadata and is excluded from JSON.

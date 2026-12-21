@@ -49,8 +49,8 @@ public class ProviderTariffResolver {
                     + providerCode + ", type=" + type);
         }
         ProviderTariff tariff = inEffect.get(0);
-        ChargeType chargeType = chargeTypes.findById(tariff.getChargeTypeId()).orElseThrow(() ->
-                new IllegalStateException("provider tariff " + tariff.getId() + " has no charge type"));
+        ChargeType chargeType = chargeTypes.findById(tariff.getChargeTypeId())
+                .orElseThrow(() -> new IllegalStateException("provider tariff " + tariff.getId() + " has no charge type"));
         Map<Long, List<FeePlanTier>> tiersByPlan = tiers.findByFeePlanIdIn(List.of(tariff.getFeePlanId()))
                 .stream().collect(Collectors.groupingBy(FeePlanTier::getFeePlanId));
         ChargeCalculationResult priced = ChargeCalculator.calculate(amount, List.of(chargeType),

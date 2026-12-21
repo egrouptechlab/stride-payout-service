@@ -41,7 +41,8 @@ public class ImBankCallbackAdapter {
                     .build();
         }
         ProviderCallbackOutcome outcome = "FAILED".equals(normalized)
-                ? ProviderCallbackOutcome.FAILURE : ProviderCallbackOutcome.UNKNOWN;
+                ? ProviderCallbackOutcome.FAILURE
+                : ProviderCallbackOutcome.UNKNOWN;
         return buildOutcome(outcome).providerCorrelationId(reference).resultCode(normalized).build();
     }
 

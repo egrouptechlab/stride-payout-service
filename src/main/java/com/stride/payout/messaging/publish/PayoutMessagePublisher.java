@@ -126,7 +126,7 @@ public class PayoutMessagePublisher {
     private Message envelopeMessage(PayoutOutboxEvent row) throws JsonProcessingException {
         ObjectNode envelope = json.createObjectNode();
         envelope.put("eventId", row.getEventId());
-        envelope.put("ref", row.getEventId());   // deprecated alias of eventId; remove after one release
+        envelope.put("ref", row.getEventId()); // deprecated alias of eventId; remove after one release
         envelope.put("event", row.getEventType());
         envelope.putObject("payload").set("data", json.readTree(row.getPayload()));
         MessageProperties properties = new MessageProperties();

@@ -19,8 +19,7 @@ class ProviderOutboundCallRecorderTest {
     private final ProviderOutboundCallRepository repository = mock(ProviderOutboundCallRepository.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
-    private final ProviderOutboundCallRecorder recorder =
-            new ProviderOutboundCallRecorder(repository, transactionManager);
+    private final ProviderOutboundCallRecorder recorder = new ProviderOutboundCallRecorder(repository, transactionManager);
 
     @Test
     void recordsTheRequestAndResponse() {

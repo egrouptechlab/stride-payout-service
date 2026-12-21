@@ -14,7 +14,8 @@ import java.math.BigDecimal;
 @Builder
 public class ProviderCallbackResult {
     private final String providerCorrelationId;
-    @NonNull private final ProviderCallbackOutcome outcome;
+    @NonNull
+    private final ProviderCallbackOutcome outcome;
     private final String providerTransactionId;
     private final String resultCode;
     private final String description;
@@ -24,5 +25,6 @@ public class ProviderCallbackResult {
     @Builder.Default
     private final boolean amountReported = true;
 
-    @Override public String toString() { return "ProviderCallbackResult[outcome=" + outcome + ", redacted]"; }
+    @Override
+    public String toString() { return "ProviderCallbackResult[outcome=" + outcome + ", redacted]"; }
 }

@@ -1,6 +1,5 @@
 package com.stride.platform.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -38,7 +37,7 @@ class ChargeTypeConfigServiceTest {
     private ChargeTypeConfigService service;
 
     private ChargeTypeCreateRequest requestWith(CalculationBase calculationBase, Long baseChargeTypeId,
-                                                 boolean mandatory, Long defaultFeePlanId) {
+            boolean mandatory, Long defaultFeePlanId) {
         return ChargeTypeCreateRequest.builder()
                 .code("PLATFORM_FEE")
                 .name("Platform fee")

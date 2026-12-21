@@ -5,5 +5,8 @@ package com.stride.payout.enums;
  * carries the tag through.
  */
 public enum PayoutType {
-    PAYOUT, REFUND, REVERSAL, PLATFORM_PAYMENT
+    PAYOUT,
+    REFUND,
+    REVERSAL,
+    PLATFORM_PAYMENT
 }

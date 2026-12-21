@@ -50,7 +50,7 @@ public class PayoutRequestController {
      */
     @PostMapping
     public ResponseEntity<PayoutRequestResponse> create(@Valid @RequestBody CreatePayoutRequest request,
-                                                        Authentication authentication) {
+            Authentication authentication) {
         Long organisationId = organisationIdOrNull(authentication);
         requireQuotedFields(request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(requests.create(organisationId, request));
@@ -69,7 +69,7 @@ public class PayoutRequestController {
      */
     @PostMapping("/quote")
     public ResponseEntity<PayoutQuoteResponse> quote(@Valid @RequestBody CreatePayoutRequest request,
-                                                      Authentication authentication) {
+            Authentication authentication) {
         return ResponseEntity.ok(requests.quote(organisationIdOrNull(authentication), request));
     }
 

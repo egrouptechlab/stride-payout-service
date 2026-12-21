@@ -24,7 +24,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class CreatePayoutRequest {
-    @NotBlank private String merchantTransactionId;
+    @NotBlank
+    private String merchantTransactionId;
     private String serviceCode;
     /**
      * The payout source by its own number (payout_account.identifier: the B2C/B2B shortcode or
@@ -32,17 +33,23 @@ public class CreatePayoutRequest {
      * system {@code REFUND}, which leaves from the system merchant's single B2C account. A system
      * {@code PLATFORM_PAYMENT} must name it, among the system merchant's own assigned accounts.
      */
-    @Size(max = 40) private String payoutAccountIdentifier;
-    @NotBlank private String method = "mpesa";
+    @Size(max = 40)
+    private String payoutAccountIdentifier;
+    @NotBlank
+    private String method = "mpesa";
     /**
      * Required, except on a {@code REVERSAL}: a reversal goes back to whoever paid the original
      * transaction, named by {@code accountReference}, and a C2B payer's number is only a hash.
      */
-    @JsonAlias("phone") private String recipientIdentifier;
+    @JsonAlias("phone")
+    private String recipientIdentifier;
     private String recipientName;
-    @NotNull private BigDecimal amount;
-    @NotBlank private String currency;
-    @NotBlank private String reference;
+    @NotNull
+    private BigDecimal amount;
+    @NotBlank
+    private String currency;
+    @NotBlank
+    private String reference;
     private String bankCode;
     private String accountReference;
     private UUID payoutId;

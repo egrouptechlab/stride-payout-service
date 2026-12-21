@@ -76,7 +76,8 @@ public class PayoutOutcomePublisher {
     private void writeFinanceResult(Payout payout, Merchant merchant, String key) {
         outbox.write(PayoutMessageEvent.builder().eventType(FINANCE_EVENT).businessKey(key)
                 .payload(PayoutEventPayloads.buildFinanceResult(payout, merchant.getOrganisationId(),
-                        charges.findByPayoutIdOrderByIdAsc(payout.getId()))).build());
+                        charges.findByPayoutIdOrderByIdAsc(payout.getId())))
+                .build());
     }
 
     private void writeCommunicationRequest(Payout payout, Merchant merchant, String key) {
@@ -88,7 +89,7 @@ public class PayoutOutcomePublisher {
                         payload -> outbox.write(PayoutMessageEvent.builder().eventType(COMMUNICATION_REQUESTED_EVENT)
                                 .businessKey(key).payload(payload).build()),
                         () -> log.warn("[Payout][CommunicationSkipped] no recipient available for the merchant "
-                                        + "notification; it will not be sent. payoutId={}, destinationType={}",
+                                + "notification; it will not be sent. payoutId={}, destinationType={}",
                                 payout.getId(), payout.getDestinationType()));
     }
 
@@ -103,7 +104,8 @@ public class PayoutOutcomePublisher {
             return;
         }
         String eventType = payout.getStatus() == PayoutStatus.SUCCESS
-                ? PAYOUT_SUCCESS_WEBHOOK_EVENT : PAYOUT_FAILED_WEBHOOK_EVENT;
+                ? PAYOUT_SUCCESS_WEBHOOK_EVENT
+                : PAYOUT_FAILED_WEBHOOK_EVENT;
         MerchantWebhook webhook = new MerchantWebhook();
         webhook.setEndpointId(endpoint.getId());
         webhook.setEventType(eventType);

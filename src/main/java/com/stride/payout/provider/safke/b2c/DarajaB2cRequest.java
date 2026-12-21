@@ -11,15 +11,26 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DarajaB2cRequest {
-    @JsonProperty("InitiatorName") private String initiatorName;
-    @JsonProperty("SecurityCredential") private String securityCredential;
-    @JsonProperty("CommandID") private String commandId;
-    @JsonProperty("Amount") private long amount;
-    @JsonProperty("PartyA") private String partyA;
-    @JsonProperty("PartyB") private String partyB;
-    @JsonProperty("Remarks") private String remarks;
-    @JsonProperty("QueueTimeOutURL") private String queueTimeOutUrl;
-    @JsonProperty("ResultURL") private String resultUrl;
-    @JsonProperty("Occasion") private String occasion;
-    @Override public String toString() { return "DarajaB2cRequest[redacted]"; }
+    @JsonProperty("InitiatorName")
+    private String initiatorName;
+    @JsonProperty("SecurityCredential")
+    private String securityCredential;
+    @JsonProperty("CommandID")
+    private String commandId;
+    @JsonProperty("Amount")
+    private long amount;
+    @JsonProperty("PartyA")
+    private String partyA;
+    @JsonProperty("PartyB")
+    private String partyB;
+    @JsonProperty("Remarks")
+    private String remarks;
+    @JsonProperty("QueueTimeOutURL")
+    private String queueTimeOutUrl;
+    @JsonProperty("ResultURL")
+    private String resultUrl;
+    @JsonProperty("Occasion")
+    private String occasion;
+    @Override
+    public String toString() { return "DarajaB2cRequest[redacted]"; }
 }

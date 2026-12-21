@@ -39,7 +39,7 @@ class DarajaB2cCallbackControllerTest {
                     {"Key":"TransactionReceipt","Value":"R1"}]}}}
                     """;
             mvc.perform(post("/callbacks/safke/b2c/confirmation")
-                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.ResultCode").value(0));
             verify(processor).processCallback(body);
         }

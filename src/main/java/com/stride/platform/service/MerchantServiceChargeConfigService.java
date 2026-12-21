@@ -22,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MerchantServiceChargeConfigService {
-    private static final String DUPLICATE_CHARGE_MESSAGE_PREFIX =
-            "A charge for this merchant service/charge type already starts at ";
+    private static final String DUPLICATE_CHARGE_MESSAGE_PREFIX = "A charge for this merchant service/charge type already starts at ";
     private static final String INVALID_EFFECTIVE_RANGE_MESSAGE = "effective_to must be after effective_from";
 
     private final MerchantServiceChargeRepository merchantServiceChargeRepository;

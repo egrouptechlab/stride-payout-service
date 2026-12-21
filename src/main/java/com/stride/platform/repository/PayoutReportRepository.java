@@ -63,8 +63,7 @@ public interface PayoutReportRepository extends Repository<Payout, Long> {
 
     @Query(value = SELECT_ROW + FROM_WHERE + """
             ORDER BY CASE WHEN p.submittedAt IS NULL THEN 1 ELSE 0 END, p.submittedAt DESC, p.id DESC
-            """,
-            countQuery = "SELECT COUNT(p) " + FROM_WHERE)
+            """, countQuery = "SELECT COUNT(p) " + FROM_WHERE)
     Page<PayoutReportRowDto> findAllWithFilters(
             @Param("filters") PayoutReportFilterDto filters,
             @Param("submittedFrom") LocalDateTime submittedFrom,

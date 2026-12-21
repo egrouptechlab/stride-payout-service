@@ -18,8 +18,7 @@ class ImBankCallbackControllerTest {
     private final PayoutCallbackService callbacks = mock(PayoutCallbackService.class);
     private final ProviderInboundMessageRecorder recorder = mock(ProviderInboundMessageRecorder.class);
 
-    private final ImBankCallbackController controller =
-            new ImBankCallbackController(adapter, callbacks, recorder);
+    private final ImBankCallbackController controller = new ImBankCallbackController(adapter, callbacks, recorder);
 
     @Test
     void capturesTheFullBodyEvenWhenItIsTooLongToParse() {

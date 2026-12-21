@@ -41,8 +41,8 @@ class ProviderTariffConfigControllerTest {
     private final List<ProviderTariff> stored = new ArrayList<>();
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ProviderTariffConfigController(
-                    new ProviderTariffConfigService(tariffs, providers, chargeTypes, feePlans,
-                            new ProviderTariffMapper())))
+            new ProviderTariffConfigService(tariffs, providers, chargeTypes, feePlans,
+                    new ProviderTariffMapper())))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
     @BeforeEach
@@ -56,10 +56,11 @@ class ProviderTariffConfigControllerTest {
             return tariff;
         });
         when(tariffs.findAll()).thenReturn(stored);
-        when(tariffs.findByPaymentProviderIdAndPayoutTypeAndStatus(any(), any(), any())).thenAnswer(call ->
-                stored.stream().filter(tariff -> tariff.getPaymentProviderId().equals(call.getArgument(0))
+        when(tariffs.findByPaymentProviderIdAndPayoutTypeAndStatus(any(), any(), any())).thenAnswer(call -> stored.stream()
+                .filter(tariff -> tariff.getPaymentProviderId().equals(call.getArgument(0))
                         && tariff.getPayoutType() == call.getArgument(1)
-                        && tariff.getStatus().equals(call.getArgument(2))).toList());
+                        && tariff.getStatus().equals(call.getArgument(2)))
+                .toList());
         when(tariffs.findById(any())).thenAnswer(call -> stored.stream()
                 .filter(tariff -> tariff.getId().equals(call.getArgument(0))).findFirst());
         PaymentProvider provider = new PaymentProvider();
@@ -89,7 +90,7 @@ class ProviderTariffConfigControllerTest {
         @Test
         void createAndListRoundTrip() throws Exception {
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-01T00:00:00", null)))
+                    .content(body(30L, "2026-12-01T00:00:00", null)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.payload.id").value(1))
                     .andExpect(jsonPath("$.payload.status").value("ACTIVE"));
@@ -104,14 +105,14 @@ class ProviderTariffConfigControllerTest {
         @Test
         void effectiveToBeforeEffectiveFromIsBadRequest() throws Exception {
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-01T00:00:00", "2026-11-01T00:00:00")))
+                    .content(body(30L, "2026-12-01T00:00:00", "2026-11-01T00:00:00")))
                     .andExpect(status().isBadRequest());
         }
 
         @Test
         void aChargeTypeThatIsNotCategoryProviderIsBadRequest() throws Exception {
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(31L, "2026-12-01T00:00:00", null)))
+                    .content(body(31L, "2026-12-01T00:00:00", null)))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -125,7 +126,7 @@ class ProviderTariffConfigControllerTest {
                     .content(body(30L, "2026-12-01T00:00:00", null)));
 
             mvc.perform(patch("/config/provider-tariffs/1").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-01T00:00:00", "2027-01-01T00:00:00")))
+                    .content(body(30L, "2026-12-01T00:00:00", "2027-01-01T00:00:00")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.payload.effectiveTo[0]").value(2027));
 
@@ -153,7 +154,7 @@ class ProviderTariffConfigControllerTest {
             create("2026-12-01T00:00:00", "2027-01-01T00:00:00");
 
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-15T00:00:00", null)))
+                    .content(body(30L, "2026-12-15T00:00:00", null)))
                     .andExpect(status().isConflict());
         }
 
@@ -162,7 +163,7 @@ class ProviderTariffConfigControllerTest {
             create("2026-12-01T00:00:00", null);
 
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2030-01-01T00:00:00", "2031-01-01T00:00:00")))
+                    .content(body(30L, "2030-01-01T00:00:00", "2031-01-01T00:00:00")))
                     .andExpect(status().isConflict());
         }
 
@@ -171,7 +172,7 @@ class ProviderTariffConfigControllerTest {
             create("2026-12-01T00:00:00", "2027-01-01T00:00:00");
 
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2027-01-01T00:00:00", null)))
+                    .content(body(30L, "2027-01-01T00:00:00", null)))
                     .andExpect(status().isOk());
         }
 
@@ -181,7 +182,7 @@ class ProviderTariffConfigControllerTest {
             mvc.perform(post("/config/provider-tariffs/1/deactivate")).andExpect(status().isOk());
 
             mvc.perform(post("/config/provider-tariffs").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-15T00:00:00", null)))
+                    .content(body(30L, "2026-12-15T00:00:00", null)))
                     .andExpect(status().isOk());
         }
 
@@ -191,10 +192,10 @@ class ProviderTariffConfigControllerTest {
             create("2027-01-01T00:00:00", null);
 
             mvc.perform(patch("/config/provider-tariffs/1").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-12-01T00:00:00", "2027-02-01T00:00:00")))
+                    .content(body(30L, "2026-12-01T00:00:00", "2027-02-01T00:00:00")))
                     .andExpect(status().isConflict());
             mvc.perform(patch("/config/provider-tariffs/1").contentType(MediaType.APPLICATION_JSON)
-                            .content(body(30L, "2026-11-01T00:00:00", "2027-01-01T00:00:00")))
+                    .content(body(30L, "2026-11-01T00:00:00", "2027-01-01T00:00:00")))
                     .andExpect(status().isOk());
         }
     }

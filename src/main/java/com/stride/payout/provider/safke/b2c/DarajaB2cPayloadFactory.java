@@ -60,7 +60,8 @@ public class DarajaB2cPayloadFactory {
     }
 
     private String truncate(String reference) {
-        return reference.length() <= DarajaB2cMethodHandler.MAX_B2B_ACCOUNT_REFERENCE ? reference
+        return reference.length() <= DarajaB2cMethodHandler.MAX_B2B_ACCOUNT_REFERENCE
+                ? reference
                 : reference.substring(0, DarajaB2cMethodHandler.MAX_B2B_ACCOUNT_REFERENCE);
     }
 

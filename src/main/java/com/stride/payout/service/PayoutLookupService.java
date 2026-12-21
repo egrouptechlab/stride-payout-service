@@ -212,7 +212,8 @@ public class PayoutLookupService {
     /** One joined read for every row's names; a row with no id (never persisted) gets none. */
     private Map<Long, PayoutLookupNames> lookupNamesById(List<Payout> rows) {
         List<Long> ids = rows.stream().map(Payout::getId).filter(Objects::nonNull).toList();
-        return ids.isEmpty() ? Map.of()
+        return ids.isEmpty()
+                ? Map.of()
                 : payouts.findLookupNamesByIds(ids).stream()
                         .collect(Collectors.toMap(PayoutLookupNames::getPayoutId, Function.identity()));
     }

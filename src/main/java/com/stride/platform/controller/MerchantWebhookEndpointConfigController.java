@@ -36,14 +36,14 @@ public class MerchantWebhookEndpointConfigController {
 
     @PostMapping
     public ResponseEntity<ResponseDto> create(@PathVariable Long merchantId,
-                                               @Valid @RequestBody MerchantWebhookEndpointCreateRequest request) {
+            @Valid @RequestBody MerchantWebhookEndpointCreateRequest request) {
         ResponseDto response = ResponseUtils.ok(merchantWebhookEndpointConfigService.create(merchantId, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<ResponseDto> update(@PathVariable Long merchantId, @PathVariable Long id,
-                                               @Valid @RequestBody MerchantWebhookEndpointUpdateRequest request) {
+            @Valid @RequestBody MerchantWebhookEndpointUpdateRequest request) {
         ResponseDto response = ResponseUtils.ok(merchantWebhookEndpointConfigService.update(id, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

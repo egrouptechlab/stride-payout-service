@@ -21,8 +21,8 @@ public interface ProviderTariffRepository extends JpaRepository<ProviderTariff, 
             + "WHERE p.code = :providerCode AND t.payoutType = :type AND t.status = 'ACTIVE' "
             + "AND t.effectiveFrom <= :at AND (t.effectiveTo IS NULL OR t.effectiveTo > :at)")
     List<ProviderTariff> findEffective(@Param("providerCode") String providerCode,
-                                       @Param("type") PayoutType type,
-                                       @Param("at") LocalDateTime at);
+            @Param("type") PayoutType type,
+            @Param("at") LocalDateTime at);
 
     List<ProviderTariff> findByPaymentProviderIdAndPayoutTypeAndStatus(
             Long paymentProviderId, PayoutType payoutType, String status);

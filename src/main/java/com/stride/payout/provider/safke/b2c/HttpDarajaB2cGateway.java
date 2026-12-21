@@ -33,7 +33,8 @@ final class HttpDarajaB2cGateway implements DarajaB2cGateway {
         this(properties, clock, ProviderHttpClients.create(properties.getBaseUrl(),
                 Duration.ofMillis(properties.getTimeoutMs()), "daraja-b2c", properties.getOauthPath(),
                 "Daraja B2C call", Map.of(properties.getB2cPaymentPath(), "Daraja B2C payment",
-                        properties.getB2bPaymentPath(), "Daraja B2B payment"), recorder));
+                        properties.getB2bPaymentPath(), "Daraja B2B payment"),
+                recorder));
     }
 
     HttpDarajaB2cGateway(DarajaB2cConfig properties, Clock clock, RestClient http) {

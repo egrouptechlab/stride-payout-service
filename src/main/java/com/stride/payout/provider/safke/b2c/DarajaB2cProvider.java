@@ -36,7 +36,8 @@ public class DarajaB2cProvider implements PayoutProvider {
     private final boolean enabled;
     private final boolean reversalEnabled;
 
-    @Override public String providerCode() { return CODE; }
+    @Override
+    public String providerCode() { return CODE; }
 
     @Override
     public boolean sendingDisabled() {
@@ -127,7 +128,8 @@ public class DarajaB2cProvider implements PayoutProvider {
 
     private ProviderDispatchResult rejection(DarajaB2cAck acknowledgement) {
         String description = acknowledgement.getResponseDescription();
-        String safeDescription = description == null ? null
+        String safeDescription = description == null
+                ? null
                 : description.substring(0, Math.min(description.length(), 255));
         return new RejectedPayout(acknowledgement.getResponseCode(), safeDescription);
     }

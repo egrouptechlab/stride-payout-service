@@ -13,10 +13,13 @@ import lombok.Getter;
 @Getter
 @Builder
 public class PayoutDestination {
-    @NonNull private final String recipientIdentifier;
-    @NonNull private final String destinationType;
+    @NonNull
+    private final String recipientIdentifier;
+    @NonNull
+    private final String destinationType;
     private final String deliveryMethod;
-    @NonNull private final String purpose;
+    @NonNull
+    private final String purpose;
     private final String destinationReference;
     private final Long bankId;
     private final String bankCode;

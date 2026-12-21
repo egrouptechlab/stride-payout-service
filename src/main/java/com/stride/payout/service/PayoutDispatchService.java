@@ -128,7 +128,8 @@ public class PayoutDispatchService {
         PayoutRoute route = replay == null ? eligibility.resolve(event) : buildReplayRoute(replay);
         if (replay == null) requireSendingEnabled(providers.require(route.getProviderCode()), event.getType());
         PayoutDestination destination = replay == null
-                ? prepareDestination(event, route) : prepareReplayDestination(event, route);
+                ? prepareDestination(event, route)
+                : prepareReplayDestination(event, route);
         byte[] fingerprint = PayoutRequestFingerprint.computeFingerprint(event, destination);
         ChargeCalculationResult chargeResult = replay == null
                 ? pricing.priceNewRequest(event, route)
@@ -262,7 +263,8 @@ public class PayoutDispatchService {
     private PreparedPayout buildPreparedReplay(PayoutReplay replay, ChargeCalculationResult chargeResult) {
         Payout payout = replay.getPayout();
         BigDecimal customerCharges = chargeResult.getCustomerCharges() == null
-                ? BigDecimal.ZERO : chargeResult.getCustomerCharges();
+                ? BigDecimal.ZERO
+                : chargeResult.getCustomerCharges();
         return new PreparedPayout(payout.getId(), replay.getAttempt().getId(),
                 replay.getAttempt().getProviderCode(), replay.getAccount().getIdentifier(),
                 payout.getAmount().subtract(customerCharges));

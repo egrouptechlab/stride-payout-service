@@ -52,11 +52,16 @@ class PayoutOutcomePublisherTest {
     private final Logger logger = (Logger) LoggerFactory.getLogger(PayoutOutcomePublisher.class);
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
-    @Mock PayoutOutboxWriter outbox;
-    @Mock MerchantRepository merchants;
-    @Mock PayoutChargeRepository charges;
-    @Mock MerchantWebhookEndpointRepository endpoints;
-    @Mock MerchantWebhookRepository webhooks;
+    @Mock
+    PayoutOutboxWriter outbox;
+    @Mock
+    MerchantRepository merchants;
+    @Mock
+    PayoutChargeRepository charges;
+    @Mock
+    MerchantWebhookEndpointRepository endpoints;
+    @Mock
+    MerchantWebhookRepository webhooks;
 
     PayoutNotificationConfig notificationConfig;
     ObjectMapper json;

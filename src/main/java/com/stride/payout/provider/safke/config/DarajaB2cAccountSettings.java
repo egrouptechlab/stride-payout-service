@@ -9,7 +9,8 @@ import lombok.Setter;
  * Per-shortcode B2C credentials and callback URLs loaded from configuration. Command IDs map
  * payout purposes to Daraja operations; sensitive values are excluded from diagnostic output.
  */
-@Getter @Setter
+@Getter
+@Setter
 public class DarajaB2cAccountSettings {
     private String shortcode;
     private String consumerKey;
@@ -21,5 +22,6 @@ public class DarajaB2cAccountSettings {
     private String reversalResultUrl;
     private String reversalTimeoutUrl;
     private Map<String, String> commandIds = new HashMap<>();
-    @Override public String toString() { return "DarajaB2cAccountSettings[redacted]"; }
+    @Override
+    public String toString() { return "DarajaB2cAccountSettings[redacted]"; }
 }

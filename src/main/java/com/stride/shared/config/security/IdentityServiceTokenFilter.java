@@ -34,7 +34,7 @@ public class IdentityServiceTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
-                                    @NonNull FilterChain filterChain) throws IOException, ServletException {
+            @NonNull FilterChain filterChain) throws IOException, ServletException {
         String provided = request.getHeader(TOKEN_HEADER);
         if (!isValid(provided)) {
             String expected = config.getSyncToken();

@@ -43,7 +43,7 @@ class HttpImBankGateway implements ImBankGateway {
     }
 
     HttpImBankGateway(ImBankConfig config, ObjectMapper json, Clock clock, RestClient tokenHttp,
-                      RestClient paymentHttp) {
+            RestClient paymentHttp) {
         this.config = config;
         this.json = json;
         this.tokens = new AccessTokenCache(clock);
@@ -68,7 +68,7 @@ class HttpImBankGateway implements ImBankGateway {
     }
 
     private ImBankReply send(ImBankAccountSettings account, String reference, ImBankPayment payment,
-                             String token, String checksum) {
+            String token, String checksum) {
         try {
             return paymentHttp.post().uri(config.getPaymentPath())
                     .contentType(MediaType.APPLICATION_JSON)

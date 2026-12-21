@@ -49,13 +49,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to process request.");
     }
 
-
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponseDto> handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
         logException("handleDataIntegrityViolationException", exception);
         return buildResponse(HttpStatus.CONFLICT, "Data conflict occurred.");
     }
-
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponseDto> handleConstraintViolationException(ConstraintViolationException exception) {
@@ -63,13 +61,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, "Invalid or missing fields.");
     }
 
-
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ErrorResponseDto> handleDuplicateKeyException(DuplicateKeyException exception) {
         logException("handleDuplicateKeyException", exception);
         return buildResponse(HttpStatus.CONFLICT, "Duplicate value detected.");
     }
-
 
     @ExceptionHandler(NoResultException.class)
     public ResponseEntity<ErrorResponseDto> handleNoResultException(NoResultException exception) {
@@ -77,13 +73,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, "No result found.");
     }
 
-
     @ExceptionHandler(HttpServerErrorException.InternalServerError.class)
     public ResponseEntity<ErrorResponseDto> handleInternalServerErrorException(HttpServerErrorException.InternalServerError exception) {
         logException("handleInternalServerErrorException", exception);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Server error occurred.");
     }
-
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponseDto> handleIllegalStateException(IllegalStateException exception) {
@@ -91,13 +85,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid operation state.");
     }
 
-
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ErrorResponseDto> handleBadRequestException(BadRequestException exception) {
         logException("handleBadRequestException", exception);
         return buildResponse(HttpStatus.BAD_REQUEST, "Bad request.", exception.getMessage());
     }
-
 
     /**
      * Builds the response directly instead of calling {@code HttpServletResponse.sendError}: the
@@ -113,7 +105,6 @@ public class GlobalExceptionHandler {
         return buildResponse(status, message, message);
     }
 
-
     /** More specific than {@link #handleResponseStatusException}: carries a stable {@code errorCode}. */
     @ExceptionHandler(PayoutRefusalException.class)
     public ResponseEntity<ErrorResponseDto> handlePayoutRefusalException(PayoutRefusalException exception) {
@@ -122,7 +113,6 @@ public class GlobalExceptionHandler {
         String message = exception.getReason() == null ? status.getReasonPhrase() : exception.getReason();
         return buildResponse(status, message, message, exception.getErrorCode());
     }
-
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponseDto> handleMethodArgumentNotValidException(MethodArgumentNotValidException exception) {
@@ -138,13 +128,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Invalid input format.", errors, ErrorCode.VALIDATION_FAILED);
     }
 
-
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponseDto> handleBadCredentialsException(BadCredentialsException exception) {
         logException("handleBadCredentialsException", exception);
         return buildResponse(HttpStatus.UNAUTHORIZED, "Invalid username or password.", exception.getMessage());
     }
-
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponseDto> handleIllegalArgumentException(IllegalArgumentException exception) {
@@ -162,13 +150,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage(), exception.getMessage());
     }
 
-
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ErrorResponseDto> handleUnauthorizedException(UnauthorizedException exception) {
         logException("handleUnauthorizedException", exception);
         return buildResponse(HttpStatus.UNAUTHORIZED, "User not authenticated.", exception.getMessage());
     }
-
 
     @ExceptionHandler(MissingRecordException.class)
     public ResponseEntity<ErrorResponseDto> handleRecordNotFoundException(MissingRecordException exception) {
@@ -176,20 +162,17 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), exception.getMessage());
     }
 
-
     @ExceptionHandler(DuplicateRecordException.class)
     public ResponseEntity<ErrorResponseDto> handleDuplicateRecordException(DuplicateRecordException exception) {
         logException("handleDuplicateRecordException", exception);
         return buildResponse(HttpStatus.CONFLICT, exception.getMessage(), exception.getMessage());
     }
 
-
     @ExceptionHandler(InactiveEntityException.class)
     public ResponseEntity<ErrorResponseDto> handleInactiveEntityException(InactiveEntityException exception) {
         logException("handleInactiveEntityException", exception);
         return buildResponse(HttpStatus.CONFLICT, exception.getMessage(), exception.getMessage());
     }
-
 
     private void logException(String handlerName, Exception exception) {
         log.error("[EXH][GlobalExceptionHandler] handler={}, exceptionType={}, message={}",
@@ -210,7 +193,7 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ErrorResponseDto> buildResponse(HttpStatus status, String message,
-                                                             Object payload, ErrorCode errorCode) {
+            Object payload, ErrorCode errorCode) {
         ErrorResponseDto body = errorBody(status, message);
         body.setErrors(payload);
         body.setErrorCode(errorCode);

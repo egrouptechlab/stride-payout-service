@@ -48,7 +48,7 @@ public class ChargeTypeConfigController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<ResponseDto> update(@PathVariable Long id,
-                                               @Valid @RequestBody ChargeTypeUpdateRequest request) {
+            @Valid @RequestBody ChargeTypeUpdateRequest request) {
         ResponseDto response = ResponseUtils.ok(chargeTypeConfigService.update(id, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

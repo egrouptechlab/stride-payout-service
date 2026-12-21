@@ -51,8 +51,7 @@ public interface PayoutChargeReportRepository extends Repository<PayoutCharge, L
                 c.amount, c.payeeRef, c.ledgerAccountCode, p.currency, c.createdAt)
             """ + FROM_WHERE + """
             ORDER BY c.createdAt DESC, c.id DESC
-            """,
-            countQuery = "SELECT COUNT(c) " + FROM_WHERE)
+            """, countQuery = "SELECT COUNT(c) " + FROM_WHERE)
     Page<PayoutChargeReportRowDto> findAllWithFilters(
             @Param("filters") PayoutChargeReportFilterDto filters,
             @Param("createdFrom") LocalDateTime createdFrom,

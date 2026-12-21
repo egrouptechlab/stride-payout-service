@@ -43,7 +43,7 @@ public class FinanceTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
-                                    @NonNull FilterChain filterChain) throws IOException, ServletException {
+            @NonNull FilterChain filterChain) throws IOException, ServletException {
         String provided = request.getHeader(TOKEN_HEADER);
         if (!isValid(provided)) {
             log.warn("[AUTH][Finance] Request refused with 401: missing or wrong {}. method={}, uri={}, tokenPresent={}, tokenConfigured={}",

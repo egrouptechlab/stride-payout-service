@@ -45,8 +45,7 @@ public class RabbitListenerConfig {
             MessageConversionException.class, false,
             InvalidFormatException.class, false,
             MismatchedInputException.class, false,
-            IllegalArgumentException.class, false
-    );
+            IllegalArgumentException.class, false);
 
     @Bean
     public MessageConverter jsonMessageConverter() {

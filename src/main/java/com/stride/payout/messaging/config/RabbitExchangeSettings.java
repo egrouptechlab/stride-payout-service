@@ -11,8 +11,11 @@ import lombok.Setter;
  * Exchange name and logical queue definitions loaded from app.rabbitmq. Queue keys are used by
  * listeners and publishers to find configured routes without embedding environment names.
  */
-@Getter @Setter
+@Getter
+@Setter
 public class RabbitExchangeSettings {
-    @NotBlank private String name;
-    @NotEmpty private Map<String, RabbitQueueSettings> queues = new HashMap<>();
+    @NotBlank
+    private String name;
+    @NotEmpty
+    private Map<String, RabbitQueueSettings> queues = new HashMap<>();
 }

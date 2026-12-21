@@ -5,5 +5,6 @@ package com.stride.payout.enums;
  * uses the already resolved charge identified by base_charge_type_id.
  */
 public enum CalculationBase {
-    AMOUNT, CHARGE
+    AMOUNT,
+    CHARGE
 }

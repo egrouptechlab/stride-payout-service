@@ -38,7 +38,8 @@ public class PayoutRequestedEvent {
     /** {@code false} is Finance asking for no provider tariff line. */
     private boolean applyProviderCharges = true;
 
-    @Override public String toString() {
+    @Override
+    public String toString() {
         return "PayoutRequestedEvent[merchantId=" + merchantId + ", originReference=" + originReference
                 + ", recipient=redacted]";
     }

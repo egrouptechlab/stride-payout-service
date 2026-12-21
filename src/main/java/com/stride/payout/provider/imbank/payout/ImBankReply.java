@@ -12,5 +12,6 @@ class ImBankReply {
     private final String responseMessage;
     private final String targetTransactionId;
 
-    @Override public String toString() { return "ImBankReply[status=" + status + ", redacted]"; }
+    @Override
+    public String toString() { return "ImBankReply[status=" + status + ", redacted]"; }
 }

@@ -41,8 +41,7 @@ class PayoutRetryServiceTest {
     private final BankRepository banks = mock(BankRepository.class);
     private final PayoutRequestService requests = mock(PayoutRequestService.class);
 
-    private final PayoutRetryService service =
-            new PayoutRetryService(payouts, merchants, services, accounts, banks, requests);
+    private final PayoutRetryService service = new PayoutRetryService(payouts, merchants, services, accounts, banks, requests);
 
     private Payout failedNotSentPayout() {
         Payout payout = new Payout();

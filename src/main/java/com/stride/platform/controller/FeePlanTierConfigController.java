@@ -37,14 +37,14 @@ public class FeePlanTierConfigController {
 
     @PostMapping
     public ResponseEntity<ResponseDto> create(@PathVariable Long feePlanId,
-                                               @Valid @RequestBody FeePlanTierRequest request) {
+            @Valid @RequestBody FeePlanTierRequest request) {
         ResponseDto response = ResponseUtils.ok(feePlanTierConfigService.create(feePlanId, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }
 
     @PatchMapping("/{tierId}")
     public ResponseEntity<ResponseDto> update(@PathVariable Long feePlanId, @PathVariable Long tierId,
-                                               @Valid @RequestBody FeePlanTierRequest request) {
+            @Valid @RequestBody FeePlanTierRequest request) {
         ResponseDto response = ResponseUtils.ok(feePlanTierConfigService.update(tierId, request));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

@@ -40,7 +40,7 @@ public class CurrencyConfigController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<ResponseDto> updateStatus(@PathVariable Short id,
-                                                      @Valid @RequestBody CurrencyStatusUpdateRequest request) {
+            @Valid @RequestBody CurrencyStatusUpdateRequest request) {
         ResponseDto response = ResponseUtils.ok(currencyConfigService.setDeleted(id, request.getDeleted()));
         return new ResponseEntity<>(response, response.getHttpStatus());
     }

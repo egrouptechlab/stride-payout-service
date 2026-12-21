@@ -16,8 +16,7 @@ class DarajaB2cCallbackProcessorTest {
     private final PayoutCallbackService callbacks = mock(PayoutCallbackService.class);
     private final ProviderInboundMessageRecorder recorder = mock(ProviderInboundMessageRecorder.class);
 
-    private final DarajaB2cCallbackProcessor processor =
-            new DarajaB2cCallbackProcessor(adapter, callbacks, recorder);
+    private final DarajaB2cCallbackProcessor processor = new DarajaB2cCallbackProcessor(adapter, callbacks, recorder);
 
     private final ProviderCallbackResult result = ProviderCallbackResult.builder()
             .providerCorrelationId("C1").outcome(ProviderCallbackOutcome.SUCCESS).build();

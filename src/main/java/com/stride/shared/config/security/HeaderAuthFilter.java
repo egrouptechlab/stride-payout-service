@@ -56,8 +56,7 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
     static final String MISSING_GRANTS_MESSAGE = "Missing X-User-Grants header.";
     static final String MISSING_SIGNED_GRANTS_MESSAGE = "Missing X-User-Grants-Signed header.";
     static final String INVALID_GRANTS_MESSAGE = "X-User-Grants is empty or not valid JSON.";
-    static final String SIGNED_GRANTS_REQUIRED_MESSAGE =
-            "X-User-Grants-Signed is required; X-User-Grants is not accepted.";
+    static final String SIGNED_GRANTS_REQUIRED_MESSAGE = "X-User-Grants-Signed is required; X-User-Grants is not accepted.";
     static final String UNVERIFIED_SIGNED_GRANTS_MESSAGE = "X-User-Grants-Signed could not be verified.";
 
     private static final String USER_ID_HEADER = "X-User-Id";
@@ -107,7 +106,7 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
-                                    @NonNull FilterChain filterChain) throws IOException, ServletException {
+            @NonNull FilterChain filterChain) throws IOException, ServletException {
 
         ClaimsResolution resolution = extractClaims(request);
 
