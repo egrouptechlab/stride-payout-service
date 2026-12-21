@@ -54,6 +54,12 @@ The converted SQL Server schema is loaded separately. Its snapshot predates the 
 Bank/PesaLink providers, balance and status inquiries, batch approval, and merchant webhook sending remain future work.
 
 
+## Formatting
+
+Run `git config core.hooksPath .githooks` once per clone. The pre-commit hook then formats Java with
+Spotless and re-stages the committed files; partially staged files are left as staged, with a warning.
+CI fails on unformatted code; `./gradlew spotlessApply` fixes it.
+
 ## Asynchronous API payouts
 
 **Apply `database/payout_async_mssql.sql` before deploying**: the service reads its columns.

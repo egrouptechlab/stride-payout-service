@@ -88,6 +88,9 @@ jobs:
           done
           exit $FAIL
 
+      - name: 'Check formatting'
+        run: ./gradlew --no-daemon spotlessCheck
+
       - name: 'Run tests'
         run: ./gradlew --no-daemon test
 

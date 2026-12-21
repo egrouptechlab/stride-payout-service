@@ -1,0 +1,20 @@
+#!/bin/sh
+# Formats Java with Spotless and re-stages the files being committed.
+# Enable once per clone: git config core.hooksPath .githooks
+set -e
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/*.java')
+[ -n "$staged" ] || exit 0
+
+# Files with further unstaged edits: re-staging them would commit those edits too.
+partial=$(git diff --name-only -- 'src/*.java')
+
+./gradlew --quiet --console=plain spotlessApply
+
+printf '%s\n' "$staged" | while IFS= read -r file; do
+    if printf '%s\n' "$partial" | grep -Fxq -- "$file"; then
+        echo "pre-commit: $file is partially staged, so its staged version was not formatted" >&2
+    else
+        git add -- "$file"
+    fi
+done

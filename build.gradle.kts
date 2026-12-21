@@ -2,6 +2,7 @@ plugins {
     java
     id("org.springframework.boot") version "3.5.6"
     id("io.spring.dependency-management") version "1.1.7"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 val mockitoAgent by configurations.creating
@@ -68,6 +69,18 @@ tasks.withType<Test> {
     useJUnitPlatform()
     // Start Mockito as a JVM agent so tests do not rely on runtime self-attach.
     jvmArgs("-javaagent:${mockitoAgent.singleFile.absolutePath}")
+}
+
+// Java formatting: spotlessApply rewrites the files, spotlessCheck only reports. Line length and indent
+// are set in config/eclipse-formatter.properties.
+spotless {
+    java {
+        target("src/*/java/**/*.java")
+        eclipse().configFile("config/eclipse-formatter.properties")
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 tasks.bootJar {
