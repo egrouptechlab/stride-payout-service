@@ -1440,6 +1440,106 @@
       "description": "No credentials are checked on these routes in the current code (permitAll). Do not expose them publicly without a check."
     },
     {
+      "name": "Daraja reversal callbacks",
+      "description": "Results of a TransactionReversal. Always acknowledged with 200, then applied in the background, so check the payout afterwards. No credentials are checked on this route.",
+      "item": [
+        {
+          "name": "Reversal result - success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('acknowledged', function () { pm.expect(pm.response.json().ResultCode).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultType\": 0,\n    \"ResultCode\": 0,\n    \"ResultDesc\": \"The service request is processed successfully.\",\n    \"OriginatorConversationID\": \"pm-orig\",\n    \"ConversationID\": \"{{reversalConversationId}}\",\n    \"TransactionID\": \"{{reversalReceipt}}\",\n    \"ResultParameters\": {\n      \"ResultParameter\": [\n        {\n          \"Key\": \"Amount\",\n          \"Value\": {{amount}}\n        }\n      ]\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/reversal/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "reversal",
+                "confirmation"
+              ]
+            },
+            "description": "Set reversalConversationId to the ConversationID the reversal request returned. A success must include Amount (the B2C callback uses TransactionAmount) and a TransactionID, or it is dropped."
+          }
+        },
+        {
+          "name": "Reversal result - failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('acknowledged', function () { pm.expect(pm.response.json().ResultCode).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Result\": {\n    \"ResultType\": 0,\n    \"ResultCode\": 2001,\n    \"ResultDesc\": \"The initiator information is invalid.\",\n    \"OriginatorConversationID\": \"pm-orig\",\n    \"ConversationID\": \"{{reversalConversationId}}\",\n    \"TransactionID\": \"{{reversalReceipt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/callbacks/safke/reversal/confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callbacks",
+                "safke",
+                "reversal",
+                "confirmation"
+              ]
+            },
+            "description": "The provider refused the reversal; the matching payout becomes FAILED."
+          }
+        }
+      ]
+    },
+    {
       "name": "I&M Bank (IM_KE)",
       "description": "Needs IMBANK_* configuration and database/imbank_seed_mssql.sql.",
       "item": [
@@ -3508,6 +3608,249 @@
           ]
         },
         {
+          "name": "Provider tariffs",
+          "description": "What a payment provider charges for each payout type. Run Fee plans first, then this folder in order. The demo tariff starts in 2099 so it never prices a real payout; the last request deactivates it, so the folder can be run again.",
+          "item": [
+            {
+              "name": "List provider tariffs",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                      "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/config/provider-tariffs",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "config",
+                    "provider-tariffs"
+                  ]
+                },
+                "description": "Every tariff, inactive ones included."
+              }
+            },
+            {
+              "name": "Create PROVIDER charge type",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('suffix', String(Date.now()).slice(-8));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('providerChargeTypeId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PM_PROV_{{suffix}}\",\n  \"name\": \"Postman provider fee {{suffix}}\",\n  \"category\": \"PROVIDER\",\n  \"ledgerAccountCode\": \"4000\",\n  \"calculationBase\": \"AMOUNT\",\n  \"baseChargeTypeId\": null,\n  \"mandatory\": false,\n  \"defaultFeePlanId\": null,\n  \"defaultPaidBy\": \"MERCHANT\",\n  \"sortOrder\": 50\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/config/charge-types",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "config",
+                    "charge-types"
+                  ]
+                },
+                "description": "A tariff only accepts a charge type of category PROVIDER. Stores providerChargeTypeId."
+              }
+            },
+            {
+              "name": "Create provider tariff",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200/201', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                      "if (pm.response.code < 300) { const j = pm.response.json();",
+                      "  { const v = j.payload.id; if (v !== undefined && v !== null) pm.collectionVariables.set('tariffId', String(v)); }",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"paymentProviderId\": {{paymentProviderId}},\n  \"payoutType\": \"PAYOUT\",\n  \"chargeTypeId\": {{providerChargeTypeId}},\n  \"feePlanId\": {{feePlanId}},\n  \"effectiveFrom\": \"2099-01-01T00:00:00\",\n  \"effectiveTo\": \"2099-02-01T00:00:00\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/config/provider-tariffs",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "config",
+                    "provider-tariffs"
+                  ]
+                },
+                "description": "payoutType is PAYOUT, REFUND, REVERSAL or PLATFORM_PAYMENT. Leave effectiveTo null for an open-ended tariff. Refused if an ACTIVE tariff for the same provider and payout type overlaps the period."
+              }
+            },
+            {
+              "name": "Update provider tariff",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"chargeTypeId\": {{providerChargeTypeId}},\n  \"feePlanId\": {{feePlanId}},\n  \"effectiveFrom\": \"2099-01-01T00:00:00\",\n  \"effectiveTo\": \"2099-03-01T00:00:00\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/config/provider-tariffs/{{tariffId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "config",
+                    "provider-tariffs",
+                    "{{tariffId}}"
+                  ]
+                },
+                "description": "The provider and payout type are fixed at creation, so they are not sent."
+              }
+            },
+            {
+              "name": "Deactivate provider tariff",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                      "pm.test('tariff is INACTIVE', function () { pm.expect(pm.response.json().payload.status).to.eql('INACTIVE'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Dashboard-Api-Key",
+                    "value": "{{dashboardApiKey}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/config/provider-tariffs/{{tariffId}}/deactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "config",
+                    "provider-tariffs",
+                    "{{tariffId}}",
+                    "deactivate"
+                  ]
+                },
+                "description": "Keeps the row for history with status INACTIVE."
+              }
+            }
+          ]
+        },
+        {
           "name": "Merchant service charges",
           "item": [
             {
@@ -4119,6 +4462,469 @@
       "description": "Create/update/delete requests change local data. Run Fee plans before Fee plan tiers, and Charge types before Merchant service charges."
     },
     {
+      "name": "Ops payout reports (X-Dashboard-Api-Key)",
+      "description": "Read-only reports across every merchant. The single-payout requests use opsPayoutId, which \"List payouts (all merchants)\" fills with the first row.",
+      "item": [
+        {
+          "name": "Payouts dashboard",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The last 30 days, both ends included.",
+                  "const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('fromDay', day(29));",
+                  "pm.collectionVariables.set('toDay', day(0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/dashboard?fromDay={{fromDay}}&toDay={{toDay}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "fromDay",
+                  "value": "{{fromDay}}"
+                },
+                {
+                  "key": "toDay",
+                  "value": "{{toDay}}"
+                }
+              ]
+            },
+            "description": "fromDay and toDay are required East Africa days, both included, at most 366 days. Optional filters: merchantId, destinationType, payoutType."
+          }
+        },
+        {
+          "name": "List payouts (all merchants)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is a page with totals', function () { pm.expect(pm.response.json().payload).to.include.all.keys('content', 'totals'); });",
+                  "{ const rows = (pm.response.json().payload || {}).content || []; if (rows.length) pm.collectionVariables.set('opsPayoutId', rows[0].payoutId); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Newest payouts across merchants, with totals per currency over every matching row. Stores opsPayoutId."
+          }
+        },
+        {
+          "name": "List payouts - filtered",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is a page with totals', function () { pm.expect(pm.response.json().payload).to.include.all.keys('content', 'totals'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts?status=SUCCESS&payoutType=PAYOUT&merchantId={{merchantId}}&submittedFrom=2026-01-01&submittedTo=2026-12-31&minAmount=1&page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "SUCCESS"
+                },
+                {
+                  "key": "payoutType",
+                  "value": "PAYOUT"
+                },
+                {
+                  "key": "merchantId",
+                  "value": "{{merchantId}}"
+                },
+                {
+                  "key": "submittedFrom",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "submittedTo",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "minAmount",
+                  "value": "1"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Other filters: destinationType, merchantServiceId, payoutAccountIdentifier, providerCode, merchantTransactionReference, completedFrom, completedTo, maxAmount."
+          }
+        },
+        {
+          "name": "Get payout (any merchant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/{{opsPayoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "{{opsPayoutId}}"
+              ]
+            },
+            "description": "One payout with its merchant, service, source account and provider names."
+          }
+        },
+        {
+          "name": "Get payout attempts (any merchant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/{{opsPayoutId}}/attempts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "{{opsPayoutId}}",
+                "attempts"
+              ]
+            },
+            "description": "Provider submission attempts for the payout."
+          }
+        },
+        {
+          "name": "Get payout charges (any merchant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/{{opsPayoutId}}/charges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "{{opsPayoutId}}",
+                "charges"
+              ]
+            },
+            "description": "Charges priced on the payout."
+          }
+        },
+        {
+          "name": "Get payout callbacks (any merchant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/{{opsPayoutId}}/callbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "{{opsPayoutId}}",
+                "callbacks"
+              ]
+            },
+            "description": "Provider callbacks received for the payout."
+          }
+        },
+        {
+          "name": "List payout charges (all merchants)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is a page with totals', function () { pm.expect(pm.response.json().payload).to.include.all.keys('content', 'totals'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/charges?payoutStatus=SUCCESS&page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "charges"
+              ],
+              "query": [
+                {
+                  "key": "payoutStatus",
+                  "value": "SUCCESS"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Charge report with totals per currency. Other filters: merchantId, merchantServiceId, chargeTypeId, paidBy (CUSTOMER or MERCHANT), payoutPublicId, createdFrom, createdTo."
+          }
+        },
+        {
+          "name": "List a merchant's payout accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/accounts?merchantId={{merchantId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "accounts"
+              ],
+              "query": [
+                {
+                  "key": "merchantId",
+                  "value": "{{merchantId}}"
+                }
+              ]
+            },
+            "description": "merchantId is required and is Payout's own merchant id, not the organisation id."
+          }
+        },
+        {
+          "name": "List system payout accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('payload is an array', function () { pm.expect(pm.response.json().payload).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/accounts/system",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "accounts",
+                "system"
+              ]
+            },
+            "description": "The system merchant's accounts: where a platform payment can be paid from."
+          }
+        }
+      ]
+    },
+    {
       "name": "Ops reconciliation (X-Dashboard-Api-Key)",
       "item": [
         {
@@ -4228,6 +5034,44 @@
               ]
             },
             "description": "size > 100 must be rejected with 400, not silently load every UNKNOWN payout."
+          }
+        },
+        {
+          "name": "Prepare a retry proposal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
+                  "pm.test('proposal only', function () { pm.expect(pm.response.json().payload.status).to.eql('PROPOSAL_ONLY'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Dashboard-Api-Key",
+                "value": "{{dashboardApiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ops/payouts/{{failedPayoutId}}/retry-proposal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ops",
+                "payouts",
+                "{{failedPayoutId}}",
+                "retry-proposal"
+              ]
+            },
+            "description": "Set failedPayoutId to a payout that is FAILED with resultCode NOT_SENT; any other payout is 409. It only prices a proposal: nothing is created or sent, and running it again returns the same reference."
           }
         }
       ]
@@ -4385,6 +5229,42 @@
       "value": "",
       "type": "string",
       "description": "Set by the run."
+    },
+    {
+      "key": "reversalConversationId",
+      "value": "AG_LOCAL_REVERSAL_0001"
+    },
+    {
+      "key": "reversalReceipt",
+      "value": "LOCALREV01"
+    },
+    {
+      "key": "paymentProviderId",
+      "value": "1"
+    },
+    {
+      "key": "providerChargeTypeId",
+      "value": ""
+    },
+    {
+      "key": "tariffId",
+      "value": ""
+    },
+    {
+      "key": "fromDay",
+      "value": ""
+    },
+    {
+      "key": "toDay",
+      "value": ""
+    },
+    {
+      "key": "opsPayoutId",
+      "value": ""
+    },
+    {
+      "key": "failedPayoutId",
+      "value": ""
     }
   ]
 }
