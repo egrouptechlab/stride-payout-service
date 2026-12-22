@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
+import com.stride.payout.enums.ActiveStatus;
+import com.stride.payout.enums.PayoutAccountStatus;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
@@ -457,11 +459,11 @@ class PayoutRequestServiceTest {
         private MerchantPayoutAccount activeAssignment(Long accountId) {
             MerchantPayoutAccount assignment = assignment(accountId);
             assignment.setMerchantId(9L);
-            assignment.setStatus("ACTIVE");
+            assignment.setStatus(ActiveStatus.ACTIVE);
             return assignment;
         }
 
-        private PayoutAccount typedAccount(Long id, String type, String status) {
+        private PayoutAccount typedAccount(Long id, String type, PayoutAccountStatus status) {
             PayoutAccount account = account(id, "60011" + id);
             account.setAccountType(type);
             account.setStatus(status);
@@ -479,7 +481,7 @@ class PayoutRequestServiceTest {
         void aSystemRefundWithNoIdentifierUsesTheSystemMerchantsOneB2cAccount() {
             systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
             when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
-                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+                    typedAccount(1L, "B2C_SHORTCODE", PayoutAccountStatus.ACTIVE), typedAccount(2L, "BANK_ACCOUNT", PayoutAccountStatus.ACTIVE)));
             when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
                     .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
                     .resolvedCharges(List.of()).build());
@@ -493,7 +495,7 @@ class PayoutRequestServiceTest {
         void noneOrSeveralB2cAccountsIs409() {
             systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
             when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
-                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+                    typedAccount(1L, "B2C_SHORTCODE", PayoutAccountStatus.ACTIVE), typedAccount(2L, "B2C_SHORTCODE", PayoutAccountStatus.ACTIVE)));
 
             assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
                     .isInstanceOf(ResponseStatusException.class)
@@ -501,7 +503,7 @@ class PayoutRequestServiceTest {
                     .extracting("statusCode").isEqualTo(HttpStatus.CONFLICT);
 
             when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
-                    typedAccount(1L, "B2C_SHORTCODE", "INACTIVE"), typedAccount(2L, "BANK_ACCOUNT", "ACTIVE")));
+                    typedAccount(1L, "B2C_SHORTCODE", PayoutAccountStatus.INACTIVE), typedAccount(2L, "BANK_ACCOUNT", PayoutAccountStatus.ACTIVE)));
 
             assertThatThrownBy(() -> service.create(null, refundWithNoIdentifier()))
                     .isInstanceOf(ResponseStatusException.class)
@@ -525,7 +527,7 @@ class PayoutRequestServiceTest {
         @Test
         void anInactiveAssignmentToAnActiveB2cAccountIsNotPicked() {
             MerchantPayoutAccount inactive = activeAssignment(1L);
-            inactive.setStatus("INACTIVE");
+            inactive.setStatus(ActiveStatus.INACTIVE);
             systemMerchantWith(inactive);
             when(accounts.findAllById(List.of())).thenReturn(List.of());
 
@@ -540,7 +542,7 @@ class PayoutRequestServiceTest {
         void aReplayOfASavedSystemRefundKeepsTheStoredAccountEvenIfAssignmentsNowGive409() {
             systemMerchantWith(activeAssignment(1L), activeAssignment(2L));
             when(accounts.findAllById(List.of(1L, 2L))).thenReturn(List.of(
-                    typedAccount(1L, "B2C_SHORTCODE", "ACTIVE"), typedAccount(2L, "B2C_SHORTCODE", "ACTIVE")));
+                    typedAccount(1L, "B2C_SHORTCODE", PayoutAccountStatus.ACTIVE), typedAccount(2L, "B2C_SHORTCODE", PayoutAccountStatus.ACTIVE)));
             Payout stored = new Payout();
             stored.setPublicId(UUID.randomUUID());
             stored.setStatus(PayoutStatus.SUBMITTED);

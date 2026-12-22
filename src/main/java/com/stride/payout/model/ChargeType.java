@@ -1,10 +1,10 @@
 package com.stride.payout.model;
 
-import com.stride.shared.model.BaseEntity;
-
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PaidBy;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,7 +24,7 @@ import lombok.Setter;
 @Entity
 @Table(name = "charge_type")
 @NoArgsConstructor
-public class ChargeType extends BaseEntity {
+public class ChargeType extends StatusEntity<ActiveStatus> {
 
     @Column(nullable = false, unique = true)
     private String code;
@@ -58,7 +58,4 @@ public class ChargeType extends BaseEntity {
 
     @Column(name = "sort_order", nullable = false)
     private Short sortOrder;
-
-    @Column(nullable = false)
-    private String status;
 }

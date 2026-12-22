@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.model.MerchantWebhookEndpoint;
 import com.stride.payout.repository.MerchantWebhookEndpointRepository;
 import com.stride.platform.dto.MerchantWebhookEndpointCreateRequest;
@@ -42,7 +43,7 @@ class MerchantWebhookEndpointConfigServiceTest {
         endpoint.setEventGroup("PAYOUT");
         endpoint.setUrl("https://merchant.test/old");
         endpoint.setSigningSecretRef("secret-v1");
-        endpoint.setStatus("ACTIVE");
+        endpoint.setStatus(ActiveStatus.ACTIVE);
         return endpoint;
     }
 
@@ -65,7 +66,8 @@ class MerchantWebhookEndpointConfigServiceTest {
             assertThat(saved.getValue().getMerchantId()).isEqualTo(5L);
             assertThat(saved.getValue().getEventGroup()).isEqualTo("PAYOUT");
             assertThat(saved.getValue().getUrl()).isEqualTo("https://merchant.test/hook");
-            assertThat(saved.getValue().getStatus()).isEqualTo("ACTIVE");
+            assertThat(saved.getValue().getStatus()).isEqualTo(ActiveStatus.ACTIVE);
+            assertThat(saved.getValue().getStatusDescription()).isEqualTo(ActiveStatus.ACTIVE.description());
         }
 
         @Test
@@ -86,7 +88,7 @@ class MerchantWebhookEndpointConfigServiceTest {
             when(repository.findById(11L)).thenReturn(Optional.of(existingEndpoint()));
 
             service.update(11L, MerchantWebhookEndpointUpdateRequest.builder().url("https://merchant.test/new")
-                    .signingSecretRef("secret-v2").status("INACTIVE").build());
+                    .signingSecretRef("secret-v2").status(ActiveStatus.INACTIVE).build());
 
             ArgumentCaptor<MerchantWebhookEndpoint> saved = ArgumentCaptor.forClass(MerchantWebhookEndpoint.class);
             verify(repository).save(saved.capture());
@@ -94,7 +96,8 @@ class MerchantWebhookEndpointConfigServiceTest {
             assertThat(saved.getValue().getEventGroup()).isEqualTo("PAYOUT");
             assertThat(saved.getValue().getUrl()).isEqualTo("https://merchant.test/new");
             assertThat(saved.getValue().getSigningSecretRef()).isEqualTo("secret-v2");
-            assertThat(saved.getValue().getStatus()).isEqualTo("INACTIVE");
+            assertThat(saved.getValue().getStatus()).isEqualTo(ActiveStatus.INACTIVE);
+            assertThat(saved.getValue().getStatusDescription()).isEqualTo(ActiveStatus.INACTIVE.description());
         }
 
         @Test

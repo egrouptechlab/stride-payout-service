@@ -1,5 +1,6 @@
 package com.stride.payout.repository;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.model.ChargeType;
 import java.util.List;
 
@@ -16,5 +17,5 @@ public interface ChargeTypeRepository extends JpaRepository<ChargeType, Long> {
 
     Optional<ChargeType> findByCode(String code);
 
-    List<ChargeType> findByStatus(String status);
+    List<ChargeType> findByStatus(ActiveStatus status);
 }

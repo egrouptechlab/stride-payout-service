@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.FeeType;
@@ -27,7 +28,7 @@ class ChargeCalculatorTest {
         type.setDefaultFeePlanId(feePlanId);
         type.setDefaultPaidBy(paidBy);
         type.setSortOrder((short) id);
-        type.setStatus("ACTIVE");
+        type.setStatus(ActiveStatus.ACTIVE);
         return type;
     }
 

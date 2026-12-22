@@ -2,6 +2,10 @@ package com.stride.payout.service;
 
 import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 
+import com.stride.payout.enums.ActiveStatus;
+import com.stride.payout.enums.MerchantServiceStatus;
+import com.stride.payout.enums.PaymentProviderStatus;
+import com.stride.payout.enums.PayoutAccountStatus;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantPayoutAccount;
@@ -82,10 +86,10 @@ public class PayoutEligibilityResolver {
     }
 
     private boolean areRouteSourcesActive(PayoutContext context) {
-        return ACTIVE_STATUS.equals(context.getService().getStatus())
-                && ACTIVE_STATUS.equals(context.getAssignment().getStatus())
-                && ACTIVE_STATUS.equals(context.getAccount().getStatus())
-                && ACTIVE_STATUS.equals(context.getProvider().getStatus());
+        return context.getService().getStatus() == MerchantServiceStatus.ACTIVE
+                && context.getAssignment().getStatus() == ActiveStatus.ACTIVE
+                && context.getAccount().getStatus() == PayoutAccountStatus.ACTIVE
+                && context.getProvider().getStatus() == PaymentProviderStatus.ACTIVE;
     }
 
     private void requireAmountAndCurrency(PayoutRequestedEvent event, PayoutContext context) {

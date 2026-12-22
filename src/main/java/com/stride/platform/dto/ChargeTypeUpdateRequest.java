@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PaidBy;
@@ -34,6 +35,6 @@ public final class ChargeTypeUpdateRequest implements ChargeTypeSettings {
     private PaidBy defaultPaidBy;
     @NotNull
     private Short sortOrder;
-    @NotBlank
-    private String status;
+    @NotNull
+    private ActiveStatus status;
 }

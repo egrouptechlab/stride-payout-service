@@ -1,7 +1,6 @@
 package com.stride.platform.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.platform.mapper.ChargeTypeMapper;
 import com.stride.platform.dto.ChargeTypeCreateRequest;
 import com.stride.platform.dto.ChargeTypeDto;
@@ -61,7 +60,8 @@ public class ChargeTypeConfigService {
 
         ChargeType chargeType = new ChargeType();
         chargeType.setCode(request.getCode());
-        chargeType.setStatus(ACTIVE_STATUS);
+        chargeType.setStatus(ActiveStatus.ACTIVE);
+        chargeType.setStatusDescription(chargeType.getStatus().description());
         applyRequest(chargeType, request);
 
         return chargeTypeMapper.toDto(chargeTypeRepository.save(chargeType));
@@ -81,6 +81,7 @@ public class ChargeTypeConfigService {
 
         ChargeType chargeType = findOrThrow(id);
         chargeType.setStatus(request.getStatus());
+        chargeType.setStatusDescription(chargeType.getStatus().description());
         applyRequest(chargeType, request);
 
         return chargeTypeMapper.toDto(chargeTypeRepository.save(chargeType));

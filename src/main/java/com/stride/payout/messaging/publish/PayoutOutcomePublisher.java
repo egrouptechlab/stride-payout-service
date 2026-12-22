@@ -1,10 +1,9 @@
 package com.stride.payout.messaging.publish;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stride.payout.config.PayoutNotificationConfig;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.MerchantWebhookStatus;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Merchant;
@@ -96,7 +95,7 @@ public class PayoutOutcomePublisher {
     private void writeMerchantWebhook(Payout payout, String key) {
         MerchantWebhookEndpoint endpoint = endpoints
                 .findByMerchantIdAndEventGroup(payout.getMerchantId(), MERCHANT_WEBHOOK_EVENT_GROUP)
-                .filter(e -> ACTIVE_STATUS.equals(e.getStatus()))
+                .filter(e -> e.getStatus() == ActiveStatus.ACTIVE)
                 .orElse(null);
         if (endpoint == null) {
             log.info("[Payout][WebhookSkipped] no active PAYOUTS endpoint, webhook not queued: payoutId={}, merchantId={}",

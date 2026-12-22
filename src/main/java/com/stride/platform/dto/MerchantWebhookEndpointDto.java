@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.ActiveStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,5 +20,5 @@ public final class MerchantWebhookEndpointDto {
     private String eventGroup;
     private String url;
     private String signingSecretRef;
-    private String status;
+    private ActiveStatus status;
 }

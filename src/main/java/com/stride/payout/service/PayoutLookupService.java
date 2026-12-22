@@ -179,7 +179,7 @@ public class PayoutLookupService {
         PaymentProvider provider = providersById.get(account.getPaymentProviderId());
         return new MerchantPayoutAccountResponse(account.getId(), account.getAccountType(), account.getIdentifier(),
                 account.getName(), currency.getCurrencyCode(), provider.getCode(), provider.getName(),
-                account.getStatus(), assignment.getStatus());
+                account.getStatus().name(), assignment.getStatus().name());
     }
 
     /**

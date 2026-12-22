@@ -1,7 +1,6 @@
 package com.stride.platform.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.platform.mapper.MerchantWebhookEndpointMapper;
 import com.stride.platform.dto.MerchantWebhookEndpointCreateRequest;
 import com.stride.platform.dto.MerchantWebhookEndpointDto;
@@ -54,7 +53,8 @@ public class MerchantWebhookEndpointConfigService {
         endpoint.setEventGroup(request.getEventGroup());
         endpoint.setUrl(request.getUrl());
         endpoint.setSigningSecretRef(request.getSigningSecretRef());
-        endpoint.setStatus(ACTIVE_STATUS);
+        endpoint.setStatus(ActiveStatus.ACTIVE);
+        endpoint.setStatusDescription(endpoint.getStatus().description());
 
         return merchantWebhookEndpointMapper.toDto(merchantWebhookEndpointRepository.save(endpoint));
     }
@@ -72,6 +72,7 @@ public class MerchantWebhookEndpointConfigService {
         endpoint.setUrl(request.getUrl());
         endpoint.setSigningSecretRef(request.getSigningSecretRef());
         endpoint.setStatus(request.getStatus());
+        endpoint.setStatusDescription(endpoint.getStatus().description());
 
         return merchantWebhookEndpointMapper.toDto(merchantWebhookEndpointRepository.save(endpoint));
     }

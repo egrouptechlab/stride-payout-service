@@ -1,6 +1,7 @@
 package com.stride.payout.model;
 
-import com.stride.shared.model.BaseEntity;
+import com.stride.payout.enums.PaymentProviderStatus;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -17,7 +18,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @Table(name = "payment_provider")
-public class PaymentProvider extends BaseEntity {
+public class PaymentProvider extends StatusEntity<PaymentProviderStatus> {
     @Column(nullable = false)
     private String code;
     @Column(nullable = false)
@@ -26,6 +27,4 @@ public class PaymentProvider extends BaseEntity {
     private String providerType;
     @Column(name = "country_id", nullable = false)
     private Short countryId;
-    @Column(nullable = false)
-    private String status;
 }

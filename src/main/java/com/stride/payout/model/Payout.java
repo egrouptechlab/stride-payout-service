@@ -2,7 +2,7 @@ package com.stride.payout.model;
 
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.enums.PayoutType;
-import com.stride.shared.model.BaseEntity;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -27,7 +27,7 @@ import org.hibernate.type.SqlTypes;
 @Setter
 @NoArgsConstructor
 @Table(name = "payout_request")
-public class Payout extends BaseEntity {
+public class Payout extends StatusEntity<PayoutStatus> {
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "public_id", nullable = false, columnDefinition = "binary(16)")
     private UUID publicId;
@@ -81,11 +81,6 @@ public class Payout extends BaseEntity {
     private LocalDateTime submittedAt;
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private PayoutStatus status;
-    @Column(name = "status_description")
-    private String statusDescription;
     @Enumerated(EnumType.STRING)
     @Column(name = "payout_type", nullable = false)
     private PayoutType payoutType = PayoutType.PAYOUT;

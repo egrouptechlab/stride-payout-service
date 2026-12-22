@@ -1,6 +1,5 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -8,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ResolvedCharge;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.FeeType;
@@ -59,7 +59,7 @@ class ProviderTariffResolverTest {
         type.setMandatory(false);
         type.setDefaultPaidBy(PaidBy.MERCHANT);
         type.setSortOrder((short) 90);
-        type.setStatus(ACTIVE_STATUS);
+        type.setStatus(ActiveStatus.ACTIVE);
         return type;
     }
 

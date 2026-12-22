@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.PaidBy;
@@ -28,5 +29,5 @@ public final class ChargeTypeDto {
     private Long defaultFeePlanId;
     private PaidBy defaultPaidBy;
     private Short sortOrder;
-    private String status;
+    private ActiveStatus status;
 }

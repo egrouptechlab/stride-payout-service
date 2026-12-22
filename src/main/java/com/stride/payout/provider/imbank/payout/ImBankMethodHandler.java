@@ -1,7 +1,6 @@
 package com.stride.payout.provider.imbank.payout;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
+import com.stride.payout.enums.BankStatus;
 import com.stride.payout.model.Bank;
 import com.stride.payout.provider.imbank.config.ImBankConfig;
 import com.stride.payout.provider.spi.PayoutDestination;
@@ -149,7 +148,7 @@ public class ImBankMethodHandler implements PayoutMethodHandler {
     }
 
     private Bank findBank(String code) {
-        return banks.findFirstByBankCodeAndStatusOrderByIdAsc(code, ACTIVE_STATUS)
+        return banks.findFirstByBankCodeAndStatusOrderByIdAsc(code, BankStatus.ACTIVE)
                 .orElseThrow(() -> new IllegalArgumentException("unknown or inactive bankCode"));
     }
 }

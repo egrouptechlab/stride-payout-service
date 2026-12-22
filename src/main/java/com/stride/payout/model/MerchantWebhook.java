@@ -1,7 +1,7 @@
 package com.stride.payout.model;
 
 import com.stride.payout.enums.MerchantWebhookStatus;
-import com.stride.shared.model.BaseEntity;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -17,7 +17,7 @@ import org.hibernate.type.SqlTypes;
 @Setter
 @Entity
 @Table(name = "merchant_webhook")
-public class MerchantWebhook extends BaseEntity {
+public class MerchantWebhook extends StatusEntity<MerchantWebhookStatus> {
     @Column(name = "endpoint_id", nullable = false)
     private Long endpointId;
     @Column(name = "event_type", nullable = false)
@@ -33,9 +33,4 @@ public class MerchantWebhook extends BaseEntity {
     private String payload;
     @Column(name = "next_attempt_at")
     private LocalDateTime nextAttemptAt;
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private MerchantWebhookStatus status;
-    @Column(name = "status_description")
-    private String statusDescription;
 }

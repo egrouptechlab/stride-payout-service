@@ -1,6 +1,5 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
@@ -8,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.ResolvedCharge;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.CalculationBase;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.enums.FeeType;
@@ -44,7 +44,7 @@ class PayoutChargeResolverTest {
         type.setDefaultFeePlanId(feePlanId);
         type.setDefaultPaidBy(PaidBy.MERCHANT);
         type.setSortOrder((short) id);
-        type.setStatus(ACTIVE_STATUS);
+        type.setStatus(ActiveStatus.ACTIVE);
         return type;
     }
 
@@ -65,7 +65,7 @@ class PayoutChargeResolverTest {
     void resolveWithNoExclusionAppliesEveryMandatoryChargeType() {
         ChargeType margin = chargeType(1L, ChargeCategory.REVENUE, 10L);
         ChargeType providerCost = chargeType(2L, ChargeCategory.PASS_THROUGH, 20L);
-        when(chargeTypes.findByStatus(ACTIVE_STATUS)).thenReturn(List.of(margin, providerCost));
+        when(chargeTypes.findByStatus(ActiveStatus.ACTIVE)).thenReturn(List.of(margin, providerCost));
         when(serviceCharges.findCurrentlyEffective(5L, clock.instant().atZone(clock.getZone()).toLocalDateTime()))
                 .thenReturn(List.of());
         when(tiers.findByFeePlanIdIn(anyList())).thenReturn(
@@ -80,7 +80,7 @@ class PayoutChargeResolverTest {
     void resolveExcludingRevenueSkipsThePlatformMarginChargeType() {
         ChargeType margin = chargeType(1L, ChargeCategory.REVENUE, 10L);
         ChargeType providerCost = chargeType(2L, ChargeCategory.PASS_THROUGH, 20L);
-        when(chargeTypes.findByStatus(ACTIVE_STATUS)).thenReturn(List.of(margin, providerCost));
+        when(chargeTypes.findByStatus(ActiveStatus.ACTIVE)).thenReturn(List.of(margin, providerCost));
         when(serviceCharges.findCurrentlyEffective(5L, clock.instant().atZone(clock.getZone()).toLocalDateTime()))
                 .thenReturn(List.of());
         when(tiers.findByFeePlanIdIn(anyList())).thenReturn(List.of(flatTier(20L, new BigDecimal("8.00"))));
@@ -94,7 +94,7 @@ class PayoutChargeResolverTest {
     void aProviderChargeTypeIsNeverResolvedAsASystemCharge() {
         ChargeType margin = chargeType(1L, ChargeCategory.REVENUE, 10L);
         ChargeType providerFee = chargeType(2L, ChargeCategory.PROVIDER, 20L);
-        when(chargeTypes.findByStatus(ACTIVE_STATUS)).thenReturn(List.of(margin, providerFee));
+        when(chargeTypes.findByStatus(ActiveStatus.ACTIVE)).thenReturn(List.of(margin, providerFee));
         when(serviceCharges.findCurrentlyEffective(5L, clock.instant().atZone(clock.getZone()).toLocalDateTime()))
                 .thenReturn(List.of());
         when(tiers.findByFeePlanIdIn(anyList())).thenReturn(

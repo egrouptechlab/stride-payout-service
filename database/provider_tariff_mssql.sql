@@ -84,6 +84,7 @@ BEGIN
         effective_from      datetime2(3) NOT NULL,
         effective_to        datetime2(3) NULL,
         status              nvarchar(16) NOT NULL,
+        status_description  nvarchar(255) NULL,
         created_by          bigint NULL,
         updated_by          bigint NULL,
         created_at          datetime2(3) NOT NULL CONSTRAINT df_provider_tariff_created DEFAULT SYSUTCDATETIME(),

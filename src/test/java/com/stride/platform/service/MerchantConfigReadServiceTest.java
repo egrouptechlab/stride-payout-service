@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import com.stride.payout.enums.MerchantServiceStatus;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantService;
 import com.stride.payout.repository.MerchantRepository;
@@ -55,7 +56,7 @@ class MerchantConfigReadServiceTest {
         merchantService.setServiceCode("MOBILE_MONEY");
         merchantService.setMinAmount(new BigDecimal("10.00"));
         merchantService.setMaxAmount(new BigDecimal("250000.00"));
-        merchantService.setStatus("ACTIVE");
+        merchantService.setStatus(MerchantServiceStatus.ACTIVE);
         return merchantService;
     }
 

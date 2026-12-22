@@ -1,6 +1,7 @@
 package com.stride.payout.model;
 
-import com.stride.shared.model.BaseEntity;
+import com.stride.payout.enums.ActiveStatus;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -17,11 +18,9 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @Table(name = "merchant_payout_account")
-public class MerchantPayoutAccount extends BaseEntity {
+public class MerchantPayoutAccount extends StatusEntity<ActiveStatus> {
     @Column(name = "merchant_id", nullable = false)
     private Long merchantId;
     @Column(name = "payout_account_id", nullable = false)
     private Long payoutAccountId;
-    @Column(nullable = false)
-    private String status;
 }

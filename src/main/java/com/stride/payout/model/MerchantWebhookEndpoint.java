@@ -1,7 +1,7 @@
 package com.stride.payout.model;
 
-import com.stride.shared.model.BaseEntity;
-
+import com.stride.payout.enums.ActiveStatus;
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -21,7 +21,7 @@ import lombok.Setter;
 @Entity
 @Table(name = "merchant_webhook_endpoint")
 @NoArgsConstructor
-public class MerchantWebhookEndpoint extends BaseEntity {
+public class MerchantWebhookEndpoint extends StatusEntity<ActiveStatus> {
 
     @Column(name = "merchant_id", nullable = false)
     private Long merchantId;
@@ -34,7 +34,4 @@ public class MerchantWebhookEndpoint extends BaseEntity {
 
     @Column(name = "signing_secret_ref")
     private String signingSecretRef;
-
-    @Column(nullable = false)
-    private String status;
 }

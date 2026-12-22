@@ -1,7 +1,6 @@
 package com.stride.platform.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.model.ChargeType;
 import com.stride.payout.model.ProviderTariff;
@@ -30,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ProviderTariffConfigService {
-    private static final String INACTIVE_STATUS = "INACTIVE";
 
     private final ProviderTariffRepository tariffRepository;
     private final PaymentProviderRepository providerRepository;
@@ -54,7 +52,8 @@ public class ProviderTariffConfigService {
         ProviderTariff tariff = new ProviderTariff();
         tariff.setPaymentProviderId(request.getPaymentProviderId());
         tariff.setPayoutType(request.getPayoutType());
-        tariff.setStatus(ACTIVE_STATUS);
+        tariff.setStatus(ActiveStatus.ACTIVE);
+        tariff.setStatusDescription(tariff.getStatus().description());
         apply(tariff, request.getChargeTypeId(), request.getFeePlanId(),
                 request.getEffectiveFrom(), request.getEffectiveTo());
         requireNoOverlap(tariff);
@@ -73,7 +72,8 @@ public class ProviderTariffConfigService {
     @Transactional
     public ProviderTariffDto deactivate(Long id) {
         ProviderTariff tariff = findOrThrow(id);
-        tariff.setStatus(INACTIVE_STATUS);
+        tariff.setStatus(ActiveStatus.INACTIVE);
+        tariff.setStatusDescription(tariff.getStatus().description());
         return mapper.toDto(tariffRepository.save(tariff));
     }
 
@@ -102,9 +102,9 @@ public class ProviderTariffConfigService {
      * @throws DuplicateRecordException if another ACTIVE tariff overlaps this one's period
      */
     private void requireNoOverlap(ProviderTariff tariff) {
-        if (!ACTIVE_STATUS.equals(tariff.getStatus())) return;
+        if (tariff.getStatus() != ActiveStatus.ACTIVE) return;
         boolean overlaps = tariffRepository.findByPaymentProviderIdAndPayoutTypeAndStatus(
-                tariff.getPaymentProviderId(), tariff.getPayoutType(), ACTIVE_STATUS).stream()
+                tariff.getPaymentProviderId(), tariff.getPayoutType(), ActiveStatus.ACTIVE).stream()
                 .filter(other -> !Objects.equals(other.getId(), tariff.getId()))
                 .anyMatch(other -> startsBeforeEnd(tariff.getEffectiveFrom(), other.getEffectiveTo())
                         && startsBeforeEnd(other.getEffectiveFrom(), tariff.getEffectiveTo()));

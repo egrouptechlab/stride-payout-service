@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.PayoutType;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -20,5 +21,5 @@ public final class ProviderTariffDto {
     private Long feePlanId;
     private LocalDateTime effectiveFrom;
     private LocalDateTime effectiveTo;
-    private String status;
+    private ActiveStatus status;
 }

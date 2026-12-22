@@ -1,8 +1,7 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
-
 import com.stride.payout.dto.ChargeCalculationResult;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.ChargeCategory;
 import com.stride.payout.model.ChargeType;
 import com.stride.payout.model.FeePlanTier;
@@ -50,7 +49,7 @@ public class PayoutChargeResolver {
      */
     public ChargeCalculationResult resolve(Long merchantServiceId, BigDecimal amount,
             Set<ChargeCategory> excludedCategories) {
-        List<ChargeType> activeTypes = chargeTypes.findByStatus(ACTIVE_STATUS).stream()
+        List<ChargeType> activeTypes = chargeTypes.findByStatus(ActiveStatus.ACTIVE).stream()
                 .filter(type -> !excludedCategories.contains(type.getCategory()))
                 .toList();
         List<MerchantServiceCharge> currentOverrides = selectCurrentOverrides(merchantServiceId);

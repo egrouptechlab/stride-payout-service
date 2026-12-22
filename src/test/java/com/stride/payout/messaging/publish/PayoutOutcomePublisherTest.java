@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.stride.payout.config.PayoutNotificationConfig;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.MerchantWebhookStatus;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Merchant;
@@ -113,7 +114,7 @@ class PayoutOutcomePublisherTest {
     private MerchantWebhookEndpoint activeEndpoint() {
         MerchantWebhookEndpoint endpoint = new MerchantWebhookEndpoint();
         endpoint.setId(9L);
-        endpoint.setStatus("ACTIVE");
+        endpoint.setStatus(ActiveStatus.ACTIVE);
         return endpoint;
     }
 
@@ -136,7 +137,7 @@ class PayoutOutcomePublisherTest {
     @Test
     void successWithInactiveEndpointSkipsWithoutSaving() {
         MerchantWebhookEndpoint inactive = activeEndpoint();
-        inactive.setStatus("INACTIVE");
+        inactive.setStatus(ActiveStatus.INACTIVE);
         when(endpoints.findByMerchantIdAndEventGroup(5L, "PAYOUTS")).thenReturn(Optional.of(inactive));
 
         publisher.publishFinalResult(payout(PayoutStatus.SUCCESS));

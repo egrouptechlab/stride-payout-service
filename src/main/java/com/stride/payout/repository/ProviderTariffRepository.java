@@ -1,5 +1,6 @@
 package com.stride.payout.repository;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.model.ProviderTariff;
 
@@ -18,12 +19,12 @@ import org.springframework.stereotype.Repository;
 public interface ProviderTariffRepository extends JpaRepository<ProviderTariff, Long> {
 
     @Query("SELECT t FROM ProviderTariff t JOIN PaymentProvider p ON p.id = t.paymentProviderId "
-            + "WHERE p.code = :providerCode AND t.payoutType = :type AND t.status = 'ACTIVE' "
+            + "WHERE p.code = :providerCode AND t.payoutType = :type AND t.status = com.stride.payout.enums.ActiveStatus.ACTIVE "
             + "AND t.effectiveFrom <= :at AND (t.effectiveTo IS NULL OR t.effectiveTo > :at)")
     List<ProviderTariff> findEffective(@Param("providerCode") String providerCode,
             @Param("type") PayoutType type,
             @Param("at") LocalDateTime at);
 
     List<ProviderTariff> findByPaymentProviderIdAndPayoutTypeAndStatus(
-            Long paymentProviderId, PayoutType payoutType, String status);
+            Long paymentProviderId, PayoutType payoutType, ActiveStatus status);
 }

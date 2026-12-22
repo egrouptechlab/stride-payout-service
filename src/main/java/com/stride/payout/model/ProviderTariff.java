@@ -1,8 +1,9 @@
 package com.stride.payout.model;
 
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.PayoutType;
-import com.stride.shared.model.BaseEntity;
 
+import com.stride.shared.model.StatusEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -25,7 +26,7 @@ import lombok.Setter;
 @Entity
 @Table(name = "provider_tariff")
 @NoArgsConstructor
-public class ProviderTariff extends BaseEntity {
+public class ProviderTariff extends StatusEntity<ActiveStatus> {
 
     @Column(name = "payment_provider_id", nullable = false)
     private Long paymentProviderId;
@@ -45,9 +46,6 @@ public class ProviderTariff extends BaseEntity {
 
     @Column(name = "effective_to")
     private LocalDateTime effectiveTo;
-
-    @Column(nullable = false)
-    private String status;
 
     @Column(name = "created_by")
     private Long createdBy;

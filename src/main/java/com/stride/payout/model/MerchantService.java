@@ -1,6 +1,8 @@
 package com.stride.payout.model;
 
-import com.stride.shared.model.BaseEntity;
+import com.stride.payout.enums.MerchantServiceStatus;
+import com.stride.shared.model.StatusEntity;
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -18,7 +20,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @Table(name = "merchant_service")
-public class MerchantService extends BaseEntity {
+@AttributeOverride(name = "statusDescription", column = @Column(name = "status_description", insertable = false, updatable = false))
+public class MerchantService extends StatusEntity<MerchantServiceStatus> {
     @Column(name = "merchant_id", nullable = false)
     private Long merchantId;
     @Column(name = "service_code", nullable = false)
@@ -31,8 +34,4 @@ public class MerchantService extends BaseEntity {
     private BigDecimal dailyLimit;
     @Column(name = "approval_threshold", insertable = false, updatable = false)
     private BigDecimal approvalThreshold;
-    @Column(nullable = false)
-    private String status;
-    @Column(name = "status_description", insertable = false, updatable = false)
-    private String statusDescription;
 }

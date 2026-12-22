@@ -17,7 +17,9 @@ import com.stride.payout.dto.PayoutChargeResponse;
 import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutLookupNames;
 import com.stride.payout.dto.PayoutSummaryResponse;
+import com.stride.payout.enums.ActiveStatus;
 import com.stride.payout.enums.PaidBy;
+import com.stride.payout.enums.PayoutAccountStatus;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
@@ -394,7 +396,7 @@ class PayoutLookupServiceTest {
             merchant.setId(5L);
             MerchantPayoutAccount assignment = new MerchantPayoutAccount();
             assignment.setPayoutAccountId(3L);
-            assignment.setStatus("ACTIVE");
+            assignment.setStatus(ActiveStatus.ACTIVE);
             PayoutAccount account = new PayoutAccount();
             account.setId(3L);
             account.setAccountType("MOBILE_WALLET");
@@ -402,7 +404,7 @@ class PayoutLookupServiceTest {
             account.setName("Safaricom float");
             account.setCurrencyId((short) 1);
             account.setPaymentProviderId(9L);
-            account.setStatus("ACTIVE");
+            account.setStatus(PayoutAccountStatus.ACTIVE);
             Currency currency = new Currency();
             currency.setId((short) 1);
             currency.setCurrencyCode("KES");

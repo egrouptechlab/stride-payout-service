@@ -1,5 +1,6 @@
 package com.stride.platform.dto;
 
+import com.stride.payout.enums.MerchantServiceStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -24,7 +25,7 @@ public final class MerchantServiceConfigDto {
     private BigDecimal maxAmount;
     private BigDecimal dailyLimit;
     private BigDecimal approvalThreshold;
-    private String status;
+    private MerchantServiceStatus status;
     private String statusDescription;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -1,6 +1,5 @@
 package com.stride.payout.service;
 
-import static com.stride.payout.constants.PayoutConstants.ACTIVE_STATUS;
 import static com.stride.payout.constants.PayoutConstants.B2C_SHORTCODE_ACCOUNT_TYPE;
 import static com.stride.payout.constants.PayoutConstants.SYSTEM_REFUND_SERVICE_CODE;
 import static com.stride.payout.constants.PayoutConstants.SYSTEM_REVERSAL_SERVICE_CODE;
@@ -10,6 +9,8 @@ import com.stride.payout.dto.ChargeCalculationResult;
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.PayoutQuoteResponse;
 import com.stride.payout.dto.PayoutRequestResponse;
+import com.stride.payout.enums.ActiveStatus;
+import com.stride.payout.enums.PayoutAccountStatus;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.messaging.consume.PayoutRequestedEvent;
 import com.stride.payout.model.Merchant;
@@ -287,12 +288,12 @@ public class PayoutRequestService {
     /** A system refund names no account: it leaves from the system merchant's one active B2C shortcode. */
     private Long resolveSystemRefundAccountId(Merchant merchant, CreatePayoutRequest request) {
         List<Long> assigned = assignments.findByMerchantId(merchant.getId()).stream()
-                .filter(assignment -> ACTIVE_STATUS.equals(assignment.getStatus()))
+                .filter(assignment -> assignment.getStatus() == ActiveStatus.ACTIVE)
                 .map(MerchantPayoutAccount::getPayoutAccountId).distinct().toList();
         List<PayoutAccount> b2cAccounts = assigned.isEmpty()
                 ? List.of()
                 : accounts.findAllById(assigned).stream()
-                        .filter(account -> ACTIVE_STATUS.equals(account.getStatus())
+                        .filter(account -> account.getStatus() == PayoutAccountStatus.ACTIVE
                                 && B2C_SHORTCODE_ACCOUNT_TYPE.equals(account.getAccountType()))
                         .toList();
         if (b2cAccounts.size() != 1) {
