@@ -6,10 +6,10 @@
  *   currency → country → bank → payment_provider (SAF_KE, IM_KE)
  *     → payout_account (mobile: M-Pesa B2C shortcode; bank: I&M account)
  *   fee_plan → fee_plan_tier → charge_type
- *   merchant (one dev merchant, Acme — same organisation as the Collection seed)
- *     → merchant_payout_account (Acme ↔ both payout accounts)
+ *   merchant (one dev merchant, Buysimu — the organisation the Identity and Collection seeds use)
+ *     → merchant_payout_account (Buysimu ↔ both payout accounts)
  *     → merchant_service (MOBILE_MONEY, BANK_TRANSFER) → merchant_service_charge (PLATFORM_FEE)
- *     → merchant_webhook_endpoint (Acme, PAYOUTS)
+ *     → merchant_webhook_endpoint (Buysimu, PAYOUTS)
  *
  * NOT seeded: other merchants (merchant sync), the system merchant, and all transactional tables.
  *
@@ -18,6 +18,9 @@
  * country keep the Identity ids (they are not IDENTITY columns); every other table gets its id
  * from IDENTITY and is looked up by its code, so the script also runs cleanly on a database
  * loaded from the sample dump.
+ *
+ * Buysimu's organisation id is read from the local identity database ([identity], on this same
+ * instance), where stride-identity-service/database/seed.sql created it as PVT-SEED0001: run that first.
  */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -36,6 +39,12 @@ SET NUMERIC_ROUNDABORT OFF;
 DECLARE @b2c_shortcode nvarchar(40) = N'600000';
 /* Must equal IMBANK_SOURCE_ACCOUNT, or every I&M payout is refused. */
 DECLARE @imbank_account nvarchar(40) = N'00102824131850';
+
+/* Buysimu, as Identity numbered it. Every merchant row below hangs off this organisation. */
+DECLARE @organisation_id bigint = (SELECT id FROM [identity].dbo.organisation
+                                   WHERE registration_number = N'PVT-SEED0001');
+IF @organisation_id IS NULL
+    THROW 50010, N'[identity] has no organisation PVT-SEED0001 (Buysimu). Run stride-identity-service/database/seed.sql against it first.', 1;
 
 BEGIN TRANSACTION;
 
@@ -175,7 +184,7 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM charge_type t WHERE t.code = v.code);
 
 /* ------------------------------------------------- merchant (one, for dev) */
-/* Same organisation as the Collection seed (organisation_id 1, Acme). Merchants normally arrive
+/* Buysimu, the same organisation as the Identity and Collection seeds. Merchants normally arrive
  * through the merchant sync, which matches on organisation_id — a later sync updates this row
  * instead of creating a second one. Only identity_status ACTIVE may pay out. */
 INSERT INTO merchant (organisation_id, trading_name, email, country_id, identity_status,
@@ -183,18 +192,18 @@ INSERT INTO merchant (organisation_id, trading_name, email, country_id, identity
 SELECT v.organisation_id, v.trading_name, v.email, c.id, v.identity_status,
        v.merchant_code, v.industry_mcc, 0
 FROM (VALUES
-    (1, N'Acme', N'finance@acme.example', N'ACTIVE', N'ACME', N'5099')
+    (@organisation_id, N'Buysimu', N'info@buysimu.example', N'ACTIVE', N'BUYSIMU', NULL)
 ) AS v (organisation_id, trading_name, email, identity_status, merchant_code, industry_mcc)
 JOIN country c ON c.country_code = N'KE'
 WHERE NOT EXISTS (SELECT 1 FROM merchant m
                   WHERE m.organisation_id = v.organisation_id OR m.merchant_code = v.merchant_code);
 
-IF NOT EXISTS (SELECT 1 FROM merchant WHERE organisation_id = 1)
-    PRINT N'WARNING: merchant_code ACME already belongs to another organisation; the dev merchant '
-        + N'(organisation 1) and its payout accounts, services, charges and webhook were NOT seeded.';
+IF NOT EXISTS (SELECT 1 FROM merchant WHERE organisation_id = @organisation_id)
+    PRINT N'WARNING: merchant_code BUYSIMU already belongs to another organisation; Buysimu '
+        + N'and its payout accounts, services, charges and webhook were NOT seeded.';
 
 /* ------------------------------------------------ merchant_payout_account */
-/* Acme may pay out from both seeded accounts. status_description matches
+/* Buysimu may pay out from both seeded accounts. status_description matches
  * ActiveStatus.ACTIVE.description(). */
 INSERT INTO merchant_payout_account (merchant_id, payout_account_id, status, status_description,
                                      created_by, updated_by)
@@ -202,7 +211,7 @@ SELECT m.id, a.id, N'ACTIVE', N'In use', NULL, NULL
 FROM merchant m
 CROSS JOIN payout_account a
 JOIN payment_provider p ON p.id = a.payment_provider_id
-WHERE m.organisation_id = 1
+WHERE m.organisation_id = @organisation_id
   AND (   (p.code = N'SAF_KE' AND a.identifier = @b2c_shortcode)
        OR (p.code = N'IM_KE'  AND a.identifier = @imbank_account))
   AND NOT EXISTS (SELECT 1 FROM merchant_payout_account x
@@ -220,7 +229,7 @@ FROM (VALUES
     (1, N'MOBILE_MONEY',   10.00,  250000.00,  3000000.00),
     (2, N'BANK_TRANSFER', 100.00, 5000000.00, 10000000.00)
 ) AS v (ord, service_code, min_amount, max_amount, daily_limit)
-JOIN merchant m ON m.organisation_id = 1
+JOIN merchant m ON m.organisation_id = @organisation_id
 WHERE NOT EXISTS (SELECT 1 FROM merchant_service s
                   WHERE s.merchant_id = m.id AND s.service_code = v.service_code)
 ORDER BY v.ord;
@@ -235,7 +244,7 @@ FROM (VALUES
     (1, N'MOBILE_MONEY',  N'PLATFORM_FEE', N'B2C_MOBILE_STD_2026', N'MERCHANT', CAST('2026-01-01T00:00:00' AS datetime2(3))),
     (2, N'BANK_TRANSFER', N'PLATFORM_FEE', N'BANK_STD_2026',       N'MERCHANT', CAST('2026-01-01T00:00:00' AS datetime2(3)))
 ) AS v (ord, service_code, charge_type_code, fee_plan_code, paid_by, effective_from)
-JOIN merchant m          ON m.organisation_id = 1
+JOIN merchant m          ON m.organisation_id = @organisation_id
 JOIN merchant_service s  ON s.merchant_id = m.id AND s.service_code = v.service_code
 JOIN charge_type ct      ON ct.code = v.charge_type_code
 JOIN fee_plan fp         ON fp.code = v.fee_plan_code
@@ -245,16 +254,16 @@ WHERE NOT EXISTS (SELECT 1 FROM merchant_service_charge x
 ORDER BY v.ord;
 
 /* ---------------------------------------------- merchant_webhook_endpoint */
-/* Where Acme's PAYOUTS webhooks are delivered. Keyed on (merchant_id, event_group), matching
- * uq_merchant_webhook_endpoint; the URL must be https. acme.example does not resolve — point
+/* Where Buysimu's PAYOUTS webhooks are delivered. Keyed on (merchant_id, event_group), matching
+ * uq_merchant_webhook_endpoint; the URL must be https. buysimu.example does not resolve — point
  * this at a real receiver (e.g. a webhook.site URL) to see deliveries succeed in dev. */
 INSERT INTO merchant_webhook_endpoint (merchant_id, event_group, url, signing_secret_ref, status,
                                        created_by, updated_by)
 SELECT m.id, v.event_group, v.url, NULL, N'ACTIVE', NULL, NULL
 FROM (VALUES
-    (N'PAYOUTS', N'https://acme.example/payouts/cb')
+    (N'PAYOUTS', N'https://buysimu.example/payouts/cb')
 ) AS v (event_group, url)
-JOIN merchant m ON m.organisation_id = 1
+JOIN merchant m ON m.organisation_id = @organisation_id
 WHERE NOT EXISTS (SELECT 1 FROM merchant_webhook_endpoint e
                   WHERE e.merchant_id = m.id AND e.event_group = v.event_group);
 
