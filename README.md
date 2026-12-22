@@ -118,7 +118,8 @@ in `stride-config-repo`, currently `false` in both). While it's off, nothing sen
 API answers 503 for a new or unsent I&M payout. Unsent ones stay `PENDING`: a queued request is
 tried five times and then dead-lettered, so replay it after enabling I&M again. Callbacks for
 payouts already sent are still processed.
-Run `database/imbank_seed_mssql.sql` to add the provider and its payout account. Only an explicit
+`database/seed.sql` and `seed_config_mssql.sql` seed the provider and its payout account; on any
+other database, run `database/imbank_seed_mssql.sql`. Only an explicit
 failure, or HTTP 400, 401 or 403 without a response code, fails a payout. Anything else unclear stays
 `UNKNOWN` and is never resent: I&M has no status query, so reconcile those by hand. Non-local
 profiles need the same `app.providers.im-ke` block in the central configuration repository.

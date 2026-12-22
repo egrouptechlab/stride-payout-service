@@ -3,8 +3,9 @@
  *
  * One consolidated script for standing up a NEW dev server: every hand-written schema patch under
  * database/ (in dependency order), then the base configuration rows with Buysimu as the dev merchant
- * (the same organisation stride-collection-service/scripts/db/seed.sql seeds) and shortcode 4320889
- * (the same paybill Collection collects into) as its M-Pesa payout account.
+ * (the same organisation stride-collection-service/scripts/db/seed.sql seeds) and two payout accounts:
+ * mobile, M-Pesa B2C shortcode 4320889 (the same paybill Collection collects into), and bank, I&M
+ * account 00102824131850.
  *
  * PREREQUISITE THIS SCRIPT DOES NOT HANDLE: the base payout schema (payout_request, payout_attempt,
  * merchant, payout_account, ...) must already exist; every patch below only ALTERs/ADDs onto it.
@@ -26,10 +27,14 @@
  *   DARAJA_B2C_RESULT_URL / DARAJA_B2C_TIMEOUT_URL = this server's public
  *   /api/v1/callbacks/safke/b2c/confirmation and /timeout URLs.
  *
- * NOT seeded: the I&M Bank provider and account (database/imbank_seed_mssql.sql, which needs the real
- * source account number; re-run this script after it to link Buysimu to that account), the system
- * merchant used by Finance's refunds/reversals (see system_merchant_mssql.sql's runbook below), provider
- * tariffs (provider_tariff_mssql.sql's runbook), and all transactional tables.
+ * I&M: the bank payout account is 00102824131850. The server's env must carry the same account and its
+ * API credentials, or I&M payouts are refused:
+ *   IMBANK_SOURCE_ACCOUNT=00102824131850, IMBANK_CONSUMER_KEY / _CONSUMER_SECRET / _CHANNEL_ID /
+ *   _PUBLIC_KEY, and app.providers.im-ke.enabled=true.
+ *
+ * NOT seeded: the system merchant used by Finance's refunds, reversals and platform payments, and its
+ * payout account links (see system_merchant_mssql.sql's and platform_payment_type_mssql.sql's runbooks
+ * below), provider tariffs (provider_tariff_mssql.sql's runbook), and all transactional tables.
  *
  * Connect to the target payout database and run the whole file:
  *   sqlcmd -S <server> -d payout_dev -i database/seed.sql
@@ -453,8 +458,10 @@ IF EXISTS (SELECT 1 FROM country c
     THROW 50013, N'A country here has a different id from identity_dev. Fix or delete it, then re-run.', 1;
 GO
 
-/* Must equal DARAJA_B2C_SHORTCODE (paybills.payout1.shortcode). */
-DECLARE @b2c_shortcode nvarchar(40) = N'4320889';
+/* The two payout accounts. Each must equal the service's config, or its payouts are refused:
+ * the M-Pesa one DARAJA_B2C_SHORTCODE (paybills.payout1.shortcode), the I&M one IMBANK_SOURCE_ACCOUNT. */
+DECLARE @b2c_shortcode  nvarchar(40) = N'4320889';
+DECLARE @imbank_account nvarchar(40) = N'00102824131850';
 
 BEGIN TRANSACTION;
 
@@ -480,8 +487,8 @@ WHERE i.is_deleted = 0
 UPDATE country SET is_enabled = 1 WHERE country_code = N'KE' AND is_enabled = 0;
 
 /* -------------------------------------------------------------------- bank */
-/* Kenyan bank catalog, keyed on (country_id, bank_code), matching uq_bank_code. Bank 57 (I&M)
- * is required by imbank_seed_mssql.sql; bank_code is what a BANK_ACCOUNT payout request sends. */
+/* Kenyan bank catalog, keyed on (country_id, bank_code), matching uq_bank_code. Bank 57 (I&M) is
+ * the bank payout account's bank; bank_code is what a BANK_ACCOUNT payout request sends. */
 INSERT INTO bank (country_id, bank_code, name, swift_bic, status)
 SELECT c.id, v.bank_code, v.name, v.swift_bic, N'ACTIVE'
 FROM (VALUES
@@ -500,31 +507,36 @@ JOIN country c ON c.country_code = N'KE'
 WHERE NOT EXISTS (SELECT 1 FROM bank b WHERE b.country_id = c.id AND b.bank_code = v.bank_code);
 
 /* -------------------------------------------------------- payment_provider */
-/* SAF_KE is the code the Daraja B2C handler registers under. KCB_KE is the row
- * imbank_seed_mssql.sql copies provider_type/country from when it creates IM_KE. */
+/* One provider per payout account: SAF_KE and IM_KE are the codes the Daraja B2C and I&M handlers
+ * register under. */
 INSERT INTO payment_provider (code, name, provider_type, country_id, status, status_description)
 SELECT v.code, v.name, v.provider_type, c.id, N'ACTIVE', N'Available for dispatch'
 FROM (VALUES
-    (N'SAF_KE',   N'Safaricom M-Pesa', N'MOBILE_MONEY'),
-    (N'AIRTELKE', N'Airtel Money',     N'MOBILE_MONEY'),
-    (N'KCB_KE',   N'KCB Bank',         N'BANK')
+    (N'SAF_KE', N'Safaricom M-Pesa', N'MOBILE_MONEY'),
+    (N'IM_KE',  N'I&M Bank',         N'BANK')
 ) AS v (code, name, provider_type)
 JOIN country c ON c.country_code = N'KE'
 WHERE NOT EXISTS (SELECT 1 FROM payment_provider p WHERE p.code = v.code);
 
 /* ---------------------------------------------------------- payout_account */
-/* The B2C shortcode Buysimu pays out from. Keyed on (payment_provider_id, identifier),
- * matching uq_payout_account_identifier. */
+/* The two accounts Buysimu pays out from: mobile (M-Pesa B2C shortcode) and bank (I&M, bank 57).
+ * Keyed on (payment_provider_id, identifier), matching uq_payout_account_identifier.
+ * status_description matches PayoutAccountStatus.ACTIVE.description(). */
 INSERT INTO payout_account (payment_provider_id, account_type, identifier, name, currency_id, bank_id,
                             credential_ref, low_balance_threshold, status, status_description,
                             created_by, updated_by)
-SELECT p.id, N'B2C_SHORTCODE', @b2c_shortcode, N'M-Pesa B2C ' + @b2c_shortcode, cur.id, NULL,
-       NULL, 0.00, N'ACTIVE', N'Available for dispatch', NULL, NULL
-FROM payment_provider p
-JOIN currency cur ON cur.currency_code = N'KES'
-WHERE p.code = N'SAF_KE'
-  AND NOT EXISTS (SELECT 1 FROM payout_account a
-                  WHERE a.payment_provider_id = p.id AND a.identifier = @b2c_shortcode);
+SELECT p.id, v.account_type, v.identifier, v.name, cur.id, b.id,
+       NULL, 0.00, N'ACTIVE', N'Available to fund payouts', NULL, NULL
+FROM (VALUES
+    (1, N'SAF_KE', N'B2C_SHORTCODE', @b2c_shortcode,  N'M-Pesa B2C ' + @b2c_shortcode, NULL),
+    (2, N'IM_KE',  N'BANK_ACCOUNT',  @imbank_account, N'I&M disbursement account',     N'57')
+) AS v (ord, provider_code, account_type, identifier, name, bank_code)
+JOIN payment_provider p ON p.code = v.provider_code
+JOIN currency cur       ON cur.currency_code = N'KES'
+LEFT JOIN bank b        ON b.bank_code = v.bank_code AND b.country_id = p.country_id
+WHERE NOT EXISTS (SELECT 1 FROM payout_account a
+                  WHERE a.payment_provider_id = p.id AND a.identifier = v.identifier)
+ORDER BY v.ord;
 
 /* ---------------------------------------------------------------- fee_plan */
 /* status_description matches FeePlanStatus.ACTIVE.description() in the Java enum. */
@@ -589,15 +601,15 @@ IF @merchant_id IS NULL
     THROW 50014, N'Buysimu was not seeded: merchant_code BUYSIMU already belongs to another organisation.', 1;
 
 /* ------------------------------------------------ merchant_payout_account */
-/* Buysimu may pay out from the B2C shortcode and from every I&M BANK_ACCOUNT that exists.
- * The I&M link only appears once imbank_seed_mssql.sql has run; re-run this script after it. */
+/* Buysimu may pay out from both seeded accounts. status_description matches
+ * ActiveStatus.ACTIVE.description(). */
 INSERT INTO merchant_payout_account (merchant_id, payout_account_id, status, status_description,
                                      created_by, updated_by)
-SELECT @merchant_id, a.id, N'ACTIVE', N'Available for payouts', NULL, NULL
+SELECT @merchant_id, a.id, N'ACTIVE', N'In use', NULL, NULL
 FROM payout_account a
 JOIN payment_provider p ON p.id = a.payment_provider_id
 WHERE (   (p.code = N'SAF_KE' AND a.identifier = @b2c_shortcode)
-       OR (p.code = N'IM_KE'  AND a.account_type = N'BANK_ACCOUNT'))
+       OR (p.code = N'IM_KE'  AND a.identifier = @imbank_account))
   AND NOT EXISTS (SELECT 1 FROM merchant_payout_account x
                   WHERE x.merchant_id = @merchant_id AND x.payout_account_id = a.id);
 
@@ -665,7 +677,7 @@ UNION ALL SELECT 'merchant_service',          COUNT(*) FROM merchant_service
 UNION ALL SELECT 'merchant_service_charge',   COUNT(*) FROM merchant_service_charge
 UNION ALL SELECT 'merchant_webhook_endpoint', COUNT(*) FROM merchant_webhook_endpoint;
 
-SELECT m.id AS merchant_id, m.organisation_id, m.trading_name, a.identifier AS payout_account
+SELECT m.id AS merchant_id, m.organisation_id, m.trading_name, a.account_type, a.identifier AS payout_account
 FROM merchant m
 JOIN merchant_payout_account x ON x.merchant_id = m.id
 JOIN payout_account a ON a.id = x.payout_account_id

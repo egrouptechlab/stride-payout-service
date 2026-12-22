@@ -3,16 +3,15 @@
  *
  * Loads the global configuration rows that must exist before any merchant can pay out:
  *
- *   currency → country → bank → payment_provider → payout_account (M-Pesa B2C shortcode)
+ *   currency → country → bank → payment_provider (SAF_KE, IM_KE)
+ *     → payout_account (mobile: M-Pesa B2C shortcode; bank: I&M account)
  *   fee_plan → fee_plan_tier → charge_type
  *   merchant (one dev merchant, Acme — same organisation as the Collection seed)
- *     → merchant_payout_account (Acme ↔ the B2C shortcode, plus any I&M account already seeded)
+ *     → merchant_payout_account (Acme ↔ both payout accounts)
  *     → merchant_service (MOBILE_MONEY, BANK_TRANSFER) → merchant_service_charge (PLATFORM_FEE)
  *     → merchant_webhook_endpoint (Acme, PAYOUTS)
  *
- * NOT seeded: other merchants (merchant sync), the I&M Bank provider and its source account
- * (database/imbank_seed_mssql.sql — run it after this one, then re-run this one to link Acme to
- * it), and all transactional tables.
+ * NOT seeded: other merchants (merchant sync), the system merchant, and all transactional tables.
  *
  * Run against a database whose schema is already in place. Safe to re-run: every insert skips a
  * row whose id or natural key already exists, so existing data is never overwritten. currency and
@@ -35,6 +34,8 @@ SET NUMERIC_ROUNDABORT OFF;
  * or every M-Pesa payout fails with "payout source does not match Daraja shortcode".
  * 600000 is the Daraja sandbox B2C shortcode. */
 DECLARE @b2c_shortcode nvarchar(40) = N'600000';
+/* Must equal IMBANK_SOURCE_ACCOUNT, or every I&M payout is refused. */
+DECLARE @imbank_account nvarchar(40) = N'00102824131850';
 
 BEGIN TRANSACTION;
 
@@ -81,8 +82,8 @@ WHERE NOT EXISTS (SELECT 1 FROM country c
                      OR c.alpha3_code = v.alpha3_code OR c.numeric_code = v.numeric_code);
 
 /* -------------------------------------------------------------------- bank */
-/* Kenyan bank catalog, keyed on (country_id, bank_code), matching uq_bank_code. Bank 57 (I&M)
- * is required by imbank_seed_mssql.sql; bank_code is what a BANK_ACCOUNT payout request sends. */
+/* Kenyan bank catalog, keyed on (country_id, bank_code), matching uq_bank_code. Bank 57 (I&M) is
+ * the bank payout account's bank; bank_code is what a BANK_ACCOUNT payout request sends. */
 INSERT INTO bank (country_id, bank_code, name, swift_bic, status)
 SELECT c.id, v.bank_code, v.name, v.swift_bic, N'ACTIVE'
 FROM (VALUES
@@ -101,31 +102,36 @@ JOIN country c ON c.country_code = N'KE'
 WHERE NOT EXISTS (SELECT 1 FROM bank b WHERE b.country_id = c.id AND b.bank_code = v.bank_code);
 
 /* -------------------------------------------------------- payment_provider */
-/* SAF_KE is the code the Daraja B2C handler registers under. KCB_KE is the row
- * imbank_seed_mssql.sql copies provider_type/country from when it creates IM_KE. */
+/* One provider per payout account: SAF_KE and IM_KE are the codes the Daraja B2C and I&M handlers
+ * register under. */
 INSERT INTO payment_provider (code, name, provider_type, country_id, status, status_description)
 SELECT v.code, v.name, v.provider_type, c.id, N'ACTIVE', N'Available for dispatch'
 FROM (VALUES
-    (N'SAF_KE',   N'Safaricom M-Pesa', N'MOBILE_MONEY'),
-    (N'AIRTELKE', N'Airtel Money',     N'MOBILE_MONEY'),
-    (N'KCB_KE',   N'KCB Bank',         N'BANK')
+    (N'SAF_KE', N'Safaricom M-Pesa', N'MOBILE_MONEY'),
+    (N'IM_KE',  N'I&M Bank',         N'BANK')
 ) AS v (code, name, provider_type)
 JOIN country c ON c.country_code = N'KE'
 WHERE NOT EXISTS (SELECT 1 FROM payment_provider p WHERE p.code = v.code);
 
 /* ---------------------------------------------------------- payout_account */
-/* The M-Pesa B2C float the dev merchant pays out from. Keyed on (payment_provider_id, identifier),
- * matching uq_payout_account_identifier. */
+/* The two accounts the dev merchant pays out from: mobile (M-Pesa B2C float) and bank (I&M, bank 57).
+ * Keyed on (payment_provider_id, identifier), matching uq_payout_account_identifier.
+ * status_description matches PayoutAccountStatus.ACTIVE.description(). */
 INSERT INTO payout_account (payment_provider_id, account_type, identifier, name, currency_id, bank_id,
                             credential_ref, low_balance_threshold, status, status_description,
                             created_by, updated_by)
-SELECT p.id, N'B2C_SHORTCODE', @b2c_shortcode, N'M-Pesa B2C float', cur.id, NULL,
-       NULL, 0.00, N'ACTIVE', N'Available for dispatch', NULL, NULL
-FROM payment_provider p
-JOIN currency cur ON cur.currency_code = N'KES'
-WHERE p.code = N'SAF_KE'
-  AND NOT EXISTS (SELECT 1 FROM payout_account a
-                  WHERE a.payment_provider_id = p.id AND a.identifier = @b2c_shortcode);
+SELECT p.id, v.account_type, v.identifier, v.name, cur.id, b.id,
+       NULL, 0.00, N'ACTIVE', N'Available to fund payouts', NULL, NULL
+FROM (VALUES
+    (1, N'SAF_KE', N'B2C_SHORTCODE', @b2c_shortcode,  N'M-Pesa B2C float',         NULL),
+    (2, N'IM_KE',  N'BANK_ACCOUNT',  @imbank_account, N'I&M disbursement account', N'57')
+) AS v (ord, provider_code, account_type, identifier, name, bank_code)
+JOIN payment_provider p ON p.code = v.provider_code
+JOIN currency cur       ON cur.currency_code = N'KES'
+LEFT JOIN bank b        ON b.bank_code = v.bank_code AND b.country_id = p.country_id
+WHERE NOT EXISTS (SELECT 1 FROM payout_account a
+                  WHERE a.payment_provider_id = p.id AND a.identifier = v.identifier)
+ORDER BY v.ord;
 
 /* ---------------------------------------------------------------- fee_plan */
 /* status_description matches FeePlanStatus.ACTIVE.description() in the Java enum. */
@@ -188,17 +194,17 @@ IF NOT EXISTS (SELECT 1 FROM merchant WHERE organisation_id = 1)
         + N'(organisation 1) and its payout accounts, services, charges and webhook were NOT seeded.';
 
 /* ------------------------------------------------ merchant_payout_account */
-/* Acme may pay out from the SAF_KE B2C shortcode and from every I&M BANK_ACCOUNT that exists.
- * The I&M link only appears once imbank_seed_mssql.sql has run; re-run this script after it. */
+/* Acme may pay out from both seeded accounts. status_description matches
+ * ActiveStatus.ACTIVE.description(). */
 INSERT INTO merchant_payout_account (merchant_id, payout_account_id, status, status_description,
                                      created_by, updated_by)
-SELECT m.id, a.id, N'ACTIVE', N'Available for payouts', NULL, NULL
+SELECT m.id, a.id, N'ACTIVE', N'In use', NULL, NULL
 FROM merchant m
 CROSS JOIN payout_account a
 JOIN payment_provider p ON p.id = a.payment_provider_id
 WHERE m.organisation_id = 1
   AND (   (p.code = N'SAF_KE' AND a.identifier = @b2c_shortcode)
-       OR (p.code = N'IM_KE'  AND a.account_type = N'BANK_ACCOUNT'))
+       OR (p.code = N'IM_KE'  AND a.identifier = @imbank_account))
   AND NOT EXISTS (SELECT 1 FROM merchant_payout_account x
                   WHERE x.merchant_id = m.id AND x.payout_account_id = a.id);
 
