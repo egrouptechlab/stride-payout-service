@@ -1,16 +1,12 @@
 package com.stride.payout.model;
 
+import com.stride.shared.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 
 /**
  * Every outbound provider request and its response, raw and unredacted. {@code payoutId} comes
@@ -22,13 +18,7 @@ import org.hibernate.annotations.CreationTimestamp;
 @Setter
 @NoArgsConstructor
 @Table(name = "provider_outbound_call")
-public class ProviderOutboundCall {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+public class ProviderOutboundCall extends BaseEntity {
     @Column(nullable = false)
     private String provider;
     @Column(nullable = false)

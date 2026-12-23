@@ -53,13 +53,13 @@ public interface PayoutAttemptRepository extends JpaRepository<PayoutAttempt, Lo
      * Rows owned by the dispatch worker are never claimed here.
      */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE PayoutAttempt a SET a.state = :calling, a.startedAt = :now "
+    @Query("UPDATE PayoutAttempt a SET a.state = :calling, a.startedAt = :now, a.updatedAt = :now "
             + "WHERE a.id = :id AND a.state = :prepared AND a.nextAttemptAt IS NULL")
     int claim(Long id, PayoutAttemptState prepared, PayoutAttemptState calling, LocalDateTime now);
 
     /** The worker's claim: the row must be one it owns and be due. */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE PayoutAttempt a SET a.state = :calling, a.startedAt = :now "
+    @Query("UPDATE PayoutAttempt a SET a.state = :calling, a.startedAt = :now, a.updatedAt = :now "
             + "WHERE a.id = :id AND a.state = :prepared AND a.nextAttemptAt <= :now")
     int claimDue(Long id, PayoutAttemptState prepared, PayoutAttemptState calling, LocalDateTime now);
 

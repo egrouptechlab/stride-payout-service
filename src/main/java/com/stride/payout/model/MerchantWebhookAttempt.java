@@ -1,15 +1,11 @@
 package com.stride.payout.model;
 
+import com.stride.shared.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 
 /**
  * Records one delivery attempt for a merchant webhook. Attempts are append-only so the sender can
@@ -19,12 +15,7 @@ import org.hibernate.annotations.CreationTimestamp;
 @Setter
 @Entity
 @Table(name = "merchant_webhook_attempt")
-public class MerchantWebhookAttempt {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id", nullable = false, updatable = false)
-    private Long id;
-
+public class MerchantWebhookAttempt extends BaseEntity {
     @Column(name = "merchant_webhook_id", nullable = false)
     private Long merchantWebhookId;
 
@@ -40,7 +31,4 @@ public class MerchantWebhookAttempt {
     @Column(name = "error_message")
     private String errorMessage;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
 }

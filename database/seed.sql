@@ -444,6 +444,76 @@ IF OBJECT_ID(N'dbo.provider_tariff', N'U') IS NOT NULL
 ALTER TABLE dbo.provider_tariff ADD status_description nvarchar(255) NULL;
 GO
 
+/* ---- database/updated_at_mssql.sql ---- */
+-- Every table has both created_at and updated_at; adds updated_at where it is missing.
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET ARITHABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
+BEGIN TRY
+    IF OBJECT_ID(N'dbo.charge_type', N'U') IS NULL
+        THROW 50001, 'dbo.charge_type not found: connect to the payout database before running this script.', 1;
+
+    BEGIN TRANSACTION;
+
+    DECLARE @tables TABLE (name sysname NOT NULL);
+    INSERT INTO @tables (name) VALUES
+        (N'country'),
+        (N'currency'),
+        (N'payout_charge'),
+        (N'merchant_webhook_attempt'),
+        (N'provider_payout_callback'),
+        (N'provider_inbound_message'),
+        (N'provider_outbound_call'),
+        (N'payout_outbox_event');
+
+    DECLARE @table sysname, @sql nvarchar(max);
+    DECLARE table_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT name FROM @tables;
+    OPEN table_cursor;
+    FETCH NEXT FROM table_cursor INTO @table;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        IF OBJECT_ID(N'dbo.' + @table, N'U') IS NULL
+            PRINT N'updated_at: dbo.' + @table + N' not found, skipped (apply the patch that creates it, then re-run).';
+        ELSE
+        BEGIN
+            IF COL_LENGTH(N'dbo.' + @table, N'created_at') IS NULL
+            BEGIN
+                SET @sql = N'ALTER TABLE dbo.' + QUOTENAME(@table) + N' ADD created_at datetime2(3) NOT NULL '
+                    + N'CONSTRAINT ' + QUOTENAME(N'df_' + @table + N'_created') + N' DEFAULT SYSUTCDATETIME();';
+                EXEC sys.sp_executesql @sql;
+            END;
+            IF COL_LENGTH(N'dbo.' + @table, N'updated_at') IS NULL
+            BEGIN
+                SET @sql = N'ALTER TABLE dbo.' + QUOTENAME(@table) + N' ADD updated_at datetime2(3) NOT NULL '
+                    + N'CONSTRAINT ' + QUOTENAME(N'df_' + @table + N'_updated') + N' DEFAULT SYSUTCDATETIME();';
+                EXEC sys.sp_executesql @sql;
+                -- No row has a recorded change, so each existing row was last touched when it was created.
+                SET @sql = N'UPDATE dbo.' + QUOTENAME(@table) + N' SET updated_at = created_at;';
+                EXEC sys.sp_executesql @sql;
+            END;
+        END;
+        FETCH NEXT FROM table_cursor INTO @table;
+    END;
+    CLOSE table_cursor;
+    DEALLOCATE table_cursor;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
+PRINT N'updated_at: OK';
+GO
+
 SET NOEXEC OFF;
 GO
 
