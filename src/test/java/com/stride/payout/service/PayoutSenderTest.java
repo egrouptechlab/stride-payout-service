@@ -10,9 +10,11 @@ import static org.mockito.Mockito.when;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.spi.PayoutProvider;
 import com.stride.payout.provider.spi.PayoutProviderRequest;
+import com.stride.payout.provider.spi.PreDispatchException;
 import com.stride.payout.provider.spi.ProviderDisabledException;
 import com.stride.payout.service.callback.PayoutCallbackPersistenceService;
 import java.math.BigDecimal;
+import java.net.SocketException;
 import org.junit.jupiter.api.Test;
 
 class PayoutSenderTest {
@@ -45,6 +47,20 @@ class PayoutSenderTest {
         assertThatThrownBy(() -> sender.send(provider, prepared, command, accountId))
                 .isInstanceOf(PayoutNotSentException.class)
                 .hasCauseInstanceOf(ProviderDisabledException.class);
+        verify(persistence, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void sendTreatsAPreDispatchFailureSuchAsAFailedSignInAsNotSentRatherThanUnknown() {
+        PayoutProviderRequest command = new PayoutProviderRequest();
+        command.setType(PayoutType.PAYOUT);
+        when(provider.sendingDisabled(PayoutType.PAYOUT)).thenReturn(false);
+        when(provider.dispatch(command))
+                .thenThrow(new PreDispatchException(new SocketException("Connection reset")));
+
+        assertThatThrownBy(() -> sender.send(provider, prepared, command, accountId))
+                .isInstanceOf(PayoutNotSentException.class)
+                .hasCauseInstanceOf(PreDispatchException.class);
         verify(persistence, never()).record(any(), any(), any());
     }
 }
