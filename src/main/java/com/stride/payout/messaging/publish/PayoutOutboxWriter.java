@@ -43,9 +43,8 @@ public class PayoutOutboxWriter {
         row.setEventId(UUID.randomUUID().toString());
         row.setEventType(event.getEventType());
         row.setBusinessKey(event.getBusinessKey());
-        row.setCreatedAt(LocalDateTime.now(clock));
         // The immediate publish gets this long before the backup run may touch the row.
-        row.setNextAttemptAt(row.getCreatedAt().plus(settings.getRetryDelay()));
+        row.setNextAttemptAt(LocalDateTime.now(clock).plus(settings.getRetryDelay()));
         try {
             row.setPayload(json.writeValueAsString(event.getPayload()));
         } catch (JsonProcessingException error) {
