@@ -716,7 +716,7 @@ WHERE (   (p.code = N'SAF_KE' AND a.identifier = @b2c_shortcode)
 INSERT INTO merchant_service (merchant_id, service_code, min_amount, max_amount, daily_limit,
                               approval_threshold, status, status_description, created_by, updated_by)
 SELECT @merchant_id, v.service_code, v.min_amount, v.max_amount, v.daily_limit,
-       NULL, N'ACTIVE', N'Available for payouts', NULL, NULL
+       NULL, N'ACTIVE', N'Accepting new payouts', NULL, NULL
 FROM (VALUES
     (1, N'MOBILE_MONEY',   10.00,  250000.00,  3000000.00),
     (2, N'BANK_TRANSFER', 100.00, 5000000.00, 10000000.00)

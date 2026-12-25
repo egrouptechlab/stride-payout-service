@@ -39,6 +39,13 @@
  * Suspense reversals also need app.providers.saf-ke.reversal-enabled=true with paybill 4320889 listed under
  * app.providers.saf-ke.paybills.
  *
+ * Two switches gate new payouts, and both stay off until the Finance cutover:
+ *   app.payout.merchant-creation.enabled           Buysimu's (every merchant but Stride's) payouts
+ *   app.payout.platform-merchant-creation.enabled  Stride's reversals, refunds and platform payments; unset, it
+ *                                                  follows merchant-creation.enabled
+ * While the second is on, startup logs [Startup][PlatformMerchant] at ERROR if Stride's REVERSAL, REFUND or
+ * PLATFORM_PAYMENT service below is missing or not ACTIVE.
+ *
  * Run it after the base payout schema and every patch script in database/, connected to the production payout
  * database (there is no USE line). It can be run again: rows that already exist are left as they are.
  */
@@ -199,7 +206,7 @@ BEGIN TRY
     INSERT INTO dbo.merchant_service (merchant_id, service_code, min_amount, max_amount, daily_limit,
                                       approval_threshold, status, status_description, created_by, updated_by)
     SELECT v.merchant_id, v.service_code, v.min_amount, v.max_amount, v.daily_limit,
-           NULL, N'ACTIVE', N'Available for payouts', NULL, NULL
+           NULL, N'ACTIVE', N'Accepting new payouts', NULL, NULL
     FROM (VALUES
         (1, @StrideMerchantId,  N'REVERSAL',           1.00,  250000.00, 10000000.00),
         (2, @StrideMerchantId,  N'REFUND',             1.00,  250000.00, 10000000.00),
