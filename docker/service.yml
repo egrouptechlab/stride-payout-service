@@ -50,6 +50,9 @@ services:
       DARAJA_B2C_SHORTCODE: ${DARAJA_B2C_SHORTCODE?DARAJA_B2C_SHORTCODE must be present (may be empty while B2C is off)}
       DARAJA_B2C_RESULT_URL: ${DARAJA_B2C_RESULT_URL?DARAJA_B2C_RESULT_URL must be present (may be empty while B2C is off)}
       DARAJA_B2C_TIMEOUT_URL: ${DARAJA_B2C_TIMEOUT_URL?DARAJA_B2C_TIMEOUT_URL must be present (may be empty while B2C is off)}
+      # M-Pesa Daraja reversals (suspense reversals; reversal-enabled is set in stride-config-repo)
+      DARAJA_REVERSAL_RESULT_URL: ${DARAJA_REVERSAL_RESULT_URL?DARAJA_REVERSAL_RESULT_URL must be present (may be empty while reversals are off)}
+      DARAJA_REVERSAL_TIMEOUT_URL: ${DARAJA_REVERSAL_TIMEOUT_URL?DARAJA_REVERSAL_TIMEOUT_URL must be present (may be empty while reversals are off)}
       # I&M Bank (whether it's on is set directly in stride-config-repo; the rest may be empty while it's off)
       IMBANK_BASE_URL: ${IMBANK_BASE_URL?IMBANK_BASE_URL must be present (may be empty while I&M is off)}
       IMBANK_SOURCE_ACCOUNT: ${IMBANK_SOURCE_ACCOUNT?IMBANK_SOURCE_ACCOUNT must be present (may be empty while I&M is off)}
