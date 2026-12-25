@@ -92,12 +92,23 @@ public class DarajaB2cProvider implements PayoutProvider {
         }
     }
 
+    /** Says what Daraja's answer means, in step with {@link #classifyAcknowledgement}: only responseCode 0 is queued. */
     private void logAcknowledgement(PayoutProviderRequest command, DarajaB2cAck acknowledgement) {
-        log.info("[Daraja][Reply] Daraja acknowledged the request (responseCode 0 means queued, not paid). "
-                + "payoutId={}, responseCode={}, conversationId={}",
-                command.getPayoutId(),
-                acknowledgement == null ? null : acknowledgement.getResponseCode(),
-                acknowledgement == null ? null : acknowledgement.getConversationId());
+        String responseCode = acknowledgement == null ? null : acknowledgement.getResponseCode();
+        String description = acknowledgement == null ? null : acknowledgement.getResponseDescription();
+        String conversationId = acknowledgement == null ? null : acknowledgement.getConversationId();
+        if (DarajaConstants.SUCCESS_RESULT_CODE.equals(responseCode)) {
+            log.info("[Daraja][Reply] Daraja queued the request; queued, not paid, and the result arrives by "
+                    + "callback. payoutId={}, responseCode={}, conversationId={}",
+                    command.getPayoutId(), responseCode, conversationId);
+        } else if (acknowledgement == null || !hasResponseCode(acknowledgement)) {
+            log.warn("[Daraja][Reply] Daraja answered without a usable responseCode, so the outcome is unknown. "
+                    + "payoutId={}, responseCode={}, conversationId={}",
+                    command.getPayoutId(), responseCode, conversationId);
+        } else {
+            log.warn("[Daraja][Reply] Daraja refused the request; nothing was sent. payoutId={}, responseCode={}, "
+                    + "description={}", command.getPayoutId(), responseCode, description);
+        }
     }
 
     private ProviderDispatchResult uncertain(PayoutProviderRequest command, DarajaTransportException e) {

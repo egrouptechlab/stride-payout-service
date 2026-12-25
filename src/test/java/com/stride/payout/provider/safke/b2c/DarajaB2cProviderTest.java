@@ -8,6 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.stride.payout.enums.PayoutType;
 import com.stride.payout.provider.safke.reversal.DarajaReversalGateway;
 import com.stride.payout.provider.safke.reversal.DarajaReversalPayloadFactory;
@@ -19,6 +23,7 @@ import com.stride.payout.provider.spi.ProviderDispatchResult;
 import com.stride.payout.provider.spi.RejectedPayout;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class DarajaB2cProviderTest {
     private final DarajaB2cAccountResolver accounts = mock(DarajaB2cAccountResolver.class);
@@ -119,5 +124,44 @@ class DarajaB2cProviderTest {
         assertThat(outcome).isInstanceOf(AcceptedPayout.class);
         verify(payloads, never()).create(any(), any());
         verify(b2cGateway, never()).submit(any(), any());
+    }
+
+    private ILoggingEvent replyLogFor(DarajaB2cAck acknowledgement) {
+        var provider = new DarajaB2cProvider(accounts, payloads, b2cGateway, reversalPayloads,
+                reversalGateway, true, true);
+        PayoutProviderRequest command = reversalCommand();
+        DarajaReversalRequest reversalRequest = new DarajaReversalRequest();
+        when(accounts.resolve("600000")).thenReturn(account);
+        when(reversalPayloads.create(command, account)).thenReturn(reversalRequest);
+        when(reversalGateway.submit(reversalRequest, account)).thenReturn(acknowledgement);
+        Logger logger = (Logger) LoggerFactory.getLogger(DarajaB2cProvider.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            provider.dispatch(command);
+        } finally {
+            logger.detachAppender(logs);
+        }
+        return logs.list.stream().filter(e -> e.getFormattedMessage().startsWith("[Daraja][Reply]"))
+                .findFirst().orElseThrow();
+    }
+
+    @Test
+    void aRefusalIsLoggedAsRefusedNotAsQueued() {
+        ILoggingEvent reply = replyLogFor(DarajaB2cAck.builder().responseCode("HTTP_403")
+                .responseDescription("provider rejected request").build());
+
+        assertThat(reply.getLevel()).isEqualTo(Level.WARN);
+        assertThat(reply.getFormattedMessage()).contains("refused").contains("responseCode=HTTP_403")
+                .doesNotContain("queued");
+    }
+
+    @Test
+    void anAcceptedRequestIsLoggedAsQueued() {
+        ILoggingEvent reply = replyLogFor(DarajaB2cAck.builder().responseCode("0").conversationId("AG_1").build());
+
+        assertThat(reply.getLevel()).isEqualTo(Level.INFO);
+        assertThat(reply.getFormattedMessage()).contains("queued").contains("conversationId=AG_1");
     }
 }
