@@ -196,6 +196,52 @@ class PayoutRequestServiceTest {
             verifyNoInteractions(services, assignments, accounts, dispatch);
         }
 
+        @Test
+        void thePlatformMerchantsOwnSwitchRefusesItsPayoutsWhileOtherMerchantsAreOn() {
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "platformMerchantCreationEnabled", false);
+            Merchant platformMerchant = new Merchant();
+            platformMerchant.setId(9L);
+            platformMerchant.setSystem(true);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(platformMerchant));
+            when(payouts.findByMerchantIdAndMerchantTransactionReference(9L, "merchant-1"))
+                    .thenReturn(Optional.empty());
+            CreatePayoutRequest request = request();
+            request.setType(PayoutType.REVERSAL);
+            request.setServiceCode(null);
+
+            assertThatThrownBy(() -> service.create(null, request))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("503")
+                    .hasMessageContaining("platform merchant payout creation is disabled");
+            verifyNoInteractions(services, assignments, accounts, dispatch);
+        }
+
+        @Test
+        void thePlatformMerchantIsNotHeldBackByTheMerchantSwitch() {
+            ReflectionTestUtils.setField(service, "merchantCreationEnabled", false);
+            ReflectionTestUtils.setField(service, "platformMerchantCreationEnabled", true);
+            Merchant platformMerchant = new Merchant();
+            platformMerchant.setId(9L);
+            platformMerchant.setSystem(true);
+            MerchantService reversalService = new MerchantService();
+            reversalService.setId(8L);
+            when(merchants.findBySystemTrue()).thenReturn(Optional.of(platformMerchant));
+            when(services.findByMerchantIdAndServiceCode(9L, "REVERSAL")).thenReturn(Optional.of(reversalService));
+            when(assignments.findByMerchantId(9L)).thenReturn(List.of(assignment(3L)));
+            when(accounts.findAllById(List.of(3L))).thenReturn(List.of(account(3L, "700333")));
+            when(dispatch.quote(any())).thenReturn(ChargeCalculationResult.builder()
+                    .customerCharges(BigDecimal.ZERO).merchantCharges(BigDecimal.ZERO)
+                    .resolvedCharges(List.of()).build());
+            CreatePayoutRequest request = request();
+            request.setType(PayoutType.REVERSAL);
+            request.setServiceCode(null);
+
+            var result = service.quote(null, request);
+
+            assertThat(result.getMerchantServiceId()).isEqualTo(8L);
+        }
+
     }
 
     @Nested
@@ -308,8 +354,9 @@ class PayoutRequestServiceTest {
         private final MerchantService reversalService = new MerchantService();
 
         private void systemMerchantReady() {
-            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "platformMerchantCreationEnabled", true);
             systemMerchant.setId(9L);
+            systemMerchant.setSystem(true);
             systemMerchant.setOrganisationId(77L);
             reversalService.setId(8L);
             when(merchants.findBySystemTrue()).thenReturn(Optional.of(systemMerchant));
@@ -445,7 +492,7 @@ class PayoutRequestServiceTest {
         private final Merchant systemMerchant = new Merchant();
 
         private void systemMerchantWith(MerchantPayoutAccount... systemAssignments) {
-            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "platformMerchantCreationEnabled", true);
             systemMerchant.setId(9L);
             systemMerchant.setSystem(true);
             MerchantService refundService = new MerchantService();
@@ -598,7 +645,7 @@ class PayoutRequestServiceTest {
         private final MerchantService platformService = new MerchantService();
 
         private void systemMerchantWithPlatformService(boolean configured) {
-            ReflectionTestUtils.setField(service, "merchantCreationEnabled", true);
+            ReflectionTestUtils.setField(service, "platformMerchantCreationEnabled", true);
             systemMerchant.setId(9L);
             systemMerchant.setSystem(true);
             platformService.setId(11L);

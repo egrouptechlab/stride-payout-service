@@ -57,6 +57,14 @@ public class PayoutRequestService {
     private boolean merchantCreationEnabled;
 
     /**
+     * Gates new payouts for the platform merchant (Stride, the merchant flagged {@code is_system}),
+     * apart from every other merchant's. Unset, it follows {@code merchant-creation.enabled}, so an
+     * environment behaves as before until it is set.
+     */
+    @Value("${app.payout.platform-merchant-creation.enabled:${app.payout.merchant-creation.enabled:false}}")
+    private boolean platformMerchantCreationEnabled;
+
+    /**
      * Creates or replays a B2C request using the merchant transaction ID as its retry key.
      * The response reports current state, which may still be awaiting a provider callback.
      *
@@ -182,7 +190,23 @@ public class PayoutRequestService {
         return new PreparedPayoutRequest(merchant, service, payoutAccountId);
     }
 
+    /**
+     * Refuses a new payout while creation is switched off for this merchant: the platform merchant
+     * has its own switch, so Stride's reversals, refunds and platform payments can be turned on or
+     * off apart from other merchants' payouts.
+     */
     private void requireMerchantCreationEnabled(Merchant merchant, CreatePayoutRequest request) {
+        if (merchant.isSystem()) {
+            if (!platformMerchantCreationEnabled) {
+                log.warn("[Payout][PlatformMerchantCreationDisabled] Request refused before anything was saved; "
+                        + "platform merchant payout creation is switched off. merchantId={}, type={}, "
+                        + "merchantTransactionId={}",
+                        merchant.getId(), request.getType(), request.getMerchantTransactionId());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "platform merchant payout creation is disabled");
+            }
+            return;
+        }
         if (!merchantCreationEnabled) {
             log.warn("[Payout][CreationDisabled] Request refused before anything was saved; merchant payout "
                     + "creation is switched off. organisationId={}, merchantTransactionId={}",
