@@ -11,7 +11,7 @@
  * and top-ups (Collection's TOPUP service) fill.
  *
  * What it creates
- *   currency KES and country Kenya (switched on), with Identity's ids; the Kenyan bank list
+ *   currency KES and country Kenya (switched on), with Identity's ids; bank I&M (57) only
  *   payment providers SAF_KE and IM_KE
  *   payout account 1 = M-Pesa B2C shortcode 4320889 (SAF_KE), payout account 2 = I&M account 00102824131850 (IM_KE)
  *   charge type PLATFORM_FEE, and fee plans B2C_MOBILE_STD_2026 (flat bands) and BANK_STD_2026 (0.5%, min 50, max 500)
@@ -103,20 +103,12 @@ BEGIN TRY
     UPDATE dbo.country SET is_enabled = 1 WHERE id = @KeCountryId AND is_enabled = 0;
 
     /* ------------------------------------------------------------------ banks */
-    /* bank_code is what a BANK_ACCOUNT payout request sends. Bank 57 is I&M, payout account 2's bank. */
+    /* bank_code is what a BANK_ACCOUNT payout request sends. Only I&M (57), payout account 2's bank, for now:
+       add other banks in prod when a payout needs them. */
     INSERT INTO dbo.bank (country_id, bank_code, name, swift_bic, status)
     SELECT @KeCountryId, v.bank_code, v.name, v.swift_bic, N'ACTIVE'
     FROM (VALUES
-        (N'01', N'KCB Bank Kenya',                N'KCBLKENX'),
-        (N'02', N'Standard Chartered Bank Kenya', N'SCBLKENX'),
-        (N'03', N'Absa Bank Kenya',               N'BARCKENX'),
-        (N'07', N'NCBA Bank Kenya',               N'CBAFKENX'),
-        (N'11', N'Co-operative Bank of Kenya',    N'KCOOKENA'),
-        (N'31', N'Stanbic Bank Kenya',            N'SBICKENX'),
-        (N'57', N'I&M Bank',                      N'IMBLKENA'),
-        (N'63', N'Diamond Trust Bank Kenya',      N'DTKEKENA'),
-        (N'68', N'Equity Bank Kenya',             N'EQBLKENA'),
-        (N'70', N'Family Bank',                   N'FABLKENA')
+        (N'57', N'I&M Bank', N'IMBLKENA')
     ) AS v (bank_code, name, swift_bic)
     WHERE NOT EXISTS (SELECT 1 FROM dbo.bank b WHERE b.country_id = @KeCountryId AND b.bank_code = v.bank_code);
 
