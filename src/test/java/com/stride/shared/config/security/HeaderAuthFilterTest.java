@@ -19,10 +19,16 @@ class HeaderAuthFilterTest {
     }
 
     private boolean shouldNotFilter(String path, String userId, String roles) {
+        return shouldNotFilter(path, "GET", userId, roles, null);
+    }
+
+    private boolean shouldNotFilter(String path, String method, String userId, String roles, String financeToken) {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getServletPath()).thenReturn(path);
+        when(request.getMethod()).thenReturn(method);
         when(request.getHeader("X-User-Id")).thenReturn(userId);
         when(request.getHeader("X-User-Roles")).thenReturn(roles);
+        when(request.getHeader("X-Payout-Service-Token")).thenReturn(financeToken);
         return filter.shouldNotFilter(request);
     }
 
@@ -43,23 +49,44 @@ class HeaderAuthFilterTest {
     }
 
     @Nested
-    @DisplayName("A /payout call with no identity headers is Finance's system call and skips this filter; anything else still needs them")
+    @DisplayName("A write Finance authenticated with no identity headers skips this filter; anything else still needs them")
     class FinanceSystemCalls {
         @Test
-        void payoutPathWithNoIdentityHeadersIsNotFiltered() {
-            assertThat(shouldNotFilter("/payout/quote", null, null)).isTrue();
-            assertThat(shouldNotFilter("/payout", null, null)).isTrue();
+        void payoutWritePathWithNoIdentityHeadersIsNotFiltered() {
+            assertThat(shouldNotFilter("/payout/quote", "POST", null, null, "finance-token")).isTrue();
+            assertThat(shouldNotFilter("/payout", "POST", null, null, "finance-token")).isTrue();
         }
 
         @Test
-        void payoutPathWithOnlyOneIdentityHeaderIsStillFiltered() {
-            assertThat(shouldNotFilter("/payout/quote", "7", null)).isFalse();
-            assertThat(shouldNotFilter("/payout/quote", null, "ROLE_X")).isFalse();
+        void payoutWritePathWithOnlyOneIdentityHeaderIsStillFiltered() {
+            assertThat(shouldNotFilter("/payout/quote", "POST", "7", null, "finance-token")).isFalse();
+            assertThat(shouldNotFilter("/payout/quote", "POST", null, "ROLE_X", "finance-token")).isFalse();
         }
 
         @Test
         void aNonPayoutPathWithNoIdentityHeadersIsStillFiltered() {
             assertThat(shouldNotFilter("/something/else", null, null)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("The single-payout read defers only when Finance's token is actually sent; every other payout read never defers")
+    class SinglePayoutRead {
+        @Test
+        void withFinanceTokenAndNoIdentityHeadersIsNotFiltered() {
+            assertThat(shouldNotFilter("/payout/9b1f", "GET", null, null, "finance-token")).isTrue();
+        }
+
+        @Test
+        void withNoTokenAtAllIsStillFilteredAsAnOrdinaryMerchantRead() {
+            assertThat(shouldNotFilter("/payout/9b1f", "GET", null, null, null)).isFalse();
+        }
+
+        @Test
+        void listAccountsAndOtherPayoutReadsNeverDeferEvenWithNoHeadersOrToken() {
+            assertThat(shouldNotFilter("/payout", "GET", null, null, "finance-token")).isFalse();
+            assertThat(shouldNotFilter("/payout/accounts", "GET", null, null, "finance-token")).isFalse();
+            assertThat(shouldNotFilter("/payout/9b1f/charges", "GET", null, null, "finance-token")).isFalse();
         }
     }
 }

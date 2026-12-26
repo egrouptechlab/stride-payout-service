@@ -33,8 +33,12 @@ class FinanceTokenFilterTest {
     }
 
     private MockHttpServletRequest payoutRequest(String token) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/payout/quote");
-        request.setServletPath("/payout/quote");
+        return request("POST", "/payout/quote", token);
+    }
+
+    private MockHttpServletRequest request(String method, String path, String token) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setServletPath(path);
         if (token != null) {
             request.addHeader("X-Payout-Service-Token", token);
         }
@@ -91,6 +95,50 @@ class FinanceTokenFilterTest {
             assertThat(response.getHeader("X-Payout-Service-Auth")).isEqualTo("rejected");
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
             verify(chain, never()).doFilter(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Only the single-payout read is lenient about a missing token; every other merchant read skips this filter entirely")
+    class MerchantReads {
+        @Test
+        void singlePayoutReadWithNoTokenIsLeftEntirelyToTheMerchantFilter() {
+            MockHttpServletRequest request = request("GET", "/payout/9b1f", null);
+
+            assertThat(filter.shouldNotFilter(request)).isTrue();
+        }
+
+        @Test
+        void singlePayoutReadWithAWrongTokenIsStillRefused() throws Exception {
+            MockHttpServletRequest request = request("GET", "/payout/9b1f", "not-the-token");
+
+            assertThat(filter.shouldNotFilter(request)).isFalse();
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.getHeader("X-Payout-Service-Auth")).isEqualTo("rejected");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        void singlePayoutReadWithAValidTokenAndNoIdentityHeadersGetsTheSystemIdentity() throws Exception {
+            MockHttpServletRequest request = request("GET", "/payout/9b1f", TOKEN);
+
+            assertThat(filter.shouldNotFilter(request)).isFalse();
+            filter.doFilter(request, response, chain);
+
+            assertThat(SecurityContextHolder.getContext().getAuthentication())
+                    .isInstanceOf(FinanceSystemAuthentication.class);
+            verify(chain).doFilter(request, response);
+        }
+
+        @Test
+        void everyOtherPayoutReadSkipsThisFilterRegardlessOfAToken() {
+            assertThat(filter.shouldNotFilter(request("GET", "/payout", TOKEN))).isTrue();
+            assertThat(filter.shouldNotFilter(request("GET", "/payout/accounts", TOKEN))).isTrue();
+            assertThat(filter.shouldNotFilter(request("GET", "/payout/9b1f/charges", TOKEN))).isTrue();
+            assertThat(filter.shouldNotFilter(request("GET", "/payout/9b1f/attempts", TOKEN))).isTrue();
+            assertThat(filter.shouldNotFilter(request("GET", "/payout/9b1f/callbacks", TOKEN))).isTrue();
         }
     }
 }

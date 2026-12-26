@@ -91,16 +91,17 @@ public class HeaderAuthFilter extends OncePerRequestFilter {
                 || Arrays.stream(SecurityConfig.DASHBOARD_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
                 || SecurityConfig.PATH_MATCHER.match(IdentityServiceTokenFilter.SYNC_PATH, path)
                 || SecurityConfig.PATH_MATCHER.match(IdentityServiceTokenFilter.REFERENCE_PATH, path)
-                || isFinanceSystemCall(request, path);
+                || isFinanceSystemCall(request);
     }
 
     /**
-     * A {@code /payout} call carrying neither identity header is Finance acting for the platform;
-     * {@link FinanceTokenFilter} has already verified its token and set its authentication. A call
-     * with only one of the two headers is still filtered, and refused here as before.
+     * A call Finance authenticated with no merchant identity header is Finance acting for the
+     * platform; {@link FinanceTokenFilter} has already verified its token and set its
+     * authentication. A call with only one of the two headers is still filtered, and refused
+     * here as before.
      */
-    private static boolean isFinanceSystemCall(HttpServletRequest request, String path) {
-        return Arrays.stream(FinanceTokenFilter.PROTECTED_PATHS).anyMatch(pattern -> SecurityConfig.PATH_MATCHER.match(pattern, path))
+    private static boolean isFinanceSystemCall(HttpServletRequest request) {
+        return FinanceTokenFilter.mayActForFinance(request)
                 && request.getHeader(USER_ID_HEADER) == null && request.getHeader(ROLES_HEADER) == null;
     }
 
