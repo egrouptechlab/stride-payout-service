@@ -22,6 +22,8 @@ public class ChargeTypeMapper {
                 .defaultPaidBy(entity.getDefaultPaidBy())
                 .sortOrder(entity.getSortOrder())
                 .status(entity.getStatus())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 
