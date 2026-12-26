@@ -1,6 +1,7 @@
 package com.stride.platform.dto;
 
 import com.stride.payout.enums.FeePlanStatus;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,4 +22,6 @@ public final class FeePlanDto {
     private Short currencyId;
     private FeePlanStatus status;
     private String statusDescription;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

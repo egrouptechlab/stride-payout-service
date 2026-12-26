@@ -2,6 +2,7 @@ package com.stride.platform.dto;
 
 import com.stride.payout.enums.FeeType;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,4 +26,6 @@ public final class FeePlanTierDto {
     private BigDecimal feePercent;
     private BigDecimal minFee;
     private BigDecimal maxFee;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

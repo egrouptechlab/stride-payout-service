@@ -19,6 +19,8 @@ public class FeePlanTierMapper {
                 .feePercent(entity.getFeePercent())
                 .minFee(entity.getMinFee())
                 .maxFee(entity.getMaxFee())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 

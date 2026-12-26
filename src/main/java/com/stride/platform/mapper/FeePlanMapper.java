@@ -16,6 +16,8 @@ public class FeePlanMapper {
                 .currencyId(entity.getCurrencyId())
                 .status(entity.getStatus())
                 .statusDescription(entity.getStatusDescription())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 
