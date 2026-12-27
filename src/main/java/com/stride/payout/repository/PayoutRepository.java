@@ -48,6 +48,7 @@ public interface PayoutRepository extends JpaRepository<Payout, Long> {
                  (SELECT ms.id FROM MerchantService ms WHERE ms.serviceCode = :#{#filters.serviceCode}))
             AND (:#{#filters.merchantTransactionId} IS NULL
                  OR p.merchantTransactionReference = :#{#filters.merchantTransactionId})
+            AND (:#{#filters.destinationAccount} IS NULL OR p.destinationAccount = :#{#filters.destinationAccount})
             AND (:submittedFrom IS NULL OR p.submittedAt >= :submittedFrom)
             AND (:submittedTo IS NULL OR p.submittedAt < :submittedTo)
             AND (:completedFrom IS NULL OR p.completedAt >= :completedFrom)

@@ -23,6 +23,8 @@ public class PayoutFilterDto {
     private String payoutAccountIdentifier;
     private String serviceCode;
     private String merchantTransactionId;
+    /** The recipient's own number/account as given at submission (payout.destinationAccount). */
+    private String destinationAccount;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate submittedFrom;

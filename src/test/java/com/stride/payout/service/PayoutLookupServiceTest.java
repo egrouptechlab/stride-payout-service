@@ -210,6 +210,22 @@ class PayoutLookupServiceTest {
         }
 
         @Test
+        void destinationAccountFilterMatchesTheExistingResponseFieldName() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(payouts.findWithFilters(any(), any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
+            PayoutFilterDto filters = new PayoutFilterDto();
+            filters.setDestinationAccount("254710330334");
+
+            service.listPayouts(12L, filters);
+
+            ArgumentCaptor<PayoutFilterDto> captured = ArgumentCaptor.forClass(PayoutFilterDto.class);
+            verify(payouts).findWithFilters(any(), captured.capture(), any(), any(), any(), any(), any());
+            assertThat(captured.getValue().getDestinationAccount()).isEqualTo("254710330334");
+        }
+
+        @Test
         void convertsDateOnlyFiltersToInclusiveDayBounds() {
             Merchant merchant = new Merchant();
             merchant.setId(5L);
