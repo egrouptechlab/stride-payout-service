@@ -117,12 +117,14 @@ class PayoutLookupServiceTest {
             payout.setStatus(PayoutStatus.SUCCESS);
             payout.setDestinationType("MOBILE_WALLET");
             payout.setDestinationAccount("0712345678");
+            payout.setVerifiedName("JOHN DOE");
             payout.setPayoutAccountId(3L);
             payout.setMerchantServiceId(7L);
             payout.setAmount(new BigDecimal("100.00"));
             payout.setCurrency("KES");
             payout.setCustomerCharges(BigDecimal.ZERO);
             payout.setMerchantCharges(new BigDecimal("5.00"));
+            payout.setCreatedAt(LocalDateTime.of(2026, 12, 1, 9, 0));
             when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
             when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
 
@@ -133,7 +135,33 @@ class PayoutLookupServiceTest {
             assertDisplayNames(result);
             assertThat(result.getMerchantTransactionId()).isEqualTo("merchant-1");
             assertThat(result.getDestinationAccount()).isEqualTo("0712345678");
+            assertThat(result.getVerifiedName()).isEqualTo("JOHN DOE");
             assertThat(result.getMerchantCharges()).isEqualTo(new BigDecimal("5.00"));
+            assertThat(result.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 9, 0));
+        }
+
+        @Test
+        void carriesTheMerchantTypedRecipientNameWhenGiven() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            Payout payout = new Payout();
+            payout.setId(10L);
+            payout.setPublicId(UUID.randomUUID());
+            payout.setMerchantTransactionReference("merchant-2");
+            payout.setStatus(PayoutStatus.PENDING);
+            payout.setRecipientName("Acme Suppliers Ltd");
+            payout.setAmount(new BigDecimal("50.00"));
+            payout.setCurrency("KES");
+            payout.setCustomerCharges(BigDecimal.ZERO);
+            payout.setMerchantCharges(BigDecimal.ZERO);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(payouts.findByPublicIdAndMerchantId(payout.getPublicId(), 5L)).thenReturn(Optional.of(payout));
+            when(payouts.findLookupNamesByIds(List.of(10L))).thenReturn(List.of());
+
+            PayoutSummaryResponse result = service.getPayout(12L, payout.getPublicId());
+
+            assertThat(result.getRecipientName()).isEqualTo("Acme Suppliers Ltd");
+            assertThat(result.getVerifiedName()).isNull();
         }
 
         @Test

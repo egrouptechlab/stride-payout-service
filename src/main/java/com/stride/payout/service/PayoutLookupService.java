@@ -221,7 +221,7 @@ public class PayoutLookupService {
     private PayoutSummaryResponse buildSummary(Payout payout, PayoutLookupNames names) {
         return new PayoutSummaryResponse(payout.getPublicId(), payout.getMerchantTransactionReference(),
                 payout.getStatus(), payout.getStatusDescription(), payout.getDestinationType(),
-                payout.getDestinationAccount(),
+                payout.getDestinationAccount(), payout.getRecipientName(), payout.getVerifiedName(),
                 names == null ? null : names.getPayoutAccountIdentifier(),
                 names == null ? null : names.getServiceCode(),
                 names == null ? null : names.getPayoutAccountName(),
@@ -229,7 +229,7 @@ public class PayoutLookupService {
                 names == null ? null : names.getMerchantTradingName(),
                 names == null ? null : names.getMerchantCode(),
                 payout.getAmount(), payout.getCurrency(), payout.getCustomerCharges(), payout.getMerchantCharges(),
-                payout.getSubmittedAt(), payout.getCompletedAt());
+                payout.getCreatedAt(), payout.getSubmittedAt(), payout.getCompletedAt());
     }
 
     /**

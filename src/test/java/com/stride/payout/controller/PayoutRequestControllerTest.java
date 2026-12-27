@@ -248,8 +248,8 @@ class PayoutRequestControllerTest {
         void readingASystemMerchantPayoutIsServedWithNoOrganisation() throws Exception {
             UUID payoutId = UUID.randomUUID();
             PayoutSummaryResponse summary = new PayoutSummaryResponse(payoutId, "refund_hold:41", PayoutStatus.PENDING,
-                    null, null, null, null, "REFUND", null, null, null, null, new BigDecimal("100.00"), "KES",
-                    BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+                    null, null, null, null, null, null, "REFUND", null, null, null, null, new BigDecimal("100.00"),
+                    "KES", BigDecimal.ZERO, BigDecimal.ZERO, null, null, null);
             when(lookups.getSystemPayout(payoutId)).thenReturn(summary);
 
             mvc().perform(get("/payout/{id}", payoutId).principal(finance))

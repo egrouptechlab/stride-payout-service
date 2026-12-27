@@ -196,6 +196,72 @@ class PayoutReportServiceTest {
     }
 
     @Nested
+    @DisplayName("Masks a personal bank/I&M account before a row ever leaves the service; a phone or public paybill/till shortcode stays whole (rule 2)")
+    class DestinationMasking {
+        private PayoutReportRowDto rowFor(String destinationType, String destinationAccount) {
+            return new PayoutReportRowDto(UUID.randomUUID(), 5L, "Acme Water", "ACME01", "payouts",
+                    "merchant-1", destinationType, destinationAccount, null, "600111", "Acme B2C float", "SAF_KE",
+                    "Safaricom", null, "KES", null, null, null, null, null, null, null, null, PayoutStatus.PENDING,
+                    null, null, null, null);
+        }
+
+        @Test
+        void masksABankAccountInTheList() {
+            when(payouts.findAllWithFilters(any(), any(), any(), any(), any(), any())).thenReturn(
+                    new PageImpl<>(List.of(rowFor("BANK", "0123456789012")), PageRequest.of(0, 20), 1));
+
+            PayoutReportPageDto result = service.list(new PayoutReportFilterDto());
+
+            assertThat(result.getPage().getContent().get(0).getDestinationAccount()).isEqualTo("0123456***012");
+        }
+
+        @Test
+        void masksAnImAccountOnTheSingleRead() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(rowFor("IM_ACCOUNT", "0100200300")));
+
+            PayoutReportRowDto result = service.get(publicId);
+
+            assertThat(result.getDestinationAccount()).isEqualTo("0100***300");
+        }
+
+        @Test
+        void leavesAMobileMoneyNumberWhole() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(rowFor("MOBILE_MONEY", "254712345678")));
+
+            PayoutReportRowDto result = service.get(publicId);
+
+            assertThat(result.getDestinationAccount()).isEqualTo("254712345678");
+        }
+
+        @Test
+        void leavesAPaybillOrTillShortcodeWhole() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(rowFor("PAYBILL", "400200")));
+
+            assertThat(service.get(publicId).getDestinationAccount()).isEqualTo("400200");
+
+            UUID tillPublicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(tillPublicId)).thenReturn(Optional.of(rowFor("TILL", "123456")));
+
+            assertThat(service.get(tillPublicId).getDestinationAccount()).isEqualTo("123456");
+        }
+
+        @Test
+        void keepsEveryOtherFieldUnchangedWhileMasking() {
+            UUID publicId = UUID.randomUUID();
+            when(payouts.findRowByPublicId(publicId)).thenReturn(Optional.of(rowFor("BANK", "0123456789012")));
+
+            PayoutReportRowDto result = service.get(publicId);
+
+            assertThat(result.getMerchantTradingName()).isEqualTo("Acme Water");
+            assertThat(result.getPayoutAccountIdentifier()).isEqualTo("600111");
+            assertThat(result.getStatus()).isEqualTo(PayoutStatus.PENDING);
+        }
+    }
+
+    @Nested
     @DisplayName("A payout's attempts are listed cross-merchant by its public ID, empty before dispatch, or 404 if unknown")
     class Attempts {
         @Test

@@ -21,6 +21,13 @@ public class PayoutSummaryResponse {
     private final String statusDescription;
     private final String destinationType;
     private final String destinationAccount;
+    /** What the merchant gave as the receiver's name at submission (bank/I&M only; blank otherwise). */
+    private final String recipientName;
+    /**
+     * The receiver's name as the provider itself confirmed it on settlement (every method, once
+     * {@code status} is {@code SUCCESS}); null before then, or if the provider sent none.
+     */
+    private final String verifiedName;
     private final String payoutAccountIdentifier;
     private final String serviceCode;
     private final String payoutAccountName;
@@ -31,6 +38,8 @@ public class PayoutSummaryResponse {
     private final String currency;
     private final BigDecimal customerCharges;
     private final BigDecimal merchantCharges;
+    /** When this request was recorded, whether or not it ever reached the provider. */
+    private final LocalDateTime createdAt;
     private final LocalDateTime submittedAt;
     private final LocalDateTime completedAt;
 }

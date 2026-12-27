@@ -16,11 +16,13 @@ import com.stride.platform.dto.PayoutReportRowDto;
 import com.stride.platform.dto.PayoutTotalDto;
 import com.stride.platform.repository.PayoutReportRepository;
 import com.stride.shared.dto.PageResponse;
+import com.stride.shared.http.HttpPayloadSanitizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -38,6 +40,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class PayoutReportService {
+    /**
+     * Destination types whose account is a phone number or a public paybill/till shortcode, never
+     * masked: {@code destinationAccount} is a personal bank/I&amp;M account number only for every
+     * other type.
+     */
+    private static final Set<String> UNMASKED_DESTINATION_TYPES = Set.of(
+            "MOBILE_MONEY", "PESALINK_PHONE", "PAYBILL", "TILL");
+
     private final PayoutReportRepository payouts;
     private final PayoutAttemptRepository attemptRepository;
     private final ProviderPayoutCallbackRepository callbackRepository;
@@ -60,7 +70,7 @@ public class PayoutReportService {
                 submittedFrom, submittedTo, completedFrom, completedTo,
                 PageRequest.of(filters.getPage(), filters.getSize()));
         List<PayoutTotalDto> totals = payouts.sumByCurrency(filters, submittedFrom, submittedTo, completedFrom, completedTo);
-        return new PayoutReportPageDto(PageResponse.of(page, Function.identity()), totals);
+        return new PayoutReportPageDto(PageResponse.of(page, this::maskDestinationAccount), totals);
     }
 
     private LocalDateTime startOfDay(LocalDate date) {
@@ -73,8 +83,29 @@ public class PayoutReportService {
 
     /** Reads one payout cross-merchant by its public ID; 404 if no such payout exists. */
     public PayoutReportRowDto get(UUID publicId) {
-        return payouts.findRowByPublicId(publicId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found"));
+        return maskDestinationAccount(payouts.findRowByPublicId(publicId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payout not found")));
+    }
+
+    /**
+     * Masks a personal bank/I&amp;M account number before it ever leaves the service; a phone or
+     * public paybill/till shortcode is returned whole. The raw number is never sent for a type
+     * this masks - there is no separate unmasked field for ops to fall back on.
+     */
+    private PayoutReportRowDto maskDestinationAccount(PayoutReportRowDto row) {
+        String type = row.getDestinationType() == null ? "" : row.getDestinationType().toUpperCase(Locale.ROOT);
+        if (UNMASKED_DESTINATION_TYPES.contains(type) || row.getDestinationAccount() == null) {
+            return row;
+        }
+        return new PayoutReportRowDto(row.getPayoutId(), row.getMerchantId(), row.getMerchantTradingName(),
+                row.getMerchantCode(), row.getServiceCode(), row.getMerchantTransactionReference(),
+                row.getDestinationType(), HttpPayloadSanitizer.maskPhoneNumber(row.getDestinationAccount()),
+                row.getRecipientName(), row.getPayoutAccountIdentifier(), row.getPayoutAccountName(),
+                row.getProviderCode(), row.getProviderName(), row.getAmount(), row.getCurrency(),
+                row.getCustomerCharges(), row.getMerchantCharges(), row.getProviderRequestId(),
+                row.getProviderTransactionId(), row.getCreatedAt(), row.getSubmittedAt(), row.getCompletedAt(),
+                row.getUpdatedAt(), row.getStatus(), row.getStatusDescription(), row.getResultCode(),
+                row.getResultDescription(), row.getPayoutType());
     }
 
     /**
