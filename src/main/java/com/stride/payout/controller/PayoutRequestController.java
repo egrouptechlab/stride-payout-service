@@ -2,6 +2,7 @@ package com.stride.payout.controller;
 
 import com.stride.payout.dto.CreatePayoutRequest;
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
+import com.stride.payout.dto.MerchantServiceResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
@@ -117,6 +118,16 @@ public class PayoutRequestController {
     @GetMapping("/accounts")
     public List<MerchantPayoutAccountResponse> listAccounts(Authentication authentication) {
         return lookups.listAccounts(organisationId(authentication));
+    }
+
+    /**
+     * Lists the caller's own merchant's payout services, for the portal's service-code picker on a
+     * new payout - a merchant-owned request must name one ({@link
+     * com.stride.payout.service.PayoutRequestService#create}).
+     */
+    @GetMapping("/services")
+    public List<MerchantServiceResponse> listServices(Authentication authentication) {
+        return lookups.listServices(organisationId(authentication));
     }
 
     /**

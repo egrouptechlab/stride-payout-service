@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
+import com.stride.payout.dto.MerchantServiceResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
@@ -18,12 +19,14 @@ import com.stride.payout.dto.PayoutFilterDto;
 import com.stride.payout.dto.PayoutLookupNames;
 import com.stride.payout.dto.PayoutSummaryResponse;
 import com.stride.payout.enums.ActiveStatus;
+import com.stride.payout.enums.MerchantServiceStatus;
 import com.stride.payout.enums.PaidBy;
 import com.stride.payout.enums.PayoutAccountStatus;
 import com.stride.payout.enums.PayoutStatus;
 import com.stride.payout.model.Currency;
 import com.stride.payout.model.Merchant;
 import com.stride.payout.model.MerchantPayoutAccount;
+import com.stride.payout.model.MerchantService;
 import com.stride.payout.model.PaymentProvider;
 import com.stride.payout.model.Payout;
 import com.stride.payout.model.PayoutAccount;
@@ -32,6 +35,7 @@ import com.stride.payout.provider.spi.PayoutAttemptState;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PaymentProviderRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -74,9 +78,12 @@ class PayoutLookupServiceTest {
 
     private final ProviderPayoutCallbackRepository callbackRepository = mock(ProviderPayoutCallbackRepository.class);
 
+    private final MerchantServiceRepository merchantServiceRepository = mock(MerchantServiceRepository.class);
+
     private final PayoutLookupService service = new PayoutLookupService(
             merchants, payouts, attemptRepository, chargeRepository, assignmentRepository,
-            payoutAccountRepository, currencyRepository, paymentProviderRepository, callbackRepository);
+            payoutAccountRepository, currencyRepository, paymentProviderRepository, callbackRepository,
+            merchantServiceRepository);
 
     private static PayoutLookupNames lookupNames(Long payoutId) {
         return new PayoutLookupNames(payoutId, "Acme Water", "ACME01", "payouts", "600111", "Acme B2C float", "Safaricom");
@@ -454,6 +461,51 @@ class PayoutLookupServiceTest {
                 assertThat(a.getProviderCode()).isEqualTo("SAF_KE");
                 assertThat(a.getAssignmentStatus()).isEqualTo("ACTIVE");
             });
+        }
+    }
+
+    @Nested
+    @DisplayName("A merchant's payout services, ordered by service code, empty when it has none configured")
+    class Services {
+        @Test
+        void returnsEmptyServicesForMerchantWithNoneConfigured() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(merchantServiceRepository.findByMerchantIdOrderByServiceCodeAsc(5L)).thenReturn(List.of());
+
+            assertThat(service.listServices(12L)).isEmpty();
+        }
+
+        @Test
+        void mapsServiceFields() {
+            Merchant merchant = new Merchant();
+            merchant.setId(5L);
+            MerchantService payoutsService = new MerchantService();
+            payoutsService.setServiceCode("PAYOUTS");
+            payoutsService.setMinAmount(new BigDecimal("1.00"));
+            payoutsService.setMaxAmount(new BigDecimal("500000.00"));
+            payoutsService.setStatus(MerchantServiceStatus.ACTIVE);
+            when(merchants.findByOrganisationId(12L)).thenReturn(Optional.of(merchant));
+            when(merchantServiceRepository.findByMerchantIdOrderByServiceCodeAsc(5L))
+                    .thenReturn(List.of(payoutsService));
+
+            List<MerchantServiceResponse> result = service.listServices(12L);
+
+            assertThat(result).singleElement().satisfies(s -> {
+                assertThat(s.getServiceCode()).isEqualTo("PAYOUTS");
+                assertThat(s.getMinAmount()).isEqualByComparingTo(new BigDecimal("1.00"));
+                assertThat(s.getMaxAmount()).isEqualByComparingTo(new BigDecimal("500000.00"));
+                assertThat(s.getStatus()).isEqualTo("ACTIVE");
+            });
+        }
+
+        @Test
+        void rejectsAnUnknownOrganisation() {
+            when(merchants.findByOrganisationId(99L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.listServices(99L)).isInstanceOf(ResponseStatusException.class);
+            verify(merchantServiceRepository, never()).findByMerchantIdOrderByServiceCodeAsc(any());
         }
     }
 

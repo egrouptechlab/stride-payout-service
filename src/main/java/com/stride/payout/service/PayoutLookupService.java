@@ -1,6 +1,7 @@
 package com.stride.payout.service;
 
 import com.stride.payout.dto.MerchantPayoutAccountResponse;
+import com.stride.payout.dto.MerchantServiceResponse;
 import com.stride.payout.dto.PayoutAttemptResponse;
 import com.stride.payout.dto.PayoutCallbackResponse;
 import com.stride.payout.dto.PayoutChargeResponse;
@@ -17,6 +18,7 @@ import com.stride.payout.model.ProviderPayoutCallback;
 import com.stride.payout.repository.CurrencyRepository;
 import com.stride.payout.repository.MerchantPayoutAccountRepository;
 import com.stride.payout.repository.MerchantRepository;
+import com.stride.payout.repository.MerchantServiceRepository;
 import com.stride.payout.repository.PaymentProviderRepository;
 import com.stride.payout.repository.PayoutAccountRepository;
 import com.stride.payout.repository.PayoutAttemptRepository;
@@ -57,6 +59,16 @@ public class PayoutLookupService {
     private final CurrencyRepository currencyRepository;
     private final PaymentProviderRepository paymentProviderRepository;
     private final ProviderPayoutCallbackRepository callbackRepository;
+    private final MerchantServiceRepository merchantServiceRepository;
+
+    /** The caller's own payout services, for the portal's "Initiate payout" service-code picker. */
+    public List<MerchantServiceResponse> listServices(Long organisationId) {
+        Merchant merchant = resolveMerchant(organisationId);
+        return merchantServiceRepository.findByMerchantIdOrderByServiceCodeAsc(merchant.getId()).stream()
+                .map(service -> new MerchantServiceResponse(service.getServiceCode(), service.getMinAmount(),
+                        service.getMaxAmount(), service.getStatus().name()))
+                .toList();
+    }
 
     /**
      * Looks up a public payout ID under the merchant resolved from the organisation claim. A
